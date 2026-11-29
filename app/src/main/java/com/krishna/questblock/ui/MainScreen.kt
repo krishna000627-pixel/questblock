@@ -116,7 +116,7 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     androidx.activity.compose.BackHandler(enabled = strict) { }
     val snack = remember { SnackbarHostState() }
     val playerNow by undoVm.player.collectAsState(initial = com.krishna.questblock.data.Player())
-    val isHabitica = Fx2Now == Fx2.HABITICA && Fx2X.on
+    val isHabitica = false
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val drawerScope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
@@ -265,8 +265,10 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                     onOpenWeekly = { navController.openPage("weekly") },
                     onOpenSelfTest = { navController.openPage("selftest") },
                     onOpenAbout = { navController.openPage("about") },
+                    onOpenThemePreview = { navController.openPage("theme_preview") },
                 )
             }
+            composable("theme_preview") { ThemeFxFlagsPage(onBack = { navController.popBackStack() }) }
             composable("versions") { VersionScreen(onBack = { navController.popBackStack() }) }
             composable("selftest") { SelfTestScreen(onBack = { navController.popBackStack() }) }
             composable("attendance") { AttendanceScreen(onBack = { navController.popBackStack() }) }

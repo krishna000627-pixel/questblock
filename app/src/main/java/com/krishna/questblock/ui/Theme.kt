@@ -51,12 +51,14 @@ private val SHOP_THEME_LIGHT = mapOf(
     
     
     "theme_linen" to true, "theme_sage" to true, "theme_sky" to true, "theme_lilac" to true, "theme_chalk" to true,
-    "theme_clay" to true, "theme_system" to false, "theme_ninja" to true, "theme_hashira" to false, "theme_monarch" to false, "theme_gothic" to false,
+    "theme_system" to false, "theme_ninja" to true, "theme_hashira" to false, "theme_monarch" to false, "theme_gothic" to false,
     "theme_guild" to true, "theme_pixel" to false, "theme_handheld" to true, "theme_blueprint" to false,
     // v277: Whitespace is always white; Carnival, Baroque and Vaporwave are always dark. Mono and Zen are NOT listed on purpose:
     // they follow Dark / Light / System (pure black or white, dark or light stone).
     "theme_whitespace" to true, "theme_carnival" to false, "theme_baroque" to false, "theme_vaporwave" to false,
-    "theme_habitica" to true,
+    // v303: 8 full Design System themes (bottom dock, strings, surfaces, and dev Theme Preview)
+    "theme_ds_maximalist" to false, "theme_ds_minimalist" to true, "theme_ds_glass" to false, "theme_ds_clay" to true,
+    "theme_ds_brutal" to true, "theme_ds_neumorph" to true, "theme_ds_cyber" to false, "theme_ds_swiss" to true,
 )
 fun themeForcedLight(id: String = ShopTheme): Boolean? = SHOP_THEME_LIGHT[id]
 
@@ -86,7 +88,8 @@ fun Modifier.grayWindow(): Modifier = composed {
 
 /** Call from every activity before setContent so the first frame is already the right theme. */
 fun loadThemeMode(ctx: Context) {
-    ShopTheme = ctx.getSharedPreferences("questblock", Context.MODE_PRIVATE).getString("shop_theme", "default") ?: "default"
+    val savedTheme = ctx.getSharedPreferences("questblock", Context.MODE_PRIVATE).getString("shop_theme", "default") ?: "default"
+    ShopTheme = if (savedTheme == "theme_clay" || savedTheme == "theme_habitica") "default" else savedTheme
     val mode = ctx.getSharedPreferences("questblock", Context.MODE_PRIVATE).getInt("theme_mode", 2)
     val sysDark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     applyThemeMode(mode, sysDark)
@@ -221,11 +224,6 @@ private val SHOP_PALETTES = mapOf(
         longArrayOf(0xFFE6F0FF, 0xFFFFFFFF, 0xFFD2E2FA, 0xFFFFFFFF, 0xFFBCD2F2),
         longArrayOf(0xFFEAF4FF, 0xFF8FB4E8, 0xFFFFC857, 0xFFFFE08A, 0xFF7FFFD4),
         longArrayOf(0xFF0B2F66, 0xFF5A7DB0, 0xFFB5651D, 0xFF9C6B1E, 0xFF0A8C6A)),
-    "theme_clay" to ShopPalette(0xFFEF5D8F,
-        longArrayOf(0xFF1D1830, 0xFF282240, 0xFF352D52, 0xFF2D2748, 0xFF40375E),
-        longArrayOf(0xFFE9E4F5, 0xFFF6F2FC, 0xFFDDD6EF, 0xFFF8F5FD, 0xFFD3CAE8),
-        longArrayOf(0xFFF1ECFF, 0xFF9C92BC, 0xFFFFA24D, 0xFFFFC066, 0xFF6FDCC8),
-        longArrayOf(0xFF2B2440, 0xFF7A7094, 0xFFC8661A, 0xFFB87414, 0xFF2FA58F)),
     "theme_chalk" to ShopPalette(0xFF444B55,
         longArrayOf(0xFF0E0E0E, 0xFF171717, 0xFF222222, 0xFF1C1C1C, 0xFF2E2E2E),
         longArrayOf(0xFFFAFAF8, 0xFFFFFFFF, 0xFFECECE8, 0xFFFFFFFF, 0xFFDADAD4),
@@ -236,11 +234,6 @@ private val SHOP_PALETTES = mapOf(
         longArrayOf(0xFFFFF0F5, 0xFFFFFFFF, 0xFFFFDDE8, 0xFFFFFFFF, 0xFFF2C9D8),
         longArrayOf(0xFFFDEEF4, 0xFFA07A8C, 0xFFFF8FA3, 0xFFFFC2D6, 0xFFC77DFF),
         longArrayOf(0xFF2A1220, 0xFF8C6478, 0xFFC93C65, 0xFFB0486E, 0xFF8E3FD6)),
-        "theme_habitica" to ShopPalette(0xFF6133B4,
-        longArrayOf(0xFF161122, 0xFF211A33, 0xFF2E2447, 0xFF261E3B, 0xFF3B3059),
-        longArrayOf(0xFFEDEAF6, 0xFFFFFFFF, 0xFFE1DCF0, 0xFFFFFFFF, 0xFFD2CBE6),
-        longArrayOf(0xFFF5F2FA, 0xFFA99EC2, 0xFFFF6165, 0xFFFFBE5D, 0xFF50B5E9),
-        longArrayOf(0xFF34313A, 0xFF686274, 0xFFFF6165, 0xFFFFA623, 0xFF50B5E9)),
 "theme_indigo" to ShopPalette(0xFF7C83FF,
         longArrayOf(0xFF090A1A, 0xFF11122A, 0xFF1B1D40, 0xFF151736, 0xFF262A5A),
         longArrayOf(0xFFEEF0FF, 0xFFFFFFFF, 0xFFDDE0FF, 0xFFFFFFFF, 0xFFC9CEF5),
@@ -277,6 +270,47 @@ private val SHOP_PALETTES = mapOf(
         longArrayOf(0xFFFFEFFA, 0xFFFFFFFF, 0xFFFFD6F0, 0xFFFFFFFF, 0xFFF2BDE0),
         longArrayOf(0xFFF4E9FF, 0xFF9F86C9, 0xFFFFFB96, 0xFFFFFB96, 0xFF01CDFE),
         longArrayOf(0xFF2A0F46, 0xFF8A62B0, 0xFFC47A00, 0xFFB8800A, 0xFF0A8FB8)),
+    // v303: 8 new Design System themes
+    "theme_ds_maximalist" to ShopPalette(0xFFF472B6,
+        longArrayOf(0xFF120726, 0xFF1E0D3B, 0xFF2E1457, 0xFF240F46, 0xFF421C78),
+        longArrayOf(0xFFFFF5FA, 0xFFFFFFFF, 0xFFFCE7F3, 0xFFFFFFFF, 0xFFFBCFE8),
+        longArrayOf(0xFFFFFDF7, 0xFFD8B4FE, 0xFFFDE047, 0xFFFDE047, 0xFF34D399),
+        longArrayOf(0xFF240B42, 0xFF7E52A8, 0xFFD97706, 0xFFCA8A04, 0xFF059669)),
+    "theme_ds_minimalist" to ShopPalette(0xFF111111,
+        longArrayOf(0xFF0D0D0C, 0xFF161614, 0xFF20201D, 0xFF191917, 0xFF2C2C28),
+        longArrayOf(0xFFF8F8F5, 0xFFFFFFFF, 0xFFF2F2ED, 0xFFFFFFFF, 0xFFE4E4DE),
+        longArrayOf(0xFFF4F4F0, 0xFFA1A1AA, 0xFFEAB308, 0xFFFDE047, 0xFF4ADE80),
+        longArrayOf(0xFF111111, 0xFF71717A, 0xFFA16207, 0xFF854D0E, 0xFF15803D)),
+    "theme_ds_glass" to ShopPalette(0xFF38BDF8,
+        longArrayOf(0xFF070B16, 0xFF121B30, 0xFF1C2947, 0xFF16223C, 0xFF273961),
+        longArrayOf(0xFFECF6FF, 0xFFFFFFFF, 0xFFDBEAFE, 0xFFFFFFFF, 0xFFBFDBFE),
+        longArrayOf(0xFFF8FAFC, 0xFFCBD5E1, 0xFFF59E0B, 0xFFFBBF24, 0xFF34D399),
+        longArrayOf(0xFF0F172A, 0xFF475569, 0xFFD97706, 0xFFB45309, 0xFF059669)),
+    "theme_ds_clay" to ShopPalette(0xFF7C5CFC,
+        longArrayOf(0xFF161129, 0xFF211A3D, 0xFF2E2452, 0xFF261E45, 0xFF3B2F66),
+        longArrayOf(0xFFE9E4FB, 0xFFF6F3FF, 0xFFDFD7F8, 0xFFF6F3FF, 0xFFCEC3F2),
+        longArrayOf(0xFFF6F3FF, 0xFFC4B5FD, 0xFFFBBF24, 0xFFFDE047, 0xFF34D399),
+        longArrayOf(0xFF251E47, 0xFF6B6194, 0xFFD97706, 0xFFB45309, 0xFF10B981)),
+    "theme_ds_brutal" to ShopPalette(0xFFFF5E5B,
+        longArrayOf(0xFF14120A, 0xFF201C10, 0xFF2E2816, 0xFF241F12, 0xFF3D341E),
+        longArrayOf(0xFFFFFBEB, 0xFFFFFFFF, 0xFFFEF08A, 0xFFFFFFFF, 0xFF111111),
+        longArrayOf(0xFFFFFBEB, 0xFFD6D3D1, 0xFFFACC15, 0xFFFDE047, 0xFF4ADE80),
+        longArrayOf(0xFF111111, 0xFF404040, 0xFFD97706, 0xFFB45309, 0xFF16A34A)),
+    "theme_ds_neumorph" to ShopPalette(0xFF4F46E5,
+        longArrayOf(0xFF121622, 0xFF1B2030, 0xFF252C40, 0xFF1F2537, 0xFF303952),
+        longArrayOf(0xFFE6EBF4, 0xFFE6EBF4, 0xFFDCE3EF, 0xFFE6EBF4, 0xFFCBD5E1),
+        longArrayOf(0xFFF1F5F9, 0xFF94A3B8, 0xFFF59E0B, 0xFFFBBF24, 0xFF34D399),
+        longArrayOf(0xFF1E293B, 0xFF64748B, 0xFFD97706, 0xFFB45309, 0xFF059669)),
+    "theme_ds_cyber" to ShopPalette(0xFF22D3EE,
+        longArrayOf(0xFF040811, 0xFF071220, 0xFF0B1C30, 0xFF091626, 0xFF122C4A),
+        longArrayOf(0xFFECFEFF, 0xFFFFFFFF, 0xFFCFFAFE, 0xFFFFFFFF, 0xFFA5F3FC),
+        longArrayOf(0xFFECFEFF, 0xFF67E8F9, 0xFFFACC15, 0xFFA3E635, 0xFF4ADE80),
+        longArrayOf(0xFF082F49, 0xFF0E7490, 0xFFCA8A04, 0xFF4D7C0F, 0xFF15803D)),
+    "theme_ds_swiss" to ShopPalette(0xFFE11D48,
+        longArrayOf(0xFF0A0A0A, 0xFF141414, 0xFF1F1F1F, 0xFF171717, 0xFF2B2B2B),
+        longArrayOf(0xFFF4F4F4, 0xFFFFFFFF, 0xFFEAEAEA, 0xFFFFFFFF, 0xFF0A0A0A),
+        longArrayOf(0xFFFAFAFA, 0xFFA3A3A3, 0xFFF59E0B, 0xFFFBBF24, 0xFF34D399),
+        longArrayOf(0xFF0A0A0A, 0xFF525252, 0xFFB45309, 0xFF92400E, 0xFF047857)),
 )
 private fun tone(i: Int): Color? = SHOP_PALETTES[ShopTheme]?.let { Color(if (LightMode) it.lTone[i] else it.dTone[i]) }
 private fun themed(i: Int): Color? = SHOP_PALETTES[ShopTheme]?.let { Color(if (LightMode) it.light[i] else it.dark[i]) }

@@ -82,7 +82,6 @@ object Flags {
         Def("fx_sky", "Sky extras", "Sky: sun and cloud Focus ring and XP bar, sun rays level up, Clear skies pop, header strip, quest cards, lock screen"),
         Def("fx_lilac", "Lilac extras", "Lilac: petal Focus ring, flower bead XP bar, petal burst level up, In bloom pop, header strip, quest cards, lock screen"),
         Def("fx_chalk", "Chalk extras", "Chalk: chalk Focus ring and XP bar, A+ level up, Marked pop, chalk dust, header strip, quest cards, lock screen"),
-        Def("fx_clay", "Clay extras", "Clay: puffy Focus ring and XP bar, bouncing blobs level up, Squish pop, header strip, quest cards, lock screen"),
         Def("fx_rose", "Rose extras", "Rose: heart Focus ring and XP bar, floating hearts level up, Lovely pop, header strip, quest cards, lock screen"),
         Def("fx_indigo", "Indigo extras", "Indigo: star Focus ring and XP bar, twinkling stars level up, Shooting star pop, star background, header strip, quest cards, lock screen"),
         Def("fx_mono", "Mono extras", "Mono: thin line Focus ring, 2 px XP rule, the level number fading in, a small Done. pop, hairline strip and cards, lock screen"),
@@ -91,7 +90,14 @@ object Flags {
         Def("fx_carnival", "Carnival extras", "Carnival: marquee bulb Focus ring, candy stripe XP bar, fireworks level up with a light border, confetti pop, striped cards, bunting strip, lock screen"),
         Def("fx_baroque", "Baroque extras", "Baroque: gold double ring Focus ring, gold frame XP bar, wax seal level up, Gilded pop, ornate frames and dividers, lock screen"),
         Def("fx_vaporwave", "Vaporwave extras", "Vaporwave: gradient Focus ring, glitch XP bar, sun grid level up and background, chrome text, INSERT COIN words, lock screen"),
-        Def("fx_habitica", "Tavern RPG extras", "Tavern RPG: royal purple & gold Focus ring, HP/XP/MP bars, RPG quest cards, LEVEL UP!, lock screen"),
+        Def("fx_ds_maximalist", "Maximalist Studio extras", "Maximalist: kinetic neon-gold palette, glowing borders, HQ/Missions/Hyper/Fortress/Legend strings"),
+        Def("fx_ds_minimalist", "Minimalist Studio extras", "Minimalist: pure ivory hairlines, quiet Today/Tasks/Timer/Locks/Me strings"),
+        Def("fx_ds_glass", "Glassmorphism extras", "Glassmorphism: translucent crystal surfaces, Prism/Quests/Flow/Shield/Aura strings"),
+        Def("fx_ds_clay", "Claymorphism Studio extras", "Claymorphism: puffy 3D pastel surfaces, Desk/Goals/Studio/Safe/Buddy strings"),
+        Def("fx_ds_brutal", "Neobrutalism extras", "Neobrutalism: hard ink borders, offset shadows, BASE/GRIND/LOCK/VAULT/STATS strings"),
+        Def("fx_ds_neumorph", "Neumorphism extras", "Neumorphism: extruded soft slate, Core/Queue/Pulse/Guard/User strings"),
+        Def("fx_ds_cyber", "Cyber HUD extras", "Cyber HUD: tactical monospace telemetry, CMD/OPS/SYNC/WALL/PILOT strings"),
+        Def("fx_ds_swiss", "Swiss Editorial extras", "Swiss Editorial: international red/black grid, Index/Agenda/Clock/Locks/Dossier strings"),
     )
 
     var HOMEWORK_ENABLED: Boolean = false

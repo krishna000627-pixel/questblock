@@ -98,7 +98,6 @@ private val FX_THEMES: List<FxTheme> = listOf(
     FxTheme("sky", "Sky", false, FxBlue, "sun and cloud", "sun and cloud", "SOAR", "Clear skies", "clear skies strip with a cloud", "cloud corner"),
     FxTheme("lilac", "Lilac", false, FxPurple, "12 petals", "14 flower beads", "BLOOM", "In bloom", "in bloom strip with petals", "flower corner"),
     FxTheme("chalk", "Chalk", false, FxGray, "chalk lines", "chalk, tally ticks", "A+", "Marked", "class strip, chalk line", "chalk underline and dust"),
-    FxTheme("clay", "Clay", false, FxCoral, "puffy arc", "puffy pill", "BOING!", "Squish", "soft pill strip", "glossy highlight"),
     FxTheme("rose", "Rose", false, FxPink, "heart at the end", "thin bar, heart", "LOVELY", "Lovely", "with love strip, hearts", "heart corner"),
     FxTheme("indigo", "Indigo", false, FxPurple, "stars, crescent", "star trail", "STARGAZER", "Shooting star", "night sky strip with stars", "star corner"),
     FxTheme("mono", "Mono", false, FxGray, "thin line", "2 px rule", "number fades in", "Done.", "hairline strip", "hairline border, one accent tick"),
@@ -107,7 +106,14 @@ private val FX_THEMES: List<FxTheme> = listOf(
     FxTheme("carnival", "Carnival", false, FxPink, "marquee bulbs", "candy stripe bar", "fireworks, light border", "TA-DA! confetti", "bunting strip", "striped top, confetti dots"),
     FxTheme("baroque", "Baroque", false, FxAmber, "gold double ring", "gold frame bar", "wax seal", "Gilded", "gold double rule, diamond", "gold inner frame, corner diamonds"),
     FxTheme("vaporwave", "Vaporwave Arcade", false, FxPurple, "gradient ring, sun", "glitch bar", "sun rises over a grid", "C O M B O", "INSERT COIN strip", "gradient line, small sun"),
-    FxTheme("habitica", "Tavern RPG", false, FxPurple, "gold & mana RPG ring", "HP/XP/MP pixel bar", "RPG LEVEL UP!", "+XP +Gold", "Habitica purple HUD strip", "color-coded RPG quest cards"),
+    FxTheme("ds_maximalist", "Maximalist Studio", true, FxPink, "kinetic neon-gold ring", "gradient hype bar", "UNSTOPPABLE", "GLORY +XP", "HQ / Missions / Hyper / Fortress / Legend", "double-bordered glowing cards"),
+    FxTheme("ds_minimalist", "Minimalist Studio", true, FxGray, "hairline editorial ring", "minimal ink rule", "Level Up", "Done.", "Today / Tasks / Timer / Locks / Me", "pure ivory hairline cards"),
+    FxTheme("ds_glass", "Glassmorphism", true, FxBlue, "frosted prism ring", "crystal shimmer bar", "ASCENDED", "+Shards", "Prism / Quests / Flow / Shield / Aura", "translucent frosted crystal panes"),
+    FxTheme("ds_clay", "Claymorphism Studio", true, FxPurple, "puffy 3D clay ring", "soft pillow bar", "LEVEL UP!", "+Tokens", "Desk / Goals / Studio / Safe / Buddy", "puffy pastel 3D clay cards"),
+    FxTheme("ds_brutal", "Neobrutalism", true, FxRed, "hard-border ink ring", "chunky block bar", "RANK UP", "DONE.", "BASE / GRIND / LOCK / VAULT / STATS", "hard ink borders + offset shadow"),
+    FxTheme("ds_neumorph", "Neumorphism", true, FxBlue, "extruded slate ring", "debossed well bar", "CORE UP", "+Credits", "Core / Queue / Pulse / Guard / User", "soft extruded slate cards"),
+    FxTheme("ds_cyber", "Cyber HUD", true, FxTeal, "tactical telemetry ring", "segmented HUD bar", "SYNC UPGRADE", "OP CLEARED", "CMD / OPS / SYNC / WALL / PILOT", "sharp tactical grid panels"),
+    FxTheme("ds_swiss", "Swiss Editorial", true, FxRed, "chronometer grid ring", "stark red rule", "01. LEVEL UP", "LOGGED", "Index / Agenda / Clock / Locks / Dossier", "stark red and black Swiss grid"),
 )
 
 /** v257: how many theme switches are on, for the entry card on the flags page. */
@@ -132,8 +138,20 @@ fun ThemeFxFlagsPage(onBack: () -> Unit) {
     fun guarded(block: () -> Unit) {
         if (TermuxMode.strictNow(ctx)) msg = "refused: a strict Focus session is running" else { block(); msg = "" }
     }
-    val shown = FX_THEMES.filter { filter == 0 || (filter == 1 && it.style) || (filter == 2 && !it.style) }
-    val chips = listOf("All ${FX_THEMES.size}", "Style ${FX_THEMES.count { it.style }}", "Shop ${FX_THEMES.count { !it.style }}")
+    val shown = FX_THEMES.filter {
+        when (filter) {
+            1 -> it.id.startsWith("ds_")
+            2 -> it.style && !it.id.startsWith("ds_")
+            3 -> !it.style
+            else -> true
+        }
+    }
+    val chips = listOf(
+        "All ${FX_THEMES.size}",
+        "Design ${FX_THEMES.count { it.id.startsWith("ds_") }}",
+        "Style ${FX_THEMES.count { it.style && !it.id.startsWith("ds_") }}",
+        "Shop ${FX_THEMES.count { !it.style }}"
+    )
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -296,7 +314,8 @@ fun ThemeFxTryPage(themeId: String, onBack: () -> Unit) {
     }
 
     val theme = FX_THEMES.first { it.id == sel }
-    val fxOn = AnyFx.on
+    val isDesignSystem = sel.startsWith("ds_")
+    val fxOn = AnyFx.on || isDesignSystem
     val blocked = TermuxOn
     // v263: the track follows the theme (the default one stayed lavender or muddy purple in every theme)
     val sliderColors = SliderDefaults.colors(
@@ -333,6 +352,59 @@ fun ThemeFxTryPage(themeId: String, onBack: () -> Unit) {
                     }
                 }
             } else {
+                if (isDesignSystem) item {
+                    val corner = when (sel) {
+                        "ds_clay" -> 26.dp
+                        "ds_glass", "ds_maximalist", "ds_neumorph" -> 22.dp
+                        "ds_brutal", "ds_cyber" -> 6.dp
+                        "ds_swiss" -> 2.dp
+                        else -> 12.dp
+                    }
+                    val borderWidth = when (sel) {
+                        "ds_brutal" -> 2.5.dp
+                        "ds_maximalist", "ds_swiss" -> 1.5.dp
+                        "ds_clay", "ds_neumorph" -> 0.dp
+                        else -> 1.dp
+                    }
+                    val navLabels = listOf(
+                        ThemeCopy.word("homeTab", "Home"),
+                        ThemeCopy.word("questsTab", "Quests"),
+                        ThemeCopy.word("focusTab", "Focus"),
+                        ThemeCopy.word("vaultTab", "Vault"),
+                        ThemeCopy.word("profileTab", "Profile"),
+                    )
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = ColorCard),
+                        shape = RoundedCornerShape(corner),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (borderWidth > 0.dp) Modifier.border(borderWidth, ColorPrimary.copy(alpha = 0.55f), RoundedCornerShape(corner)) else Modifier),
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(ThemeCopy.word("homeKicker", "DESIGN SYSTEM PREVIEW"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ColorPrimary)
+                            Text(theme.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = ColorText)
+                            Text("Settings: ${ThemeCopy.word("settingsTitle", "Settings")}  |  Focus: ${ThemeCopy.word("focusTitle", "Focus")}  |  Vault: ${ThemeCopy.word("vaultTitle", "Vault")}", style = MaterialTheme.typography.bodySmall, color = ColorMuted)
+                            Text("Lock Gate: ${ThemeCopy.word("gateKicker", "Locked")}  |  Currency: ${ThemeCopy.word("coinsLabel", "Coins")}", style = MaterialTheme.typography.bodySmall, color = ColorMuted)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(corner))
+                                    .background(ColorSurfaceHigh)
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                navLabels.forEachIndexed { idx, lbl ->
+                                    Text(
+                                        text = lbl,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (idx == 0) FontWeight.ExtraBold else FontWeight.Medium,
+                                        color = if (idx == 0) ColorPrimary else ColorMuted,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = ColorCard), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {

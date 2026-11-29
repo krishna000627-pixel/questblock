@@ -88,7 +88,6 @@ val Fx2Now: Fx2 get() = if (TermuxOn) Fx2.NONE else when (ShopTheme) {
     "theme_sky" -> Fx2.SKY
     "theme_lilac" -> Fx2.LILAC
     "theme_chalk" -> Fx2.CHALK
-    "theme_clay" -> Fx2.CLAY
     "theme_rose" -> Fx2.ROSE
     "theme_indigo" -> Fx2.INDIGO
     "theme_mono" -> Fx2.MONO
@@ -97,7 +96,6 @@ val Fx2Now: Fx2 get() = if (TermuxOn) Fx2.NONE else when (ShopTheme) {
     "theme_carnival" -> Fx2.CARNIVAL
     "theme_baroque" -> Fx2.BAROQUE
     "theme_vaporwave" -> Fx2.VAPORWAVE
-    "theme_habitica" -> Fx2.HABITICA
     else -> Fx2.NONE
 }
 

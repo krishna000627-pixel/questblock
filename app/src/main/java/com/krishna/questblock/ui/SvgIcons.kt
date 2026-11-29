@@ -57,6 +57,15 @@ class SvgTextResult(val text: AnnotatedString, val names: Set<String>)
 object SvgIcons {
     val ICONS: Map<String, SvgIcon> = mapOf(
     "coin" to SvgIcon(listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4", "M12 7.5v2", "M12 15v1.5")),
+    // v306: 8 bespoke Design System SVG icons (24x24 grid, stroke 2)
+    "ds_maximalist" to SvgIcon(listOf("M12 2L14.4 8.6L21 6L17.2 12L21 18L14.4 15.4L12 22L9.6 15.4L3 18L6.8 12L3 6L9.6 8.6Z", "M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z")),
+    "ds_minimalist" to SvgIcon(listOf("M4 4h16v16H4z", "M8 12h8", "M12 8.5h.01")),
+    "ds_glass" to SvgIcon(listOf("M4 8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z", "M9 19v1a2 2 0 0 0 2 2h7a3 3 0 0 0 3-3v-7a2 2 0 0 0-2-2h-1", "M7.5 10.5L11.5 6.5", "M8.5 14L14 8.5")),
+    "ds_clay" to SvgIcon(listOf("M7 4h10a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5z", "M7 8.5a2.5 2.5 0 0 1 2.5-2.5H13", "M9 15.5h6")),
+    "ds_brutal" to SvgIcon(listOf("M3 4h14v13H3z", "M7 20h14V8", "M6.5 10.5h7", "M6.5 13.5h4.5")),
+    "ds_neumorph" to SvgIcon(listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 7.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9z", "M12 11.5a.5.5 0 1 0 0 1a.5.5 0 1 0 0-1z")),
+    "ds_cyber" to SvgIcon(listOf("M4 8V4h4", "M16 4h4v4", "M20 16v4h-4", "M8 20H4v-4", "M9 9h6v6H9z", "M12 5v2", "M12 17v2", "M5 12h2", "M17 12h2")),
+    "ds_swiss" to SvgIcon(listOf("M3 3h18v18H3z", "M10 3v18", "M3 11h18", "M13.5 14.5h4v3h-4z")),
     "bolt" to SvgIcon(listOf("M13 3v7h6l-8 11v-7H5l8-11z")),
     "check" to SvgIcon(listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M8 12l3 3 5-6")),
     "target" to SvgIcon(listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z", "M12 11.5a.5.5 0 1 0 0 1a.5.5 0 1 0 0-1z")),
@@ -391,8 +400,51 @@ object SvgIcons {
     "\uD83D\uDE04" to "face_happy",
     )
 
+    /** v304: ASCII theme tags in ShopCatalog -> SVG icon name in ICONS (zero-emoji safe, matched only on standalone tag text). */
+    val THEME_TAGS: Map<String, String> = mapOf(
+        "SUN" to "sunrise",
+        "SEA" to "wave",
+        "PINE" to "tree",
+        "NEON" to "bolt",
+        "SCI" to "rocket",
+        "OLED" to "moon",
+        "TERM" to "laptop",
+        "INK" to "scroll",
+        "GRAY" to "feather",
+        "SAGE" to "leaf",
+        "SKY" to "sun",
+        "LILAC" to "flower",
+        "CHALK" to "pencil",
+        "CLAY" to "ds_clay",
+        "SYS" to "system",
+        "NINJA" to "shuriken",
+        "MIST" to "wind",
+        "SHAD" to "ghost",
+        "HALO" to "arch",
+        "GUILD" to "castle",
+        "8BIT" to "invader",
+        "LCD" to "gamepad",
+        "CAD" to "ruler",
+        "MONO" to "square_hollow",
+        "PURE" to "sparkles",
+        "ZEN" to "enso",
+        "SHOW" to "tent",
+        "GOLD" to "crown",
+        "1984" to "joystick",
+        "ROSE" to "heart_purple",
+        "STAR" to "star",
+        // v306: 8 bespoke Design System SVG icons
+        "MAX" to "ds_maximalist",
+        "MINI" to "ds_minimalist",
+        "GLAS" to "ds_glass",
+        "RAW" to "ds_brutal",
+        "NEU" to "ds_neumorph",
+        "CYBR" to "ds_cyber",
+        "SWIS" to "ds_swiss",
+    )
+
     /** Icons that stand for an emoji (the rest are page-title icons). */
-    val EMOJI_ICONS: Set<String> = EMOJI.values.toSet()
+    val EMOJI_ICONS: Set<String> = EMOJI.values.toSet() + THEME_TAGS.values.toSet()
 
     /** Page title -> icon name (v228: TitleIcon draws from the same set). */
     val TITLES: Map<String, String> = mapOf(
@@ -424,8 +476,13 @@ object SvgIcons {
 
     private val BY_CODEPOINT: Map<Int, List<String>> = EMOJI.keys.groupBy { it.codePointAt(0) }
 
-    /** The text with every known emoji swapped for an inline icon, or null when it has none. */
+    /** The text with every known emoji or standalone theme icon tag swapped for an inline icon, or null when it has none. */
     fun annotate(s: String, off: Set<String> = emptySet()): SvgTextResult? {
+        val tagIcon = THEME_TAGS[s.trim()]?.takeIf { it !in off && it in ICONS }
+        if (tagIcon != null) {
+            val b = buildAnnotatedString { appendInlineContent(tagIcon, "?") }
+            return SvgTextResult(b, setOf(tagIcon))
+        }
         var any = false
         for (ch in s) if (ch.code >= 0x2190) { any = true; break }
         if (!any) return null
