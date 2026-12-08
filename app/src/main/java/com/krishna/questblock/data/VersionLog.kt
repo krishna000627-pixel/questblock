@@ -3,6 +3,12 @@ package com.krishna.questblock.data
 data class VersionEntry(val version: String, val headline: String, val items: List<String>)
 
 val VERSION_LOG: List<VersionEntry> = listOf(
+    VersionEntry("307.0.0", "Blockit-grade ultra-strict Focus lockdown",
+        listOf(
+            "Rebuilt Focus screen with Blockit-inspired obsidian & signal-orange industrial UI, draggable tactile analog wheel dial (5 to 360 min with haptic detents), Focus Tower floor counter, and zero emojis",
+            "Added The Suitcase: strictly capped at 3 study apps + 1 always-on Phone app, launchable directly from the active Focus monolith dock",
+            "Enforced always-on strict study lockdown: no give-up, no pause, Home screen/launcher, Recents, Notification Shade, Quick Settings, Settings, and Play Store are all intercepted and snapped straight back to Focus",
+        )),
     VersionEntry("302.0.0", "Keep permissions on until you stop it (Reliability page)",
         listOf(
             "New Reliability > Permissions switch 'Keep permissions on' (default on): with the secure-settings grant, QuestBlock re-enables Accessibility, and music access if it was on before, on boot and every 5 s",

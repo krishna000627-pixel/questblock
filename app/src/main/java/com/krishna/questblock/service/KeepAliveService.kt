@@ -145,7 +145,7 @@ class KeepAliveService : Service() {
                 var off = 0
                 while (true) {
                     delay(5_000L)
-                    val strict = prefs.focusStrict && prefs.focusUntilCache > System.currentTimeMillis()
+                    val strict = prefs.focusUntilCache > System.currentTimeMillis()
                     if (prefs.keepPerms) Perms.keepPermsOn(applicationContext)   // v301/v302: self-heal until stopped on the Reliability page
                     off = if (strict && !Perms.accessibilityEnabled(applicationContext)) off + 1 else 0
                     if (off >= 2) {
@@ -184,7 +184,7 @@ class KeepAliveService : Service() {
                 while (true) {
                     render()
                     runCatching { OptionalTick.run(applicationContext, repo, prefs) }
-                    delay(if (hasActiveUnlock() || StudySignal.pkg != null || FunSignal.pkg != null || FunSignal.shortsOn || FunSignal.ytFunOn) 1000L else 5000L)
+                    delay(if (prefs.focusUntilCache > System.currentTimeMillis() || hasActiveUnlock() || StudySignal.pkg != null || FunSignal.pkg != null || FunSignal.shortsOn || FunSignal.ytFunOn) 1000L else 5000L)
                 }
             }
         }

@@ -126,11 +126,13 @@ class BlockerAccessibilityService : AccessibilityService() {
             pkg !in IGNORED_PKGS && pkg != imePackage() && !ownOverlay) {
             if (shortsJob != null) stopShortTimer() else CounterBubble.hide(this)
         }
-        // v208: a strict Focus session pushes the notification shade and Quick Settings shut (needs the phone to report them: see the change log)
+        // v307: Blockit-strict Focus slams shut Notification Shade, Quick Settings, Recents and Overview
         if (pkg == "com.android.systemui" && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && focusStrictActive()) {
             val cn = event.className?.toString().orEmpty()
-            if (cn.contains("NotificationShade", true) || cn.contains("QuickSettings", true) || cn.contains("QSPanel", true)) {
+            if (cn.contains("NotificationShade", true) || cn.contains("QuickSettings", true) || cn.contains("QSPanel", true) ||
+                cn.contains("Recents", true) || cn.contains("Overview", true)) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
+                snapToFocusScreen()
             }
         }
         if (pkg == packageName) return
@@ -142,12 +144,12 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
         val isWindowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
 
-        if (pkg in GUARDED_PKGS) {
+        if (pkg in GUARDED_PKGS || (pkg == "com.android.vending" && focusRunning())) {
             if (isWindowChange && focusRunning()) {
-                // v208: during Focus the whole Settings app, the installer, uninstall dialogs and permission pages are closed outright
+                // v307: during Focus, Settings, installer, permissions and Play Store snap straight back to the Focus monolith
                 stopStudyTimer()
-                performGlobalAction(GLOBAL_ACTION_HOME)
-                Toast.makeText(this, "Settings are locked during Focus", Toast.LENGTH_SHORT).show()
+                snapToFocusScreen()
+                Toast.makeText(this, "Locked during Study Focus", Toast.LENGTH_SHORT).show()
                 return
             }
             if (isWindowChange) {
@@ -1149,35 +1151,66 @@ class BlockerAccessibilityService : AccessibilityService() {
      * v204: while a Focus session runs, only the apps picked for it (plus phone, home screen and QuestBlock) open.
      * Returns 0 = no Focus rules for this app, 1 = picked for the session (free), 2 = locked here (lock page shown).
      */
+    private var lastFocusSnapAt = 0L
     private fun focusRunning(): Boolean = prefs.focusUntilCache > System.currentTimeMillis()
-    private fun focusStrictActive(): Boolean = focusRunning() && prefs.focusStrict
+    /** v307: every Focus session is always Blockit-strict. */
+    private fun focusStrictActive(): Boolean = focusRunning()
 
+    private fun homeLauncherPkg(): String? = runCatching {
+        packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName
+    }.getOrNull()
+
+    private fun snapToFocusScreen() {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastFocusSnapAt < 450L) return
+        lastFocusSnapAt = now
+        runCatching {
+            startActivity(
+                Intent(this, com.krishna.questblock.ui.MainActivity::class.java)
+                    .putExtra(com.krishna.questblock.ui.EXTRA_OPEN_ROUTE, "focus")
+                    .addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION
+                    )
+            )
+        }
+    }
+
+    /**
+     * v307: Blockit-grade Focus gate. Only the 3 Suitcase study apps + 1 Phone app (+ keyboard & QuestBlock)
+     * are allowed. Even the Home screen / launcher is intercepted and snapped right back to Focus.
+     */
     private suspend fun focusGate(pkg: String): Int {
         if (!focusRunning()) return 0
         if (focusEssential(pkg)) return 0
-        if (pkg in prefs.focusAllowed.split(",") || repo.focusUnlockedPkg(pkg)) return 1
-        // v205: any app that is playing media stays free
-        if (com.krishna.questblock.util.MusicLog.playingPkg(this) == pkg) return 1
+        if (pkg in prefs.focusSuitcaseList()) return 1
         stopUsageTimer()
         stopStudyTimer()
         StudySignal.leave()
         FunSignal.leave()
-        DebugLog.d("service: Focus lock on $pkg (not picked for the session)")
+        // Pressing Home / entering Launcher snaps straight back to the Blockit Focus monolith
+        if (pkg == homeLauncherPkg()) {
+            DebugLog.d("service: Focus hard-lock intercepted Home ($pkg), snapping back to Focus")
+            snapToFocusScreen()
+            return 2
+        }
+        DebugLog.d("service: Focus hard-lock on $pkg (outside 3-app Suitcase + Phone)")
         showSiteBlock("focuslock:$pkg")
         return 2
     }
 
     private fun focusEssential(pkg: String): Boolean {
         if (pkg == packageName || pkg in IGNORED_PKGS || pkg in GUARDED_PKGS || pkg == imePackage()) return true
-        val home = runCatching {
-            packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
-                ?.activityInfo?.packageName
-        }.getOrNull()
-        if (pkg == home) return true
-        // v205: only apps you can open from the app drawer get locked; system services, overlays and headless apps are left alone
-        if (runCatching { packageManager.getLaunchIntentForPackage(pkg) }.getOrNull() == null) return true
+        // v307: Home launcher is intentionally NOT essential during Focus (blocked just like Blockit).
+        if (pkg == homeLauncherPkg()) return false
+        // 1 Phone / Dialer app (+ system in-call UI / telecom) always stays usable
         val dialer = runCatching { getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage }.getOrNull()
-        return pkg == dialer || pkg in PHONE_PKGS
+        if (pkg == dialer || pkg in PHONE_PKGS) return true
+        // Only apps with a launcher entry are blocked; headless system services & permission/volume dialogs stay untouched
+        return runCatching { packageManager.getLaunchIntentForPackage(pkg) }.getOrNull() == null
     }
 
     private suspend fun evaluateAppInner(pkg: String) {
@@ -1447,7 +1480,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         )
         private val PHONE_PKGS = setOf(
             "com.android.dialer", "com.google.android.dialer", "com.android.incallui",
-            "com.android.phone", "com.android.server.telecom", "com.android.contacts",
+            "com.android.phone", "com.android.server.telecom",
         )
         private val IGNORED_PKGS = setOf(
             "com.android.systemui",

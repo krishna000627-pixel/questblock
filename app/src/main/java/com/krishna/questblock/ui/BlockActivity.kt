@@ -135,7 +135,7 @@ class BlockActivity : ComponentActivity() {
         funLimit = intent.getBooleanExtra(EXTRA_FUN_LIMIT, false)
         showingFor = target
         com.krishna.questblock.util.DebugLog.d("BlockActivity.onCreate pkg=$target funLimit=$funLimit")
-        onBackPressedDispatcher.addCallback(this) { goHome() }
+        onBackPressedDispatcher.addCallback(this) { if (target.startsWith("focuslock:")) openQuests() else goHome() }
         loadThemeMode(this)
         TermuxMode.load(this)
         SvgIconsMode.load(this)   // v224: emoji drawn as SVG icons

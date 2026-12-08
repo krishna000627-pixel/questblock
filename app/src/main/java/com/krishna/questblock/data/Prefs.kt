@@ -614,8 +614,9 @@ class Prefs @Inject constructor(@ApplicationContext ctx: Context) {
     /** v302: keep accessibility (and music access, if it was on) switched on by itself until turned off on the Reliability page. */
     var keepPerms: Boolean get() = sp.getBoolean("keep_perms", true); set(v) = sp.edit().putBoolean("keep_perms", v).apply()
     var focusStrict: Boolean get() = sp.getBoolean("focus_strict", false); set(v) = sp.edit().putBoolean("focus_strict", v).apply()
-    /** v204: apps picked for the Focus session (package names, comma-separated). Everything else is locked while Focus runs. Also pre-fills the next session. */
+    /** v307: Blockit-style suitcase — strictly capped at 3 study apps (comma-separated). Phone dialer is always slot 4. */
     var focusAllowed: String get() = sp.getString("focus_allowed", "") ?: ""; set(v) = sp.edit().putString("focus_allowed", v).apply()
+    fun focusSuitcaseList(): List<String> = focusAllowed.split(",").filter { it.isNotBlank() }.distinct().take(MAX_FOCUS_SUITCASE_APPS)
     /** The Focus end time we already applied Do Not Disturb / music pause for (0 = nothing applied). */
     var focusAppliedUntil: Long get() = sp.getLong("focus_applied", 0L); set(v) = sp.edit().putLong("focus_applied", v).apply()
     /** Do Not Disturb filter to put back after Focus (-1 = we did not change it). */
@@ -629,3 +630,5 @@ const val EXAM_FUN_LIMIT_MIN = 45
 /** "+5 min" of fun time, bought with coins from the warning notification. */
 const val FUN_EXTEND_MIN = 5
 const val FUN_EXTEND_COST = 25
+/** v307: hard cap of 3 study apps in the Focus Suitcase (+ 1 Phone app). */
+const val MAX_FOCUS_SUITCASE_APPS = 3

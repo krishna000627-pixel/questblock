@@ -133,8 +133,8 @@ class GameRepository @Inject constructor(
     fun setFocusStrict(v: Boolean) { prefs.focusStrict = v }
     /** The Strict mode setting: the starting value of the per-session Strict switch. */
     fun strictDefault(): Boolean = prefs.strictMode
-    fun focusAllowed(): Set<String> = prefs.focusAllowed.split(",").filter { it.isNotBlank() }.toSet()
-    fun setFocusAllowed(pkgs: Set<String>) { prefs.focusAllowed = pkgs.joinToString(",") }
+    fun focusAllowed(): Set<String> = prefs.focusSuitcaseList().toSet()
+    fun setFocusAllowed(pkgs: Set<String>) { prefs.focusAllowed = pkgs.filter { it.isNotBlank() }.distinct().take(MAX_FOCUS_SUITCASE_APPS).joinToString(",") }
     fun holdSeconds(): Int = prefs.holdSeconds
     fun showQuotes(): Boolean = prefs.showQuotes
 
@@ -502,6 +502,9 @@ class GameRepository @Inject constructor(
         val p = playerDao.get() ?: Player()
         if (p.focusModeUntil > now) return@withTransaction false
         val end = now + durationMs
+        // v307: every Focus session is Blockit-strict immediately with zero race window
+        prefs.focusStrict = true
+        prefs.focusUntilCache = end
         playerDao.upsert(p.copy(focusModeUntil = end, focusQuestId = task?.id ?: -1L, focusTotalMs = durationMs))
         val fresh = task?.let { taskDao.get(it.id) }
         if (fresh != null) {
@@ -515,6 +518,7 @@ class GameRepository @Inject constructor(
 
     suspend fun finishFocus(completed: Boolean) {
         prefs.focusStrict = false
+        prefs.focusUntilCache = 0L
         var questId = -1L
         var end = 0L
         var total = 0L
@@ -572,8 +576,8 @@ class GameRepository @Inject constructor(
         val p0 = playerDao.get() ?: return 0
         val now = System.currentTimeMillis()
         val running = p0.focusModeUntil > now
-        // v205: a strict session cannot be given up. Only the accessibility watchdog forces it (force = true), and that always costs the penalty.
-        if (running && prefs.focusStrict && !force) return 0
+        // v307: Blockit-grade strictness — no running session can be given up early. Only the accessibility watchdog forces it (force = true).
+        if (running && !force) return 0
         val elapsed = now - (p0.focusModeUntil - p0.focusTotalMs)
         finishFocus(completed = false)
         if (running) com.krishna.questblock.util.SystemEvents.penalty()

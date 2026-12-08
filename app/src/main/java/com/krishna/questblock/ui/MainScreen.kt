@@ -79,7 +79,7 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val navController = rememberNavController()
     // v206: read the strict Focus state at once (not after a delay), so a strict session opens straight on the Focus tab with no Home flash
     val strictSp = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("questblock", android.content.Context.MODE_PRIVATE)
-    fun strictNow() = strictSp.getBoolean("focus_strict", false) && strictSp.getLong("focus_until_cache", 0L) > System.currentTimeMillis()
+    fun strictNow() = strictSp.getLong("focus_until_cache", 0L) > System.currentTimeMillis()
     val startDest = remember { if (strictNow()) "focus" else "home" }
     // A notification asked for a page: tabs open on their main page, other pages open on top of Home
     LaunchedEffect(openRoute) {
@@ -129,7 +129,7 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val mainScaffold: @Composable () -> Unit = {
         Scaffold(
             containerColor = ColorBg,
-            topBar = { androidx.compose.foundation.layout.Column {
+            topBar = { if (!strict) androidx.compose.foundation.layout.Column {
                 if (FxOn) {
                     FxBar()
                     if (SystemOn) SystemHost(strict) { navController.goTab("quests") }
