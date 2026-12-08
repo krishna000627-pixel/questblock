@@ -3,522 +3,1889 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>QuestBlock v307 — Blockit Focus Lockdown UI Preview</title>
+<title>QuestBlock — 8 Design Systems Full UI/UX Redesign Preview</title>
 <style>
   :root {
-    --bg: #0A0A0B;
-    --surface: #131316;
-    --card: #1A1A1E;
-    --elev: #232328;
-    --border: #2C2C32;
-    --text: #F4F4F6;
-    --muted: #8A8A93;
-    --orange: #FF5500;
-    --orange-dim: rgba(255, 85, 0, 0.15);
-    --green: #22C55E;
-    --mono: "JetBrains Mono", "SF Mono", "Menlo", monospace;
-    --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --bg: #070A12;
+    --bg2: #0C1120;
+    --surface: rgba(18, 24, 41, 0.84);
+    --surface-solid: #121829;
+    --elev: rgba(26, 35, 58, 0.92);
+    --well: rgba(9, 13, 24, 0.65);
+    --border: rgba(148, 163, 184, 0.16);
+    --rim: rgba(255, 255, 255, 0.12);
+    --primary: #38BDF8;
+    --secondary: #818CF8;
+    --accent: #F59E0B;
+    --success: #34D399;
+    --danger: #FB7185;
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+    --on-primary: #060911;
+    --shadow: rgba(0, 0, 0, 0.55);
+    --radius-card: 24px;
+    --radius-btn: 14px;
+    --radius-dock: 28px;
+    --border-w: 1px;
+    --blur: 18px;
+    --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --motion: 1;
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     min-height: 100vh;
-    background: radial-gradient(circle at 20% 10%, #19191E 0%, #070709 65%);
-    color: var(--text);
-    font-family: var(--sans);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(circle at 18% 12%, #141C33 0%, #06080F 58%, #04060B 100%);
+    color: #F8FAFC;
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 24px 16px;
-    gap: 18px;
+    padding: 20px 16px;
+    overflow-x: hidden;
   }
-  .mode-bar {
-    display: flex;
-    gap: 8px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    padding: 6px;
-    border-radius: 12px;
+
+  .stage {
+    width: 100%;
+    max-width: 1080px;
+    display: grid;
+    grid-template-columns: minmax(340px, 396px) minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
   }
-  .mode-btn {
-    font-family: var(--mono);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 1px;
-    padding: 8px 14px;
-    border-radius: 8px;
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--muted);
-    cursor: pointer;
-    transition: all 0.18s ease;
+
+  @media (max-width: 860px) {
+    .stage { grid-template-columns: 1fr; justify-items: center; }
+    .inspector { width: 100%; max-width: 420px; }
   }
-  .mode-btn.active {
-    background: var(--orange);
-    color: var(--bg);
-  }
-  .phone {
-    width: 374px;
-    height: 786px;
-    border-radius: 44px;
+
+  /* ==================== PHONE CHASSIS ==================== */
+  .phone-frame {
+    width: 100%;
+    max-width: 392px;
+    height: 816px;
+    border-radius: 46px;
     background: var(--bg);
-    border: 7px solid #1E1E24;
-    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    border: 7px solid #1C2336;
+    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.1);
+    position: relative;
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    color: var(--text);
+    font-family: var(--font-display);
+    transition: background 0.42s ease, color 0.42s ease;
+  }
+
+  #bgCanvas, #fxCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  #bgCanvas { z-index: 1; }
+  #fxCanvas { z-index: 60; }
+
+  /* ==================== TOP CAPSULE BAR ==================== */
+  .top-capsule-bar {
     position: relative;
-  }
-  .screen {
-    flex: 1;
-    overflow-y: auto;
-    padding: 18px 16px 20px;
-    display: none;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .screen.active { display: flex; }
-  .screen.active-lock { justify-content: space-between; overflow: hidden; }
-  .row { display: flex; align-items: center; justify-content: space-between; }
-  .mono { font-family: var(--mono); }
-  .title { font-family: var(--mono); font-weight: 900; font-size: 17px; letter-spacing: 1.5px; }
-  .sub { font-family: var(--mono); font-size: 9.5px; letter-spacing: 1.3px; color: var(--orange); margin-top: 2px; }
-  .tower-pill {
-    display: flex; align-items: center; gap: 8px;
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: 10px; padding: 6px 10px;
-  }
-  .bars { display: flex; align-items: flex-end; gap: 2px; height: 16px; }
-  .bar { width: 3px; border-radius: 1px; background: var(--border); }
-  .bar.lit { background: var(--orange); }
-  .panel {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 18px;
-    padding: 16px;
+    z-index: 15;
+    padding: 14px 18px 8px;
     display: flex;
-    flex-direction: column;
-    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
-  .label-xs { font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 1.3px; color: var(--muted); }
-  .dial-row { display: flex; align-items: center; justify-content: space-between; }
-  .step-btn {
-    width: 42px; height: 42px; border-radius: 11px;
-    background: var(--card); border: 1px solid var(--border);
-    color: var(--text); font-family: var(--mono); font-size: 22px; font-weight: 700;
-    cursor: pointer;
+
+  .brand-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px 6px 8px;
+    border-radius: 99px;
+    background: var(--surface);
+    border: var(--border-w) solid var(--border);
+    box-shadow: inset 0 1px 0 var(--rim);
+    backdrop-filter: blur(var(--blur));
+    transition: all 0.3s ease;
   }
-  .step-btn:active { background: var(--elev); }
-  .dur-big { font-family: var(--mono); font-weight: 900; font-size: 38px; text-align: center; letter-spacing: 1px; }
-  .wheel-box {
-    height: 60px; border-radius: 12px; background: var(--bg);
-    border: 1px solid var(--border); position: relative;
-    cursor: ew-resize; user-select: none; overflow: hidden;
-  }
-  .wheel-canvas { width: 100%; height: 100%; display: block; }
-  .presets { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-  .preset {
-    height: 32px; border-radius: 8px; background: var(--card);
-    border: 1px solid var(--border); color: var(--muted);
-    font-family: var(--mono); font-size: 10.5px; font-weight: 700; cursor: pointer;
-  }
-  .preset.sel { background: var(--orange); border-color: var(--orange); color: var(--bg); }
-  .dock-grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1px 1fr; gap: 8px; align-items: center; }
-  .divider-v { width: 1px; height: 52px; background: var(--border); }
-  .slot {
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: 13px; padding: 10px 4px;
-    display: flex; flex-direction: column; align-items: center; gap: 6px;
-    cursor: pointer; position: relative;
-  }
-  .slot.empty { background: var(--bg); border-style: dashed; }
-  .slot.phone { background: var(--orange-dim); border-color: rgba(255, 85, 0, 0.7); }
-  .slot-ic {
-    width: 32px; height: 32px; border-radius: 9px;
-    background: var(--elev); display: flex; align-items: center; justify-content: center;
-    font-family: var(--mono); font-size: 11px; font-weight: 800; color: var(--text);
-  }
-  .slot.phone .slot-ic { background: var(--orange); color: var(--bg); }
-  .slot-lbl { font-family: var(--mono); font-size: 8.5px; font-weight: 700; color: var(--text); text-transform: uppercase; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .slot.phone .slot-lbl { color: var(--orange); }
-  .slot-idx { font-family: var(--mono); font-size: 7.5px; color: var(--muted); }
-  .rules-plate {
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: 13px; padding: 12px; display: flex; flex-direction: column; gap: 4px;
-  }
-  .lock-cta {
-    width: 100%; height: 52px; border-radius: 13px; border: none;
-    background: var(--orange); color: var(--bg);
-    font-family: var(--mono); font-weight: 900; font-size: 13px; letter-spacing: 1.2px;
-    cursor: pointer;
-  }
-  .telemetry { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .tel-cell {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: 13px; padding: 11px 6px; text-align: center;
-  }
-  .tel-val { font-family: var(--mono); font-weight: 900; font-size: 17px; }
-  .tel-val.accent { color: var(--orange); }
-  .tel-lbl { font-family: var(--mono); font-size: 8.5px; letter-spacing: 1.1px; color: var(--muted); margin-top: 2px; }
-  .led { width: 9px; height: 9px; border-radius: 50%; background: var(--orange); animation: pulse 1.2s infinite alternate; }
-  @keyframes pulse { from { opacity: 0.35; } to { opacity: 1; } }
-  .badge-strict {
-    font-family: var(--mono); font-size: 9.5px; font-weight: 800; letter-spacing: 1.1px;
-    color: var(--orange); background: var(--orange-dim);
-    border: 1px solid rgba(255, 85, 0, 0.55); border-radius: 6px; padding: 4px 9px;
-  }
-  .gauge-wrap { position: relative; width: 256px; height: 256px; margin: 0 auto; display: flex; align-items: center; justify-content: center; }
-  .gauge-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .gauge-center { position: relative; text-align: center; }
-  .clock-big { font-family: var(--mono); font-weight: 900; font-size: 40px; letter-spacing: 1.5px; }
-  .amb-row { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
-  .amb-btn {
-    font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.9px;
-    padding: 6px 10px; border-radius: 7px; border: 1px solid var(--border);
-    background: var(--surface); color: var(--muted); cursor: pointer;
-  }
-  .amb-btn.sel { background: var(--orange); border-color: var(--orange); color: var(--bg); }
-  .slap-box {
-    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 12px; text-align: center;
-  }
-  .lock-icon-box {
-    width: 68px; height: 68px; border-radius: 16px;
-    background: var(--surface); border: 1px solid var(--orange);
+  .brand-dot {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--primary), var(--secondary));
     display: flex; align-items: center; justify-content: center;
-    font-family: var(--mono); font-weight: 900; font-size: 20px; color: var(--orange);
+  }
+  .brand-dot svg { width: 12px; height: 12px; stroke: var(--on-primary); stroke-width: 2.6; fill: none; }
+  .brand-name { font-size: 12px; font-weight: 800; letter-spacing: 0.3px; }
+
+  .top-pills-right { display: flex; align-items: center; gap: 6px; }
+
+  .icon-pill {
+    width: 32px; height: 32px; border-radius: 99px;
+    background: var(--surface);
+    border: var(--border-w) solid var(--border);
+    color: var(--text);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; backdrop-filter: blur(var(--blur));
+    transition: transform 0.18s ease, border-color 0.2s ease;
+  }
+  .icon-pill:active { transform: scale(0.92); }
+  .icon-pill svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+
+  .coin-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 6px 11px; border-radius: 99px;
+    background: var(--surface);
+    border: var(--border-w) solid color-mix(in srgb, var(--accent) 44%, var(--border));
+    font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums;
+    color: var(--accent); cursor: pointer; backdrop-filter: blur(var(--blur));
+    transition: transform 0.2s cubic-bezier(.22,1.4,.36,1);
+  }
+  .coin-pill:active { transform: scale(0.92); }
+  .coin-pill.bump { animation: coinBump 0.36s cubic-bezier(.22,1.5,.36,1); }
+  @keyframes coinBump { 0%{transform:scale(1)} 45%{transform:scale(1.18)} 100%{transform:scale(1)} }
+
+  .live-focus-pill {
+    display: none; align-items: center; gap: 5px;
+    padding: 6px 9px; border-radius: 99px;
+    background: color-mix(in srgb, var(--primary) 20%, var(--surface-solid));
+    border: var(--border-w) solid var(--primary);
+    color: var(--primary); font-size: 11px; font-weight: 800;
+    font-variant-numeric: tabular-nums; cursor: pointer;
+  }
+  .live-focus-pill.show { display: inline-flex; }
+  .pulse-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.35;transform:scale(0.75)} }
+
+  /* ==================== VIEWPORT & TYPOGRAPHY ==================== */
+  .viewport {
+    position: relative; z-index: 10; flex: 1;
+    overflow-y: auto; padding: 8px 18px 110px;
+    scrollbar-width: none;
+  }
+  .viewport::-webkit-scrollbar { display: none; }
+
+  .tab-stage { animation: tabEnter calc(0.32s * var(--motion)) cubic-bezier(.22, 1, .36, 1) both; }
+  @keyframes tabEnter { from { opacity: 0; transform: translateY(12px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+  .kicker { font-size: 10px; font-weight: 800; letter-spacing: 1.8px; text-transform: uppercase; color: var(--primary); }
+  .h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.4px; line-height: 1.15; }
+  .h2 { font-size: 14.5px; font-weight: 800; letter-spacing: -0.2px; }
+  .sub { font-size: 12px; color: var(--muted); line-height: 1.45; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ==================== BASE CARDS & CONTROLS ==================== */
+  .card {
+    background: var(--surface);
+    border: var(--border-w) solid var(--border);
+    box-shadow: inset 0 1px 0 var(--rim), 0 10px 26px -14px var(--shadow);
+    border-radius: var(--radius-card);
+    padding: 16px;
+    margin-top: 12px;
+    backdrop-filter: blur(var(--blur));
+    transition: transform 0.22s cubic-bezier(.22,1.3,.36,1), border-color 0.25s ease, background 0.35s ease, box-shadow 0.35s ease, border-radius 0.35s ease;
+  }
+  .card.elev {
+    background: var(--elev);
+    border-color: color-mix(in srgb, var(--primary) 34%, var(--border));
+  }
+  .card.press { cursor: pointer; }
+  .card.press:active { transform: scale(0.972); }
+
+  .stagger {
+    animation: cardRise calc(0.36s * var(--motion)) cubic-bezier(.22, 1, .36, 1) both;
+    animation-delay: calc(var(--i, 0) * 38ms * var(--motion));
+  }
+  @keyframes cardRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+
+  .row { display: flex; align-items: center; gap: 10px; }
+  .between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+  .btn {
+    border: none; border-radius: var(--radius-btn);
+    padding: 10px 14px; font-size: 12px; font-weight: 800;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    transition: transform 0.18s cubic-bezier(.22,1.4,.36,1), box-shadow 0.2s ease, border-radius 0.3s ease;
+  }
+  .btn:active { transform: scale(0.94); }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--primary), var(--secondary));
+    color: var(--on-primary);
+    box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--primary) 62%, transparent);
+  }
+  .btn-soft {
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+    color: var(--primary);
+    border: var(--border-w) solid color-mix(in srgb, var(--primary) 34%, transparent);
+  }
+  .btn-ghost {
+    background: var(--well); color: var(--text);
+    border: var(--border-w) solid var(--border);
+  }
+  .btn-danger {
+    background: color-mix(in srgb, var(--danger) 18%, transparent);
+    color: var(--danger);
+    border: var(--border-w) solid color-mix(in srgb, var(--danger) 42%, transparent);
+  }
+
+  .hero-top { display: flex; align-items: center; gap: 14px; }
+  .xp-ring-wrap { position: relative; width: 74px; height: 74px; flex-shrink: 0; }
+  .xp-ring-wrap svg { width: 74px; height: 74px; transform: rotate(-90deg); }
+  .xp-ring-center {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; line-height: 1;
+  }
+  .xp-ring-center small { font-size: 9px; font-weight: 700; color: var(--muted); letter-spacing: 1px; }
+  .xp-ring-center strong { font-size: 21px; font-weight: 800; margin-top: 2px; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+  .kpi-well {
+    background: var(--well); border: var(--border-w) solid var(--border);
+    border-radius: calc(var(--radius-card) * 0.65); padding: 10px 8px; text-align: center;
+    transition: all 0.3s ease;
+  }
+  .kpi-well .val { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .kpi-well .lbl { font-size: 10px; color: var(--muted); margin-top: 2px; font-weight: 600; }
+
+  .bento-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .mini-tile {
+    background: var(--surface); border: var(--border-w) solid var(--border);
+    box-shadow: inset 0 1px 0 var(--rim);
+    border-radius: calc(var(--radius-card) * 0.85); padding: 13px; cursor: pointer;
+    backdrop-filter: blur(var(--blur));
+    transition: transform 0.2s cubic-bezier(.22,1.4,.36,1), border-color 0.25s ease, box-shadow 0.3s ease, border-radius 0.3s ease;
+  }
+  .mini-tile:active { transform: scale(0.96); }
+  .tile-icon {
+    width: 32px; height: 32px; border-radius: calc(var(--radius-btn) * 0.78);
+    display: flex; align-items: center; justify-content: center; margin-bottom: 9px;
+  }
+  .tile-icon svg { width: 17px; height: 17px; stroke-width: 2.1; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+  .seg-bar {
+    display: flex; background: var(--well); border: var(--border-w) solid var(--border);
+    border-radius: var(--radius-btn); padding: 4px; gap: 4px; margin-top: 12px;
+  }
+  .seg-btn {
+    flex: 1; border: none; background: transparent; color: var(--muted);
+    font-size: 11px; font-weight: 700; padding: 8px 6px; border-radius: calc(var(--radius-btn) - 3px);
+    cursor: pointer; transition: all 0.22s ease;
+  }
+  .seg-btn.active { background: var(--elev); color: var(--primary); box-shadow: 0 2px 10px -4px var(--shadow); }
+
+  .chips { display: flex; gap: 7px; overflow-x: auto; margin-top: 10px; scrollbar-width: none; padding-bottom: 2px; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    padding: 6px 12px; border-radius: 99px; font-size: 11px; font-weight: 700;
+    background: var(--surface); border: var(--border-w) solid var(--border); color: var(--muted);
+    cursor: pointer; white-space: nowrap; transition: all 0.2s ease;
+  }
+  .chip.active {
+    background: color-mix(in srgb, var(--primary) 20%, transparent);
+    border-color: var(--primary); color: var(--primary);
+  }
+
+  .quest-row { display: flex; align-items: flex-start; gap: 12px; }
+  .q-box {
+    width: 26px; height: 26px; border-radius: calc(var(--radius-btn) * 0.65);
+    border: 2px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; margin-top: 1px; cursor: pointer;
+    transition: all 0.26s cubic-bezier(.22,1.5,.36,1);
+  }
+  .q-box.done { background: var(--success); border-color: var(--success); transform: scale(1.08); }
+  .q-box svg { width: 14px; height: 14px; stroke: var(--on-primary); stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: scale(0.4); transition: all 0.2s ease; }
+  .q-box.done svg { opacity: 1; transform: scale(1); }
+  .q-name { font-size: 13.5px; font-weight: 700; line-height: 1.3; }
+  .q-name.done { text-decoration: line-through; color: var(--muted); }
+  .tag { display: inline-flex; align-items: center; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 7px; letter-spacing: 0.2px; }
+
+  .pet-card { display: flex; align-items: center; gap: 14px; }
+  .pet-stage-box {
+    width: 64px; height: 64px; border-radius: calc(var(--radius-card) * 0.72);
+    background: var(--well); border: var(--border-w) solid var(--border);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+
+  .dial-wrap { position: relative; width: 226px; height: 226px; margin: 4px auto 12px; display: flex; align-items: center; justify-content: center; }
+  #focusCanvas { position: absolute; inset: 0; width: 226px; height: 226px; }
+  .dial-readout { position: relative; z-index: 2; text-align: center; }
+  .dial-readout .time { font-size: 40px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; line-height: 1; }
+  .dial-readout .mode { font-size: 10px; font-weight: 800; letter-spacing: 1.6px; color: var(--primary); text-transform: uppercase; margin-bottom: 6px; }
+  .dial-readout .sub-state { font-size: 11px; color: var(--muted); margin-top: 6px; }
+
+  .wave-bars { display: flex; align-items: center; justify-content: center; gap: 3px; height: 18px; margin-top: 6px; }
+  .wave-bar { width: 3px; border-radius: 99px; background: var(--primary); height: 4px; }
+  .wave-bars.playing .wave-bar { animation: wave 0.9s ease-in-out infinite alternate; }
+  .wave-bar:nth-child(2){animation-delay:.15s} .wave-bar:nth-child(3){animation-delay:.3s} .wave-bar:nth-child(4){animation-delay:.45s} .wave-bar:nth-child(5){animation-delay:.6s}
+  @keyframes wave { from{height:4px;opacity:.45} to{height:16px;opacity:1} }
+
+  .hold-btn {
+    position: relative; overflow: hidden; border-radius: var(--radius-btn);
+    padding: 8px 12px; font-size: 11px; font-weight: 800;
+    background: var(--well); border: var(--border-w) solid color-mix(in srgb, var(--accent) 45%, var(--border));
+    color: var(--accent); cursor: pointer; user-select: none;
+  }
+  .hold-fill { position: absolute; inset: 0; width: 0%; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 35%, transparent), color-mix(in srgb, var(--primary) 45%, transparent)); pointer-events: none; }
+  .hold-btn span { position: relative; z-index: 2; }
+
+  .switch {
+    width: 44px; height: 25px; border-radius: 99px;
+    background: var(--well); border: var(--border-w) solid var(--border);
+    position: relative; cursor: pointer; flex-shrink: 0; transition: all 0.25s ease;
+  }
+  .switch.on { background: var(--primary); border-color: var(--primary); }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 19px; height: 19px;
+    border-radius: 50%; background: var(--text);
+    transition: transform 0.26s cubic-bezier(.22,1.4,.36,1), background 0.25s ease;
+  }
+  .switch.on::after { transform: translateX(19px); background: var(--on-primary); }
+
+  /* ==================== BOTTOM DOCK (MORPHS PER DESIGN SYSTEM) ==================== */
+  .dock {
+    position: absolute; left: 14px; right: 14px; bottom: 14px; height: 68px;
+    border-radius: var(--radius-dock);
+    background: color-mix(in srgb, var(--surface-solid) 86%, transparent);
+    border: var(--border-w) solid var(--border);
+    box-shadow: 0 18px 36px -8px var(--shadow), inset 0 1px 0 var(--rim);
+    backdrop-filter: blur(var(--blur));
+    display: flex; padding: 6px; z-index: 25;
+    transition: all 0.35s ease;
+  }
+  .dock-pill {
+    position: absolute; top: 6px; bottom: 6px; left: 6px;
+    width: calc((100% - 12px) / 5);
+    border-radius: calc(var(--radius-dock) - 6px);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 24%, transparent), color-mix(in srgb, var(--secondary) 22%, transparent));
+    border: var(--border-w) solid color-mix(in srgb, var(--primary) 42%, transparent);
+    transition: transform calc(0.38s * var(--motion)) cubic-bezier(.22, 1.28, .36, 1), all 0.3s ease;
+    pointer-events: none;
+  }
+  .dock-btn {
+    flex: 1; background: none; border: none; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px; cursor: pointer; position: relative; z-index: 2;
+    font-size: 9.5px; font-weight: 800; transition: color 0.2s ease;
+  }
+  .dock-btn svg {
+    width: 19px; height: 19px; stroke: currentColor; fill: none;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    transition: transform calc(0.28s * var(--motion)) cubic-bezier(.22, 1.5, .36, 1);
+  }
+  .dock-btn.active { color: var(--primary); }
+  .dock-btn.active svg { transform: translateY(-1px) scale(1.14); }
+
+  /* ==================== 8 ARCHITECTURAL DESIGN SYSTEM OVERRIDES ==================== */
+
+  /* 1. MAXIMALIST: Kinetic neon-gold double borders, vibrant gradients, bold display */
+  .phone-frame[data-style="maximalist"] .card {
+    border: 2px solid color-mix(in srgb, var(--primary) 45%, var(--secondary));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent), 0 14px 32px -10px rgba(236, 72, 153, 0.35);
+    background: linear-gradient(145deg, rgba(35, 16, 66, 0.92), rgba(18, 12, 42, 0.92));
+  }
+  .phone-frame[data-style="maximalist"] .h1 {
+    background: linear-gradient(90deg, #FDE047, #F472B6, #38BDF8);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    letter-spacing: -0.6px;
+  }
+  .phone-frame[data-style="maximalist"] .dock {
+    border: 2px solid var(--accent);
+    box-shadow: 0 0 28px rgba(244, 114, 182, 0.38);
+  }
+  .phone-frame[data-style="maximalist"] .dock-pill {
+    background: linear-gradient(135deg, #F472B6, #8B5CF6);
+    border-color: #FDE047;
+  }
+  .phone-frame[data-style="maximalist"] .dock-btn.active { color: #FFFFFF; }
+
+  /* 2. MINIMALIST: Ultra-clean ivory editorial, hairline borders, flat underline dock */
+  .phone-frame[data-style="minimalist"] .card,
+  .phone-frame[data-style="minimalist"] .mini-tile {
+    box-shadow: none;
+    backdrop-filter: none;
+    background: #FFFFFF;
+    border: 1px solid #E5E5E0;
+  }
+  .phone-frame[data-style="minimalist"] .kpi-well { background: #F5F5F0; border-color: #EAEAE4; }
+  .phone-frame[data-style="minimalist"] .btn-primary {
+    background: #111111; color: #FFFFFF; box-shadow: none;
+  }
+  .phone-frame[data-style="minimalist"] .dock {
+    left: 0; right: 0; bottom: 0; border-radius: 0; height: 64px;
+    background: rgba(255, 255, 255, 0.96);
+    border: none; border-top: 1px solid #E5E5E0; box-shadow: none;
+  }
+  .phone-frame[data-style="minimalist"] .dock-pill {
+    top: 0; bottom: auto; height: 2px; border-radius: 0;
+    background: #111111; border: none; box-shadow: none;
+  }
+  .phone-frame[data-style="minimalist"] .dock-btn.active { color: #111111; }
+
+  /* 3. GLASSMORPHISM: Heavy frosted crystal blur + bright specular refraction rims */
+  .phone-frame[data-style="glass"] .card,
+  .phone-frame[data-style="glass"] .mini-tile {
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35), 0 16px 36px -12px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(26px);
+  }
+  .phone-frame[data-style="glass"] .dock {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    backdrop-filter: blur(28px);
+  }
+  .phone-frame[data-style="glass"] .dock-pill {
+    background: rgba(255, 255, 255, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+  }
+
+  /* 4. CLAYMORPHISM: 3D puffy soft clay surfaces with dual inner + outer depth */
+  .phone-frame[data-style="clay"] .card,
+  .phone-frame[data-style="clay"] .mini-tile {
+    background: #F6F3FF;
+    border: none;
+    border-radius: 28px;
+    box-shadow:
+      inset 4px 4px 10px rgba(255, 255, 255, 0.95),
+      inset -4px -4px 10px rgba(139, 126, 200, 0.28),
+      0 14px 26px rgba(99, 82, 189, 0.16);
+    backdrop-filter: none;
+  }
+  .phone-frame[data-style="clay"] .kpi-well {
+    background: #ECE7FF; border: none; border-radius: 20px;
+    box-shadow: inset 3px 3px 6px rgba(139, 126, 200, 0.25), inset -3px -3px 6px rgba(255, 255, 255, 0.9);
+  }
+  .phone-frame[data-style="clay"] .btn-primary {
+    border-radius: 18px;
+    box-shadow: inset 2px 2px 6px rgba(255,255,255,0.45), inset -2px -3px 6px rgba(79,70,229,0.45), 0 10px 18px rgba(124, 58, 237, 0.28);
+  }
+  .phone-frame[data-style="clay"] .dock {
+    background: #F6F3FF; border: none; border-radius: 32px;
+    box-shadow: inset 4px 4px 10px rgba(255,255,255,0.95), inset -4px -4px 10px rgba(139,126,200,0.3), 0 18px 34px rgba(99,82,189,0.22);
+  }
+  .phone-frame[data-style="clay"] .dock-pill {
+    border-radius: 24px;
+    background: linear-gradient(135deg, #FF7EB3, #7C5CFC);
+    border: none;
+    box-shadow: inset 2px 2px 5px rgba(255,255,255,0.5), 0 6px 14px rgba(124, 92, 252, 0.35);
+  }
+  .phone-frame[data-style="clay"] .dock-btn.active { color: #FFFFFF; }
+
+  /* 5. NEOBRUTALISM: Hard 2.5px ink borders + 4px solid offset shadows + zero blur */
+  .phone-frame[data-style="brutal"] .card,
+  .phone-frame[data-style="brutal"] .mini-tile,
+  .phone-frame[data-style="brutal"] .brand-pill,
+  .phone-frame[data-style="brutal"] .coin-pill,
+  .phone-frame[data-style="brutal"] .icon-pill {
+    border: 2.5px solid #111111;
+    border-radius: 8px;
+    box-shadow: 4px 4px 0px #111111;
+    backdrop-filter: none;
+  }
+  .phone-frame[data-style="brutal"] .btn {
+    border: 2.5px solid #111111; border-radius: 6px;
+    box-shadow: 3px 3px 0px #111111; text-transform: uppercase;
+  }
+  .phone-frame[data-style="brutal"] .kpi-well {
+    border: 2px solid #111111; border-radius: 6px; background: #FFF59D;
+  }
+  .phone-frame[data-style="brutal"] .dock {
+    left: 12px; right: 12px; bottom: 12px; border-radius: 10px;
+    background: #FFFFFF; border: 2.5px solid #111111; box-shadow: 4px 4px 0px #111111;
+  }
+  .phone-frame[data-style="brutal"] .dock-pill {
+    border-radius: 6px; background: #111111; border: none; box-shadow: none;
+  }
+  .phone-frame[data-style="brutal"] .dock-btn.active { color: #FACC15; }
+
+  /* 6. NEUMORPHISM: Monolithic extruded slate with soft dual light/dark shadows */
+  .phone-frame[data-style="neumorph"] .card,
+  .phone-frame[data-style="neumorph"] .mini-tile,
+  .phone-frame[data-style="neumorph"] .brand-pill,
+  .phone-frame[data-style="neumorph"] .coin-pill,
+  .phone-frame[data-style="neumorph"] .icon-pill {
+    background: #E6EBF4;
+    border: none;
+    box-shadow: -6px -6px 14px rgba(255, 255, 255, 0.9), 6px 6px 14px rgba(163, 177, 198, 0.55);
+    backdrop-filter: none;
+  }
+  .phone-frame[data-style="neumorph"] .kpi-well,
+  .phone-frame[data-style="neumorph"] .seg-bar {
+    background: #E6EBF4; border: none;
+    box-shadow: inset 4px 4px 8px rgba(163, 177, 198, 0.55), inset -4px -4px 8px rgba(255, 255, 255, 0.9);
+  }
+  .phone-frame[data-style="neumorph"] .dock {
+    background: #E6EBF4; border: none;
+    box-shadow: -6px -6px 16px rgba(255,255,255,0.9), 6px 6px 16px rgba(163,177,198,0.6);
+  }
+  .phone-frame[data-style="neumorph"] .dock-pill {
+    background: #E6EBF4; border: none;
+    box-shadow: inset 3px 3px 7px rgba(163,177,198,0.6), inset -3px -3px 7px rgba(255,255,255,0.95);
+  }
+
+  /* 7. CYBER HUD: Tactical monospace telemetry, sharp corners, neon cyan grid */
+  .phone-frame[data-style="cyber"] { font-family: "JetBrains Mono", "Fira Code", ui-monospace, monospace; }
+  .phone-frame[data-style="cyber"] .card,
+  .phone-frame[data-style="cyber"] .mini-tile {
+    border-radius: 6px;
+    border: 1px solid rgba(34, 211, 238, 0.42);
+    background: rgba(6, 15, 26, 0.86);
+    box-shadow: inset 0 0 18px rgba(34, 211, 238, 0.08), 0 0 16px rgba(34, 211, 238, 0.12);
+  }
+  .phone-frame[data-style="cyber"] .dock {
+    border-radius: 8px;
+    border: 1px solid rgba(34, 211, 238, 0.55);
+    background: rgba(4, 10, 18, 0.94);
+  }
+  .phone-frame[data-style="cyber"] .dock-pill {
+    border-radius: 4px;
+    background: rgba(34, 211, 238, 0.18);
+    border: 1px solid #22D3EE;
+  }
+
+  /* 8. SWISS EDITORIAL: International Typographic Style, stark grid, red + jet black */
+  .phone-frame[data-style="swiss"] .card,
+  .phone-frame[data-style="swiss"] .mini-tile {
+    border-radius: 2px;
+    border: 1.5px solid #0A0A0A;
+    background: #FFFFFF;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .phone-frame[data-style="swiss"] .card.elev { border-top: 4px solid #E11D48; }
+  .phone-frame[data-style="swiss"] .btn-primary {
+    border-radius: 2px; background: #E11D48; color: #FFFFFF; box-shadow: none;
+  }
+  .phone-frame[data-style="swiss"] .dock {
+    left: 0; right: 0; bottom: 0; border-radius: 0; height: 64px;
+    background: #0A0A0A; border-top: 3px solid #E11D48; box-shadow: none;
+  }
+  .phone-frame[data-style="swiss"] .dock-pill {
+    border-radius: 0; background: #E11D48; border: none; top: 0; bottom: 0;
+  }
+  .phone-frame[data-style="swiss"] .dock-btn { color: #A3A3A3; }
+  .phone-frame[data-style="swiss"] .dock-btn.active { color: #FFFFFF; }
+
+  /* ==================== TOAST, SHEETS & LOCK GATE ==================== */
+  .undo-toast {
+    position: absolute; left: 16px; right: 16px; bottom: 92px; z-index: 35;
+    background: var(--surface-solid); border: var(--border-w) solid var(--success);
+    border-radius: var(--radius-btn); padding: 11px 14px;
+    box-shadow: 0 16px 32px rgba(0,0,0,0.45);
+    display: none; flex-direction: column; gap: 8px;
+  }
+  .undo-toast.show { display: flex; }
+  .undo-bar { height: 3px; border-radius: 99px; background: var(--well); overflow: hidden; }
+  .undo-bar-fill { height: 100%; background: var(--success); width: 100%; transition: width 0.1s linear; }
+
+  .sheet-backdrop {
+    position: absolute; inset: 0; z-index: 45;
+    background: rgba(2, 6, 14, 0.58); backdrop-filter: blur(6px);
+    display: none; align-items: flex-end;
+  }
+  .sheet-backdrop.open { display: flex; }
+  .sheet {
+    width: 100%; max-height: 84%; overflow-y: auto;
+    background: var(--surface-solid); color: var(--text);
+    border-top: var(--border-w) solid var(--border);
+    border-radius: 28px 28px 0 0; padding: 12px 18px 28px;
+    box-shadow: 0 -16px 40px rgba(0,0,0,0.5);
+    animation: sheetUp 0.32s cubic-bezier(.22, 1.15, .36, 1);
+    scrollbar-width: none;
+  }
+  .sheet::-webkit-scrollbar { display: none; }
+  .sheet-handle { width: 42px; height: 4px; border-radius: 99px; background: var(--border); margin: 0 auto 14px; }
+  @keyframes sheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+  .gate-screen {
+    position: absolute; inset: 0; z-index: 55;
+    background: var(--bg); color: var(--text);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    padding: 28px 22px; text-align: center;
+  }
+  .gate-screen.open { display: flex; }
+  .gate-orb {
+    width: 152px; height: 152px; border-radius: 50%;
+    border: 2.5px solid var(--danger);
+    background: radial-gradient(circle, color-mix(in srgb, var(--danger) 25%, transparent), transparent 72%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    margin: 22px 0; animation: breathe 3s ease-in-out infinite;
+  }
+  @keyframes breathe { 0%,100%{transform:scale(.92)} 50%{transform:scale(1.06)} }
+
+  /* ==================== RIGHT SIDE DESIGN STUDIO ==================== */
+  .inspector { display: flex; flex-direction: column; gap: 16px; }
+  .insp-card {
+    background: rgba(15, 21, 38, 0.8);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 24px; padding: 20px; backdrop-filter: blur(14px);
+  }
+  .insp-title { font-size: 25px; font-weight: 800; letter-spacing: -0.5px; margin-top: 4px; }
+  .insp-desc { font-size: 13px; color: #94A3B8; line-height: 1.55; margin-top: 6px; }
+
+  .theme-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin-top: 12px; }
+  .theme-chip {
+    background: rgba(9, 13, 24, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    border-radius: 15px; padding: 11px 12px;
+    cursor: pointer; text-align: left; color: #F8FAFC;
+    transition: transform 0.18s ease, border-color 0.2s ease, background 0.2s ease;
+  }
+  .theme-chip:active { transform: scale(0.96); }
+  .theme-chip.active { border-color: #38BDF8; background: rgba(56, 189, 248, 0.14); }
+  .dots { display: flex; gap: 4px; margin-bottom: 6px; }
+  .dots i { width: 11px; height: 11px; border-radius: 50%; display: block; border: 1px solid rgba(255,255,255,0.22); }
+  .theme-chip strong { font-size: 12px; display: block; }
+  .theme-chip span { font-size: 10px; color: #94A3B8; }
+
+  .jump-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; }
+  .jump-btn {
+    background: rgba(9, 13, 24, 0.68);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    color: #E2E8F0; border-radius: 14px; padding: 10px 12px;
+    font-size: 12px; font-weight: 700; cursor: pointer; text-align: left;
+    transition: border-color 0.2s ease, transform 0.18s ease;
+  }
+  .jump-btn:hover { border-color: #38BDF8; }
+  .jump-btn small { display: block; font-size: 10px; font-weight: 500; color: #94A3B8; margin-top: 2px; }
+
+  .spec-pill {
+    display: inline-block; font-size: 11px; font-weight: 700;
+    padding: 4px 9px; border-radius: 99px;
+    background: rgba(56, 189, 248, 0.14); color: #38BDF8;
+    margin-top: 8px;
   }
 </style>
 </head>
 <body>
-  <div class="mode-bar">
-    <button class="mode-btn active" onclick="showScreen('setup', this)">1. SETUP DIAL</button>
-    <button class="mode-btn" onclick="showScreen('active', this)">2. ACTIVE LOCK</button>
-    <button class="mode-btn" onclick="showScreen('blocked', this)">3. BLOCKED APP</button>
-  </div>
+  <div class="stage">
+    <!-- ==================== INTERACTIVE PHONE ==================== -->
+    <div class="phone-frame" id="phoneFrame" data-style="glass">
+      <canvas id="bgCanvas"></canvas>
+      <canvas id="fxCanvas"></canvas>
 
-  <div class="phone">
-    <!-- SCREEN 1: SETUP -->
-    <div id="screen-setup" class="screen active">
-      <div class="row">
-        <div>
-          <div class="title">BLOCKIT // FOCUS</div>
-          <div class="sub">HARDCORE STUDY LOCKDOWN</div>
+      <!-- Top Capsule -->
+      <div class="top-capsule-bar">
+        <div class="brand-pill">
+          <div class="brand-dot">
+            <svg viewBox="0 0 24 24"><path d="M12 2L19 7V15L12 22L5 15V7L12 2Z"/></svg>
+          </div>
+          <span class="brand-name" id="brandName">QuestBlock</span>
         </div>
-        <div class="tower-pill">
-          <div class="bars">
-            <div class="bar lit" style="height:6px"></div>
-            <div class="bar lit" style="height:9px"></div>
-            <div class="bar lit" style="height:12px"></div>
-            <div class="bar" style="height:16px"></div>
-          </div>
-          <div>
-            <div class="mono" style="font-size:7.5px;color:var(--muted)">TOWER</div>
-            <div class="mono" style="font-size:10.5px;font-weight:800">FL 12</div>
-          </div>
+        <div class="top-pills-right">
+          <button class="live-focus-pill" id="liveFocusPill" onclick="switchTab(2)">
+            <span class="pulse-dot"></span>
+            <span id="liveFocusText">25:00</span>
+          </button>
+          <button class="coin-pill" id="coinPill" onclick="openSheet('shop')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h6M9 14h6"/></svg>
+            <span id="coinCount">159</span>
+          </button>
+          <button class="icon-pill" title="Settings & Themes" onclick="openSheet('settings')">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
         </div>
       </div>
 
-      <div class="panel">
-        <div class="row">
-          <span class="label-xs">DURATION DIAL</span>
-          <span class="label-xs" style="color:var(--orange)" id="endsAt">ENDS 02:15 PM</span>
+      <!-- Scrollable Tab Viewport -->
+      <div class="viewport" id="viewport"></div>
+
+      <!-- 10-Second Undo Toast -->
+      <div class="undo-toast" id="undoToast">
+        <div class="between">
+          <span style="font-size:12px;font-weight:700;" id="undoText">Cleared</span>
+          <button class="btn btn-soft" style="padding:5px 10px;font-size:11px;" onclick="undoLastQuest()">Undo</button>
         </div>
-        <div class="dial-row">
-          <button class="step-btn" onclick="stepMin(-5)">-</button>
-          <div>
-            <div class="dur-big" id="durLabel">1H</div>
-            <div class="label-xs" style="text-align:center;font-size:8.5px">DRAG WHEEL OR TAP PRESET</div>
-          </div>
-          <button class="step-btn" onclick="stepMin(5)">+</button>
-        </div>
-        <div class="wheel-box" id="wheelBox">
-          <canvas class="wheel-canvas" id="wheelCanvas" width="320" height="60"></canvas>
-        </div>
-        <div class="presets" id="presets"></div>
+        <div class="undo-bar"><div class="undo-bar-fill" id="undoBarFill"></div></div>
       </div>
 
-      <div class="panel">
-        <div class="row">
-          <div>
-            <div class="mono" style="font-size:11.5px;font-weight:900;letter-spacing:1.3px">THE SUITCASE</div>
-            <div class="mono" style="font-size:8.5px;color:var(--muted);letter-spacing:1px">MAX 3 STUDY APPS + 1 PHONE APP</div>
-          </div>
-          <span class="badge-strict" id="packCount">3 / 3</span>
-        </div>
-        <div class="dock-grid">
-          <div class="slot" onclick="toggleSlot(0)">
-            <div class="slot-ic">PW</div>
-            <div class="slot-lbl" id="s0">PW APP</div>
-            <div class="slot-idx">01</div>
-          </div>
-          <div class="slot" onclick="toggleSlot(1)">
-            <div class="slot-ic">NT</div>
-            <div class="slot-lbl" id="s1">NOTALLY</div>
-            <div class="slot-idx">02</div>
-          </div>
-          <div class="slot" onclick="toggleSlot(2)">
-            <div class="slot-ic">PDF</div>
-            <div class="slot-lbl" id="s2">NOTES PDF</div>
-            <div class="slot-idx">03</div>
-          </div>
-          <div class="divider-v"></div>
-          <div class="slot phone">
-            <div class="slot-ic">TEL</div>
-            <div class="slot-lbl">PHONE</div>
-            <div class="slot-idx" style="color:var(--orange)">ALWAYS</div>
-          </div>
-        </div>
+      <!-- Morphing 5-Tab Bottom Dock (Labels + Geometry change per theme!) -->
+      <div class="dock" id="dock">
+        <div class="dock-pill" id="dockPill"></div>
+        <button class="dock-btn active" onclick="switchTab(0)">
+          <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+          <span id="navLbl0">Home</span>
+        </button>
+        <button class="dock-btn" onclick="switchTab(1)">
+          <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span id="navLbl1">Quests</span>
+        </button>
+        <button class="dock-btn" onclick="switchTab(2)">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg>
+          <span id="navLbl2">Focus</span>
+        </button>
+        <button class="dock-btn" onclick="switchTab(3)">
+          <svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <span id="navLbl3">Vault</span>
+        </button>
+        <button class="dock-btn" onclick="switchTab(4)">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+          <span id="navLbl4">Profile</span>
+        </button>
       </div>
 
-      <div class="rules-plate">
-        <div class="mono" style="font-size:10px;font-weight:800;letter-spacing:1.1px;color:var(--text)">ULTRA-STRICT STUDY LOCKDOWN</div>
-        <div class="mono" style="font-size:8.5px;line-height:1.5;color:var(--muted)">
-          NO GIVE-UP · NO PAUSE · HOME, RECENTS, SETTINGS &amp; SHADE BLOCKED · DND ON · 3 SUITCASE APPS + PHONE ONLY
-        </div>
+      <!-- Spring Bottom Sheet -->
+      <div class="sheet-backdrop" id="sheetBackdrop" onclick="if(event.target===this) closeSheet()">
+        <div class="sheet" id="sheetContent"></div>
       </div>
 
-      <button class="lock-cta" id="lockBtn" onclick="startDemoLock()">LOCK PHONE FOR 1H</button>
-
-      <div class="telemetry">
-        <div class="tel-cell"><div class="tel-val">180M</div><div class="tel-lbl">TODAY</div></div>
-        <div class="tel-cell" style="border-color:rgba(255,85,0,0.45)"><div class="tel-val accent">FL 12</div><div class="tel-lbl">TOWER</div></div>
-        <div class="tel-cell"><div class="tel-val">240M</div><div class="tel-lbl">BEST</div></div>
+      <!-- Full-Screen Block Gate Preview -->
+      <div class="gate-screen" id="gateScreen">
+        <div class="kicker" style="color:var(--danger);" id="gateKicker">Shield Gate</div>
+        <div class="h1" style="margin-top:6px;" id="gateAppName">Instagram</div>
+        <div class="gate-orb">
+          <span style="font-size:10px;font-weight:800;letter-spacing:1.6px;color:var(--danger);" id="gateBadge">LOCKED</span>
+          <strong style="font-size:26px;font-weight:800;margin-top:4px;" id="gateCost">15 C</strong>
+          <span style="font-size:10px;color:var(--muted);">for 5 min</span>
+        </div>
+        <p class="sub" style="max-width:270px;" id="gateBody">Screen time is earned. Complete a quick quest or spend 15 coins for a 5-minute pass.</p>
+        <button class="btn btn-primary" style="width:100%;margin-top:24px;padding:13px;" onclick="closeGate();switchTab(1)" id="gateCta1">Go Complete a Quest</button>
+        <button class="btn btn-ghost" style="width:100%;margin-top:10px;padding:12px;" onclick="payFromGate()">Spend 15 Coins (Unlock 5m)</button>
+        <button class="btn btn-danger" style="width:100%;margin-top:10px;padding:11px;" onclick="closeGate()" id="gateCta2">Close App &amp; Stay Focused</button>
       </div>
     </div>
 
-    <!-- SCREEN 2: ACTIVE LOCK -->
-    <div id="screen-active" class="screen active-lock">
-      <div class="row">
-        <div style="display:flex;align-items:center;gap:8px">
-          <div class="led"></div>
-          <span class="mono" style="font-size:11.5px;font-weight:800;letter-spacing:1.5px">SESSION LOCKED</span>
-        </div>
-        <span class="badge-strict">STRICT · NO EXIT</span>
+    <!-- ==================== RIGHT DESIGN SYSTEM STUDIO ==================== -->
+    <div class="inspector">
+      <div class="insp-card">
+        <div class="kicker">QuestBlock — 8 Full Design Systems</div>
+        <div class="insp-title">Bottom-to-Strings Theme Engine</div>
+        <p class="insp-desc">
+          Switch any theme below (or tap the Settings gear inside the phone) to watch the entire app transform: bottom dock architecture, card geometry, shadows, Canvas backdrop, and every page's strings &amp; copy.
+        </p>
+        <span class="spec-pill" id="activeStyleBadge">Active: Glassmorphism</span>
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:16px;align-items:center">
-        <div class="gauge-wrap">
-          <canvas class="gauge-canvas" id="gaugeCanvas" width="256" height="256"></canvas>
-          <div class="gauge-center">
-            <div class="clock-big" id="liveClock">59:42</div>
-            <div class="label-xs" style="margin-top:4px" id="unlockAtLive">UNLOCKS AT 02:15 PM</div>
-          </div>
+      <div class="insp-card">
+        <div class="between">
+          <span class="h2">8 Architectural Themes</span>
+          <span style="font-size:11px;color:#94A3B8;">Live full-app morph</span>
         </div>
-        <div class="amb-row" id="ambRow">
-          <button class="amb-btn sel" onclick="pickAmb(this)">OFF</button>
-          <button class="amb-btn" onclick="pickAmb(this)">RAIN</button>
-          <button class="amb-btn" onclick="pickAmb(this)">BROWN</button>
-          <button class="amb-btn" onclick="pickAmb(this)">PINK</button>
-          <button class="amb-btn" onclick="pickAmb(this)">WHITE</button>
+        <div class="theme-grid" id="themeGrid"></div>
+        <div class="between" style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,0.14);">
+          <div>
+            <div style="font-size:12px;font-weight:700;">Living Canvas Backdrop</div>
+            <div style="font-size:11px;color:#94A3B8;">Per-theme animated background</div>
+          </div>
+          <div class="switch on" id="backdropSwitch" onclick="toggleBackdrop()"></div>
         </div>
       </div>
 
-      <div style="display:flex;flex-direction:column;gap:10px">
-        <div class="panel" style="padding:13px">
-          <div class="row">
-            <span class="label-xs">SUITCASE · ALLOWED ONLY</span>
-            <span class="label-xs" style="color:var(--orange)">3/3 APPS + PHONE</span>
-          </div>
-          <div class="dock-grid">
-            <div class="slot"><div class="slot-ic">PW</div><div class="slot-lbl">PW APP</div></div>
-            <div class="slot"><div class="slot-ic">NT</div><div class="slot-lbl">NOTALLY</div></div>
-            <div class="slot"><div class="slot-ic">PDF</div><div class="slot-lbl">NOTES</div></div>
-            <div class="divider-v"></div>
-            <div class="slot phone"><div class="slot-ic">TEL</div><div class="slot-lbl">PHONE</div></div>
-          </div>
+      <div class="insp-card">
+        <div class="h2">Inspect Redesigned Sheets &amp; Settings</div>
+        <div class="jump-grid">
+          <button class="jump-btn" onclick="openSheet('settings')">
+            In-App Settings
+            <small>Switch themes from inside app</small>
+          </button>
+          <button class="jump-btn" onclick="openSheet('chapters')">
+            School: Chapters
+            <small>Physics, Chem, Maths rings</small>
+          </button>
+          <button class="jump-btn" onclick="openSheet('attendance')">
+            School: Attendance
+            <small>Live School &amp; Coaching calc</small>
+          </button>
+          <button class="jump-btn" onclick="openGate('Instagram')">
+            App Lock Gate
+            <small>Themed BlockActivity copy</small>
+          </button>
         </div>
-        <div class="mono" style="text-align:center;font-size:9px;letter-spacing:0.9px;color:var(--muted)">
-          STUDY LOCK ACTIVE · FINISH TIMER TO UNLOCK PHONE
-        </div>
-      </div>
-    </div>
-
-    <!-- SCREEN 3: BLOCKED APP SLAPBACK -->
-    <div id="screen-blocked" class="screen active-lock">
-      <div style="text-align:center"><span class="badge-strict">BLOCKED BY STUDY LOCK</span></div>
-      <div class="slap-box">
-        <div class="lock-icon-box">LOCK</div>
-        <div class="mono" style="font-size:21px;font-weight:900;letter-spacing:1.2px">INSTAGRAM</div>
-        <div class="mono" style="font-size:10.5px;line-height:1.6;color:var(--muted);max-width:290px">
-          NOT IN YOUR 3-APP SUITCASE.<br/>ONLY STUDY APPS AND PHONE WORK UNTIL THE TIMER ENDS.
-        </div>
-        <div class="panel" style="padding:10px 18px;border-radius:11px">
-          <div class="mono" style="font-size:16px;font-weight:900;color:var(--orange);letter-spacing:1.3px" id="blockedClock">59:42 REMAINING</div>
-        </div>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:10px">
-        <div class="panel" style="padding:10px">
-          <div class="dock-grid">
-            <div class="slot"><div class="slot-ic">PW</div><div class="slot-lbl">PW APP</div></div>
-            <div class="slot"><div class="slot-ic">NT</div><div class="slot-lbl">NOTALLY</div></div>
-            <div class="slot"><div class="slot-ic">PDF</div><div class="slot-lbl">NOTES</div></div>
-            <div class="divider-v"></div>
-            <div class="slot phone"><div class="slot-ic">TEL</div><div class="slot-lbl">PHONE</div></div>
-          </div>
-        </div>
-        <button class="lock-cta" onclick="showScreen('active', document.querySelectorAll('.mode-btn')[1])">RETURN TO FOCUS SESSION</button>
       </div>
     </div>
   </div>
 
 <script>
-  let minutes = 60;
-  let remainingSec = 60 * 60;
-  const presets = [25, 45, 60, 90, 120, 180];
+const DESIGN_THEMES = [
+  {
+    id: "maximalist",
+    name: "Maximalist",
+    sub: "Kinetic neon, bold gradients & hype copy",
+    bg: "#120726", bg2: "#240B42", surface: "rgba(34,15,64,0.9)", solid: "#1E0D3B", elev: "rgba(48,20,86,0.95)", well: "rgba(14,5,30,0.75)",
+    border: "rgba(244,114,182,0.45)", rim: "rgba(253,224,71,0.3)",
+    primary: "#F472B6", secondary: "#8B5CF6", accent: "#FDE047", success: "#34D399", danger: "#FB7185",
+    text: "#FFFDF7", muted: "#D8B4FE", onPrimary: "#120726",
+    radiusCard: "24px", radiusBtn: "16px", radiusDock: "28px", borderW: "2px", blur: "14px",
+    copy: {
+      brand: "QUESTBLOCK MAX",
+      nav: ["HQ", "Missions", "Hyper", "Fortress", "Legend"],
+      homeKicker: "UNSTOPPABLE MODE",
+      addBtn: "+ Forge Epic",
+      heroTitle: "Grand Champion",
+      upNext: "High-Voltage Quests",
+      questsKicker: "LEGENDARY GRIND",
+      questsTitle: "Mission Board",
+      focusKicker: "HYPERFOCUS CHAMBER",
+      focusTitle: "Overdrive Timer",
+      focusStart: "Ignite Overdrive",
+      vaultKicker: "FORTRESS ENGINE",
+      vaultTitle: "App Fortress",
+      gateKicker: "FORTRESS INTERCEPT",
+      gateBadge: "SEALED",
+      gateCta1: "Crush a Mission Instead",
+      gateCta2: "Retreat & Protect Streak",
+      settingsTitle: "Maximalist Studio",
+      petTitle: "Mythic Kitsune"
+    }
+  },
+  {
+    id: "minimalist",
+    name: "Minimalist",
+    sub: "Pure ivory, hairlines & quiet copy",
+    bg: "#F8F8F5", bg2: "#F2F2ED", surface: "#FFFFFF", solid: "#FFFFFF", elev: "#FFFFFF", well: "#F3F3EE",
+    border: "#E4E4DE", rim: "transparent",
+    primary: "#111111", secondary: "#3F3F46", accent: "#A16207", success: "#15803D", danger: "#B91C1C",
+    text: "#111111", muted: "#71717A", onPrimary: "#FFFFFF",
+    radiusCard: "14px", radiusBtn: "10px", radiusDock: "0px", borderW: "1px", blur: "0px",
+    copy: {
+      brand: "questblock",
+      nav: ["Today", "Tasks", "Timer", "Locks", "Me"],
+      homeKicker: "QUIET FOCUS",
+      addBtn: "+ New",
+      heroTitle: "Level 4 Focus",
+      upNext: "Today",
+      questsKicker: "ESSENTIALS",
+      questsTitle: "Tasks",
+      focusKicker: "STILLNESS",
+      focusTitle: "Timer",
+      focusStart: "Begin Session",
+      vaultKicker: "BOUNDARIES",
+      vaultTitle: "App Locks",
+      gateKicker: "PAUSE & REFLECT",
+      gateBadge: "PAUSED",
+      gateCta1: "Return to Tasks",
+      gateCta2: "Close App",
+      settingsTitle: "Preferences",
+      petTitle: "Companion"
+    }
+  },
+  {
+    id: "glass",
+    name: "Glassmorphism",
+    sub: "Frosted crystal panes & luminous aurora",
+    bg: "#070B16", bg2: "#0F172A", surface: "rgba(255,255,255,0.09)", solid: "#121B30", elev: "rgba(255,255,255,0.14)", well: "rgba(7,11,22,0.48)",
+    border: "rgba(255,255,255,0.22)", rim: "rgba(255,255,255,0.35)",
+    primary: "#38BDF8", secondary: "#818CF8", accent: "#F59E0B", success: "#34D399", danger: "#FB7185",
+    text: "#F8FAFC", muted: "#CBD5E1", onPrimary: "#060911",
+    radiusCard: "24px", radiusBtn: "15px", radiusDock: "28px", borderW: "1px", blur: "26px",
+    copy: {
+      brand: "QuestBlock Prism",
+      nav: ["Prism", "Quests", "Flow", "Shield", "Aura"],
+      homeKicker: "CLARITY & FLOW",
+      addBtn: "+ Add Quest",
+      heroTitle: "Aether Knight",
+      upNext: "Up Next Today",
+      questsKicker: "CLASS 12 + JEE",
+      questsTitle: "Quest Prism",
+      focusKicker: "CRYSTAL FLOW",
+      focusTitle: "Deep Session",
+      focusStart: "Enter Flow",
+      vaultKicker: "PRISM BARRIER",
+      vaultTitle: "App Shield",
+      gateKicker: "PRISM BARRIER",
+      gateBadge: "SHIELDED",
+      gateCta1: "Complete a Quest",
+      gateCta2: "Stay in Flow",
+      settingsTitle: "Prism Studio",
+      petTitle: "Kitsune Spirit"
+    }
+  },
+  {
+    id: "clay",
+    name: "Claymorphism",
+    sub: "Puffy 3D clay surfaces & playful pastels",
+    bg: "#E9E4FB", bg2: "#DFD7F8", surface: "#F6F3FF", solid: "#F6F3FF", elev: "#FFFFFF", well: "#ECE7FF",
+    border: "rgba(124,92,252,0.12)", rim: "rgba(255,255,255,0.9)",
+    primary: "#7C5CFC", secondary: "#FF7EB3", accent: "#F59E0B", success: "#10B981", danger: "#F43F5E",
+    text: "#251E47", muted: "#6B6194", onPrimary: "#FFFFFF",
+    radiusCard: "28px", radiusBtn: "18px", radiusDock: "32px", borderW: "0px", blur: "0px",
+    copy: {
+      brand: "QuestBlock Clay",
+      nav: ["Desk", "Goals", "Studio", "Safe", "Buddy"],
+      homeKicker: "SOFT & STEADY",
+      addBtn: "+ Add Goal",
+      heroTitle: "Steady Builder",
+      upNext: "On Your Desk",
+      questsKicker: "DAILY GOALS",
+      questsTitle: "Goal Board",
+      focusKicker: "FOCUS STUDIO",
+      focusTitle: "Cozy Timer",
+      focusStart: "Start Studio",
+      vaultKicker: "GENTLE GUARD",
+      vaultTitle: "App Safe",
+      gateKicker: "GENTLE PAUSE",
+      gateBadge: "RESTING",
+      gateCta1: "Pick a Quick Goal",
+      gateCta2: "Back to Desk",
+      settingsTitle: "Clay Workshop",
+      petTitle: "Kitsune Buddy"
+    }
+  },
+  {
+    id: "brutal",
+    name: "Neobrutalism",
+    sub: "Hard ink borders, offset shadows & raw copy",
+    bg: "#FFFBEB", bg2: "#FEF3C7", surface: "#FFFFFF", solid: "#FFFFFF", elev: "#FEF08A", well: "#FFF59D",
+    border: "#111111", rim: "transparent",
+    primary: "#FF5E5B", secondary: "#FACC15", accent: "#D97706", success: "#16A34A", danger: "#DC2626",
+    text: "#111111", muted: "#404040", onPrimary: "#111111",
+    radiusCard: "8px", radiusBtn: "6px", radiusDock: "10px", borderW: "2.5px", blur: "0px",
+    copy: {
+      brand: "QUESTBLOCK//RAW",
+      nav: ["BASE", "GRIND", "LOCK", "VAULT", "STATS"],
+      homeKicker: "NO EXCUSES.",
+      addBtn: "+ ADD TASK",
+      heroTitle: "GRIND RANK B",
+      upNext: "DO THESE NOW",
+      questsKicker: "EXECUTION LIST",
+      questsTitle: "THE GRIND",
+      focusKicker: "ZERO DISTRACTION",
+      focusTitle: "LOCK-IN",
+      focusStart: "LOCK IN NOW",
+      vaultKicker: "EARN IT FIRST",
+      vaultTitle: "APP VAULT",
+      gateKicker: "ACCESS DENIED",
+      gateBadge: "BLOCKED",
+      gateCta1: "GO DO A TASK",
+      gateCta2: "EXIT IMMEDIATELY",
+      settingsTitle: "SYSTEM CONFIG",
+      petTitle: "PIXEL GUARD"
+    }
+  },
+  {
+    id: "neumorph",
+    name: "Neumorphism",
+    sub: "Extruded soft slate & debossed tactile wells",
+    bg: "#E6EBF4", bg2: "#DCE3EF", surface: "#E6EBF4", solid: "#E6EBF4", elev: "#E6EBF4", well: "#E6EBF4",
+    border: "transparent", rim: "rgba(255,255,255,0.8)",
+    primary: "#4F46E5", secondary: "#0EA5E9", accent: "#D97706", success: "#059669", danger: "#E11D48",
+    text: "#1E293B", muted: "#64748B", onPrimary: "#FFFFFF",
+    radiusCard: "22px", radiusBtn: "14px", radiusDock: "26px", borderW: "0px", blur: "0px",
+    copy: {
+      brand: "QuestBlock Core",
+      nav: ["Core", "Queue", "Pulse", "Guard", "User"],
+      homeKicker: "TACTILE CALM",
+      addBtn: "+ Create",
+      heroTitle: "Core Level 4",
+      upNext: "Active Queue",
+      questsKicker: "STUDY QUEUE",
+      questsTitle: "Task Queue",
+      focusKicker: "PULSE CADENCE",
+      focusTitle: "Pulse Timer",
+      focusStart: "Start Pulse",
+      vaultKicker: "GUARD MODULE",
+      vaultTitle: "App Guard",
+      gateKicker: "GUARD ACTIVE",
+      gateBadge: "GUARDED",
+      gateCta1: "Open Queue",
+      gateCta2: "Return to Core",
+      settingsTitle: "Surface Settings",
+      petTitle: "Core Spirit"
+    }
+  },
+  {
+    id: "cyber",
+    name: "Cyber HUD",
+    sub: "Tactical monospace telemetry & neon grid",
+    bg: "#040811", bg2: "#071120", surface: "rgba(6,15,26,0.86)", solid: "#071220", elev: "rgba(9,22,38,0.94)", well: "rgba(3,8,16,0.8)",
+    border: "rgba(34,211,238,0.42)", rim: "rgba(34,211,238,0.22)",
+    primary: "#22D3EE", secondary: "#A3E635", accent: "#FACC15", success: "#4ADE80", danger: "#FB7185",
+    text: "#ECFEFF", muted: "#67E8F9", onPrimary: "#040811",
+    radiusCard: "6px", radiusBtn: "4px", radiusDock: "8px", borderW: "1px", blur: "12px",
+    copy: {
+      brand: "QB_OS::v301",
+      nav: ["CMD", "OPS", "SYNC", "WALL", "PILOT"],
+      homeKicker: "SYSTEM ONLINE",
+      addBtn: "+ DEPLOY OP",
+      heroTitle: "PILOT // LVL 04",
+      upNext: "PRIORITY OPS",
+      questsKicker: "MISSION TELEMETRY",
+      questsTitle: "ACTIVE OPS",
+      focusKicker: "NEURAL SYNC",
+      focusTitle: "SYNC CLOCK",
+      focusStart: "INITIATE SYNC",
+      vaultKicker: "FIREWALL MATRIX",
+      vaultTitle: "APP FIREWALL",
+      gateKicker: "FIREWALL INTERCEPT",
+      gateBadge: "DENIED",
+      gateCta1: "EXECUTE AN OP",
+      gateCta2: "TERMINATE LAUNCH",
+      settingsTitle: "HUD KERNEL",
+      petTitle: "DRONE::KITSUNE"
+    }
+  },
+  {
+    id: "swiss",
+    name: "Swiss Editorial",
+    sub: "International grid, stark red & jet black",
+    bg: "#F4F4F4", bg2: "#EAEAEA", surface: "#FFFFFF", solid: "#FFFFFF", elev: "#FFFFFF", well: "#F3F3F3",
+    border: "#0A0A0A", rim: "transparent",
+    primary: "#E11D48", secondary: "#0A0A0A", accent: "#B45309", success: "#047857", danger: "#E11D48",
+    text: "#0A0A0A", muted: "#525252", onPrimary: "#FFFFFF",
+    radiusCard: "2px", radiusBtn: "2px", radiusDock: "0px", borderW: "1.5px", blur: "0px",
+    copy: {
+      brand: "QUESTBLOCK 01",
+      nav: ["Index", "Agenda", "Clock", "Locks", "Dossier"],
+      homeKicker: "GRID DISCIPLINE",
+      addBtn: "+ Entry",
+      heroTitle: "04 / Scholar",
+      upNext: "01. Agenda",
+      questsKicker: "CURRICULUM",
+      questsTitle: "Agenda",
+      focusKicker: "CHRONOMETER",
+      focusTitle: "Focus Clock",
+      focusStart: "Engage Clock",
+      vaultKicker: "ACCESS CONTROL",
+      vaultTitle: "Restricted Apps",
+      gateKicker: "RESTRICTED ACCESS",
+      gateBadge: "LOCKED",
+      gateCta1: "Open Agenda",
+      gateCta2: "Close Application",
+      settingsTitle: "Edition Settings",
+      petTitle: "Figure 01: Kitsune"
+    }
+  }
+];
 
-  function fmtDur(m) {
-    const h = Math.floor(m / 60), r = m % 60;
-    if (h === 0) return m + " MIN";
-    if (r === 0) return h + "H";
-    return h + "H " + r + "M";
+const state = {
+  tab: 0,
+  themeId: "glass",
+  livingBackdrop: true,
+  level: 4, xp: 56, xpToNext: 100, totalXp: 356, coins: 159, streak: 6,
+  petXp: 34, petHappy: 88,
+  questView: "Active", subjectFilter: "All",
+  quests: [
+    { id: 1, title: "Study: Inverse Trigonometric Functions", meta: "Maths | Taught in school, not studied yet", subject: "Maths", xp: 30, coins: 15, done: false },
+    { id: 2, title: "Study: Solutions (Colligative Properties)", meta: "Chemistry | 25 min deep study", subject: "Chemistry", xp: 25, coins: 12, done: false },
+    { id: 3, title: "Electric Charge & Field — 10 JEE Problems", meta: "Physics | Practice set", subject: "Physics", xp: 45, coins: 22, done: false },
+    { id: 4, title: "Formula Notebook: Write 10 Core Formulas", meta: "Boards | 15 min routine", subject: "Boards", xp: 20, coins: 10, done: true },
+    { id: 5, title: "Revise Yesterday's Coaching Notes", meta: "Any subject | No new topic", subject: "Boards", xp: 20, coins: 10, done: false }
+  ],
+  focusMins: 25, focusSec: 25 * 60, focusRunning: false, strictFocus: false, soundscape: "Rain",
+  allowedApps: ["WhatsApp", "Lark Player", "Telegram"],
+  vaultApps: [
+    { id: "ig", name: "Instagram", cost: 15, locked: true, unlockedSec: 0 },
+    { id: "yt", name: "YouTube (Fun Feed)", cost: 10, locked: true, unlockedSec: 0 },
+    { id: "rd", name: "Reddit", cost: 12, locked: true, unlockedSec: 0 },
+    { id: "x", name: "X", cost: 10, locked: false, unlockedSec: 0 }
+  ],
+  chapters: [
+    { name: "Physics", taught: 9, total: 14, copied: 9, next: "Moving Charges & Magnetism" },
+    { name: "Chemistry", taught: 7, total: 10, copied: 5, next: "Haloalkanes & Haloarenes" },
+    { name: "Maths", taught: 6, total: 13, copied: 1, next: "Inverse Trigonometric Functions" }
+  ],
+  attendance: [
+    { id: "school", label: "School", present: 18, total: 18, today: "P" },
+    { id: "coach1", label: "Coaching 1", present: 11, total: 16, today: "P" },
+    { id: "coach2", label: "Coaching 2", present: 10, total: 16, today: "A" }
+  ],
+  shopItems: [
+    { id: "streak_shield", name: "Streak Shield", desc: "Protects your streak for 1 missed day", cost: 40, owned: false },
+    { id: "frame_astral", name: "Astral Ring Frame", desc: "Dual-glow border around your Level ring", cost: 65, owned: true },
+    { id: "gift_movie", name: "Gift for Me: 30m Anime", desc: "Custom self-reward unlocked with coins", cost: 80, owned: false }
+  ],
+  lastUndo: null
+};
+
+let undoTimer = null, undoRemaining = 0, holdInterval = null;
+
+function getTheme() { return DESIGN_THEMES.find(t => t.id === state.themeId) || DESIGN_THEMES[2]; }
+
+function applyTheme(id) {
+  state.themeId = id;
+  const t = getTheme();
+  const phone = document.getElementById("phoneFrame");
+  phone.setAttribute("data-style", t.id);
+
+  const r = document.documentElement.style;
+  r.setProperty("--bg", t.bg);
+  r.setProperty("--bg2", t.bg2);
+  r.setProperty("--surface", t.surface);
+  r.setProperty("--surface-solid", t.solid);
+  r.setProperty("--elev", t.elev);
+  r.setProperty("--well", t.well);
+  r.setProperty("--border", t.border);
+  r.setProperty("--rim", t.rim);
+  r.setProperty("--primary", t.primary);
+  r.setProperty("--secondary", t.secondary);
+  r.setProperty("--accent", t.accent);
+  r.setProperty("--success", t.success);
+  r.setProperty("--danger", t.danger);
+  r.setProperty("--text", t.text);
+  r.setProperty("--muted", t.muted);
+  r.setProperty("--on-primary", t.onPrimary);
+  r.setProperty("--radius-card", t.radiusCard);
+  r.setProperty("--radius-btn", t.radiusBtn);
+  r.setProperty("--radius-dock", t.radiusDock);
+  r.setProperty("--border-w", t.borderW);
+  r.setProperty("--blur", t.blur);
+
+  // Update per-theme strings across Top Capsule, Bottom Dock, and Lock Gate
+  document.getElementById("brandName").textContent = t.copy.brand;
+  t.copy.nav.forEach((lbl, i) => {
+    const el = document.getElementById("navLbl" + i);
+    if (el) el.textContent = lbl;
+  });
+  document.getElementById("gateKicker").textContent = t.copy.gateKicker;
+  document.getElementById("gateBadge").textContent = t.copy.gateBadge;
+  document.getElementById("gateCta1").textContent = t.copy.gateCta1;
+  document.getElementById("gateCta2").textContent = t.copy.gateCta2;
+  document.getElementById("activeStyleBadge").textContent = "Active: " + t.name + " (" + t.copy.nav.join(" / ") + ")";
+
+  renderThemeGrid();
+  render();
+  // Refresh settings sheet if open
+  if (document.getElementById("sheetBackdrop").classList.contains("open") && currentSheet === "settings") {
+    openSheet("settings");
+  }
+}
+
+function renderThemeGrid() {
+  document.getElementById("themeGrid").innerHTML = DESIGN_THEMES.map(t => `
+    <button class="theme-chip ${t.id === state.themeId ? "active" : ""}" onclick="applyTheme('${t.id}')">
+      <div class="dots">
+        <i style="background:${t.bg}"></i>
+        <i style="background:${t.primary}"></i>
+        <i style="background:${t.secondary}"></i>
+        <i style="background:${t.accent}"></i>
+      </div>
+      <strong>${t.name}</strong>
+      <span>${t.sub}</span>
+    </button>
+  `).join("");
+}
+
+function toggleBackdrop() {
+  state.livingBackdrop = !state.livingBackdrop;
+  document.getElementById("backdropSwitch").classList.toggle("on", state.livingBackdrop);
+}
+
+function switchTab(idx) {
+  if (state.strictFocus && state.focusRunning && idx !== 2) {
+    spawnBurst(196, 300, 18);
+    return;
+  }
+  state.tab = idx;
+  document.getElementById("dockPill").style.transform = `translateX(${idx * 100}%)`;
+  document.querySelectorAll(".dock-btn").forEach((b, i) => b.classList.toggle("active", i === idx));
+  render();
+}
+
+function bumpCoins(delta) {
+  state.coins = Math.max(0, state.coins + delta);
+  const el = document.getElementById("coinCount");
+  const pill = document.getElementById("coinPill");
+  el.textContent = state.coins;
+  pill.classList.remove("bump");
+  void pill.offsetWidth;
+  pill.classList.add("bump");
+}
+
+function toggleQuest(id) {
+  const q = state.quests.find(x => x.id === id);
+  if (!q) return;
+  q.done = !q.done;
+  if (q.done) {
+    state.xp += q.xp; state.totalXp += q.xp;
+    let leveled = false;
+    while (state.xp >= state.xpToNext) {
+      state.xp -= state.xpToNext; state.level += 1;
+      state.xpToNext = Math.round(state.xpToNext * 1.2);
+      leveled = true;
+    }
+    bumpCoins(q.coins);
+    spawnBurst(196, 260, leveled ? 44 : 26);
+    showUndoToast(q);
+  } else {
+    state.xp = Math.max(0, state.xp - q.xp);
+    state.totalXp = Math.max(0, state.totalXp - q.xp);
+    bumpCoins(-q.coins);
+  }
+  render();
+}
+
+function showUndoToast(q) {
+  state.lastUndo = { id: q.id, xp: q.xp, coins: q.coins };
+  const toast = document.getElementById("undoToast");
+  const fill = document.getElementById("undoBarFill");
+  document.getElementById("undoText").textContent = `Cleared (+${q.xp} XP, +${q.coins} C)`;
+  toast.classList.add("show");
+  undoRemaining = 100; fill.style.width = "100%";
+  clearInterval(undoTimer);
+  undoTimer = setInterval(() => {
+    undoRemaining -= 2;
+    fill.style.width = Math.max(0, undoRemaining) + "%";
+    if (undoRemaining <= 0) {
+      clearInterval(undoTimer); toast.classList.remove("show"); state.lastUndo = null;
+    }
+  }, 160);
+}
+
+function undoLastQuest() {
+  if (!state.lastUndo) return;
+  const q = state.quests.find(x => x.id === state.lastUndo.id);
+  if (q && q.done) {
+    q.done = false;
+    state.xp = Math.max(0, state.xp - state.lastUndo.xp);
+    state.totalXp = Math.max(0, state.totalXp - state.lastUndo.xp);
+    bumpCoins(-state.lastUndo.coins);
+  }
+  clearInterval(undoTimer);
+  document.getElementById("undoToast").classList.remove("show");
+  state.lastUndo = null;
+  render();
+}
+
+function petCompanion() {
+  state.petXp += 8; state.petHappy = Math.min(100, state.petHappy + 4);
+  spawnBurst(90, 290, 18); render();
+}
+
+function setFocusPreset(m) { if (!state.focusRunning) { state.focusMins = m; state.focusSec = m * 60; render(); } }
+function adjustFocus(d) { if (!state.focusRunning) { state.focusMins = Math.min(120, Math.max(5, state.focusMins + d)); state.focusSec = state.focusMins * 60; render(); } }
+function toggleFocusRun() { state.focusRunning = !state.focusRunning; updateLiveFocusPill(); render(); }
+function resetFocus() { state.focusRunning = false; state.focusSec = state.focusMins * 60; updateLiveFocusPill(); render(); }
+
+function updateLiveFocusPill() {
+  const pill = document.getElementById("liveFocusPill");
+  const txt = document.getElementById("liveFocusText");
+  const mm = String(Math.floor(state.focusSec / 60)).padStart(2, "0");
+  const ss = String(state.focusSec % 60).padStart(2, "0");
+  txt.textContent = `${mm}:${ss}`;
+  pill.classList.toggle("show", state.focusRunning);
+}
+
+function startHoldUnlock(appId, btnEl) {
+  const app = state.vaultApps.find(a => a.id === appId);
+  if (!app || !app.locked || state.coins < app.cost) return;
+  const fill = btnEl.querySelector(".hold-fill");
+  let pct = 0; clearInterval(holdInterval);
+  holdInterval = setInterval(() => {
+    pct += 8;
+    if (fill) fill.style.width = Math.min(100, pct) + "%";
+    if (pct >= 100) {
+      clearInterval(holdInterval);
+      bumpCoins(-app.cost); app.unlockedSec = 300;
+      spawnBurst(196, 360, 24); render();
+    }
+  }, 60);
+}
+function cancelHoldUnlock(btnEl) { clearInterval(holdInterval); const f = btnEl.querySelector(".hold-fill"); if (f) f.style.width = "0%"; }
+function toggleVaultLock(appId) { const a = state.vaultApps.find(x => x.id === appId); if (a) { a.locked = !a.locked; if (!a.locked) a.unlockedSec = 0; render(); } }
+
+function openGate(appName) { document.getElementById("gateAppName").textContent = appName || "Instagram"; document.getElementById("gateScreen").classList.add("open"); }
+function closeGate() { document.getElementById("gateScreen").classList.remove("open"); }
+function payFromGate() { if (state.coins >= 15) { bumpCoins(-15); state.vaultApps[0].unlockedSec = 300; spawnBurst(196, 360, 26); closeGate(); render(); } }
+
+function addNewQuestFromSheet() {
+  const titleEl = document.getElementById("newQuestTitle");
+  const subjEl = document.getElementById("newQuestSubject");
+  const title = titleEl ? titleEl.value.trim() : "";
+  if (!title) return;
+  const subj = subjEl ? subjEl.value : "Boards";
+  state.quests.unshift({ id: Date.now(), title, meta: `${subj} | Added just now`, subject: subj, xp: 25, coins: 12, done: false });
+  closeSheet(); spawnBurst(196, 220, 20); render();
+}
+
+function markAttendance(id, status) {
+  const a = state.attendance.find(x => x.id === id);
+  if (!a || a.today === status) return;
+  if (a.today === "P" && status !== "P") a.present = Math.max(0, a.present - 1);
+  if (a.today !== "P" && status === "P") a.present = Math.min(a.total, a.present + 1);
+  a.today = status;
+  openSheet("attendance");
+}
+
+function buyShopItem(id) {
+  const item = state.shopItems.find(x => x.id === id);
+  if (!item || item.owned || state.coins < item.cost) return;
+  bumpCoins(-item.cost); item.owned = true;
+  spawnBurst(196, 320, 32); openSheet("shop");
+}
+
+let currentSheet = null;
+function openSheet(type) {
+  currentSheet = type;
+  const bd = document.getElementById("sheetBackdrop");
+  const el = document.getElementById("sheetContent");
+  const t = getTheme();
+
+  if (type === "settings") {
+    el.innerHTML = `
+      <div class="sheet-handle"></div>
+      <div class="between">
+        <div><div class="kicker">Design Engine</div><div class="h1">${t.copy.settingsTitle}</div></div>
+        <button class="btn btn-ghost" style="padding:7px 11px;" onclick="closeSheet()">Done</button>
+      </div>
+      <div class="sub" style="margin-top:6px;">Every theme transforms bottom dock, cards, shadows, backdrop, and all app strings.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">
+        ${DESIGN_THEMES.map(th => `
+          <div class="card press" style="margin-top:0;padding:12px;border-color:${th.id===state.themeId?th.primary:""};" onclick="applyTheme('${th.id}')">
+            <div class="dots">
+              <i style="background:${th.bg}"></i><i style="background:${th.primary}"></i><i style="background:${th.secondary}"></i>
+            </div>
+            <div style="font-size:12.5px;font-weight:800;">${th.name}</div>
+            <div style="font-size:10px;color:var(--muted);margin-top:2px;">${th.copy.nav.slice(0,3).join(" / ")}</div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  } else if (type === "addQuest") {
+    el.innerHTML = `
+      <div class="sheet-handle"></div>
+      <div class="kicker">${t.copy.questsKicker}</div>
+      <div class="h1" style="margin-top:2px;">${t.copy.addBtn.replace("+ ","")}</div>
+      <div style="margin-top:14px;display:flex;flex-direction:column;gap:10px;">
+        <input id="newQuestTitle" type="text" placeholder="e.g. Solve 15 Electrostatics PYQs" style="width:100%;padding:12px 14px;border-radius:var(--radius-btn);border:var(--border-w) solid var(--border);background:var(--well);color:var(--text);font-size:13px;outline:none;" />
+        <select id="newQuestSubject" style="width:100%;padding:12px 14px;border-radius:var(--radius-btn);border:var(--border-w) solid var(--border);background:var(--well);color:var(--text);font-size:13px;outline:none;">
+          <option value="Physics">Physics (+25 XP, +12 C)</option>
+          <option value="Chemistry">Chemistry (+25 XP, +12 C)</option>
+          <option value="Maths">Maths (+25 XP, +12 C)</option>
+          <option value="Boards">Boards (+25 XP, +12 C)</option>
+        </select>
+        <div class="row" style="margin-top:6px;">
+          <button class="btn btn-primary" style="flex:1;padding:12px;" onclick="addNewQuestFromSheet()">Create</button>
+          <button class="btn btn-ghost" onclick="closeSheet()">Cancel</button>
+        </div>
+      </div>
+    `;
+  } else if (type === "chapters") {
+    const totalTaught = state.chapters.reduce((s, c) => s + c.taught, 0);
+    const totalAll = state.chapters.reduce((s, c) => s + c.total, 0);
+    const totalCopied = state.chapters.reduce((s, c) => s + c.copied, 0);
+    const copyPct = Math.round((totalCopied / Math.max(1, totalTaught)) * 100);
+    el.innerHTML = `
+      <div class="sheet-handle"></div>
+      <div class="between">
+        <div><div class="kicker">School Suite</div><div class="h1">Chapters Progress</div></div>
+        <button class="btn btn-ghost" style="padding:7px 11px;" onclick="closeSheet()">Done</button>
+      </div>
+      <div class="card elev" style="margin-top:12px;">
+        <div class="between">
+          <div><div style="font-size:22px;font-weight:800;" class="num">${totalTaught} / ${totalAll}</div><div class="sub">Chapters taught</div></div>
+          <div style="text-align:right;"><div style="font-size:22px;font-weight:800;color:var(--primary);" class="num">${copyPct}%</div><div class="sub">Copy complete</div></div>
+        </div>
+      </div>
+      ${state.chapters.map(c => {
+        const pct = Math.round((c.copied / Math.max(1, c.taught)) * 100);
+        const dash = 138 - (138 * pct / 100);
+        return `
+          <div class="card" style="margin-top:10px;">
+            <div class="row">
+              <div style="position:relative;width:52px;height:52px;flex-shrink:0;">
+                <svg width="52" height="52" viewBox="0 0 52 52" style="transform:rotate(-90deg);">
+                  <circle cx="26" cy="26" r="22" fill="none" stroke="${t.border}" stroke-width="5"/>
+                  <circle cx="26" cy="26" r="22" fill="none" stroke="${t.primary}" stroke-width="5" stroke-linecap="round" stroke-dasharray="138" stroke-dashoffset="${dash}"/>
+                </svg>
+                <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;">${pct}%</div>
+              </div>
+              <div style="flex:1;"><div class="h2">${c.name}</div><div class="sub">${c.taught}/${c.total} taught | ${c.copied}/${c.taught} copied</div><div style="font-size:11px;color:var(--primary);margin-top:3px;font-weight:700;">Next: ${c.next}</div></div>
+            </div>
+          </div>
+        `;
+      }).join("")}
+    `;
+  } else if (type === "attendance") {
+    el.innerHTML = `
+      <div class="sheet-handle"></div>
+      <div class="between">
+        <div><div class="kicker">School Suite</div><div class="h1">Attendance</div></div>
+        <button class="btn btn-ghost" style="padding:7px 11px;" onclick="closeSheet()">Done</button>
+      </div>
+      <div class="bento-2">
+        ${state.attendance.slice(0,2).map(a => {
+          const p = Math.round((a.present / a.total) * 100);
+          return `<div class="mini-tile"><div class="sub">${a.label}</div><div style="font-size:24px;font-weight:800;color:${p>=75?"var(--success)":"var(--danger)"};margin-top:4px;" class="num">${p}%</div><div style="font-size:10px;color:var(--muted);margin-top:2px;">${a.present}/${a.total} days</div></div>`;
+        }).join("")}
+      </div>
+      <div class="card" style="margin-top:12px;">
+        <div class="h2" style="margin-bottom:10px;">Today's Check-In</div>
+        ${state.attendance.map(a => `
+          <div class="between" style="padding:8px 0;border-top:1px solid var(--border);">
+            <span style="font-size:13px;font-weight:700;">${a.label}</span>
+            <div class="row" style="gap:6px;">
+              ${["P","A","H"].map(code => `<button class="btn ${a.today===code?"btn-primary":"btn-ghost"}" style="padding:6px 10px;font-size:11px;" onclick="markAttendance('${a.id}','${code}')">${code}</button>`).join("")}
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  } else if (type === "shop") {
+    el.innerHTML = `
+      <div class="sheet-handle"></div>
+      <div class="between">
+        <div><div class="kicker">Reward Economy</div><div class="h1">Shop &amp; Inventory</div></div>
+        <span class="tag" style="background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent);padding:6px 10px;font-size:12px;">${state.coins} Coins</span>
+      </div>
+      ${state.shopItems.map(item => `
+        <div class="card" style="margin-top:10px;">
+          <div class="between">
+            <div style="flex:1;"><div class="h2">${item.name}</div><div class="sub" style="margin-top:2px;">${item.desc}</div></div>
+            <button class="btn ${item.owned?"btn-soft":"btn-primary"}" onclick="buyShopItem('${item.id}')">${item.owned ? "Owned" : item.cost + " C"}</button>
+          </div>
+        </div>
+      `).join("")}
+      <button class="btn btn-ghost" style="width:100%;margin-top:14px;" onclick="closeSheet()">Close Shop</button>
+    `;
+  }
+  bd.classList.add("open");
+}
+
+function closeSheet() { currentSheet = null; document.getElementById("sheetBackdrop").classList.remove("open"); }
+
+function render() {
+  const vp = document.getElementById("viewport");
+  const t = getTheme();
+  const c = t.copy;
+  document.getElementById("coinCount").textContent = state.coins;
+  const doneCount = state.quests.filter(q => q.done).length;
+  const xpDash = 188 - (188 * Math.min(1, state.xp / state.xpToNext));
+
+  if (state.tab === 0) {
+    vp.innerHTML = `
+      <div class="tab-stage">
+        <div class="between" style="margin-top:4px;">
+          <div><div class="kicker">${c.homeKicker}</div><div class="h1">Krishna</div></div>
+          <button class="btn btn-primary" onclick="openSheet('addQuest')">${c.addBtn}</button>
+        </div>
+
+        <div class="card elev stagger" style="--i:0;">
+          <div class="hero-top">
+            <div class="xp-ring-wrap">
+              <svg viewBox="0 0 70 70">
+                <circle cx="35" cy="35" r="30" fill="none" stroke="${t.border === 'transparent' ? 'rgba(100,116,139,0.22)' : t.border}" stroke-width="5.5"/>
+                <circle cx="35" cy="35" r="30" fill="none" stroke="${t.primary}" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="188" stroke-dashoffset="${xpDash}" style="transition:stroke-dashoffset 0.55s cubic-bezier(.22,1,.36,1)"/>
+              </svg>
+              <div class="xp-ring-center"><small>LVL</small><strong class="num">${state.level}</strong></div>
+            </div>
+            <div style="flex:1;">
+              <div class="row" style="gap:6px;">
+                <span class="h2">${c.heroTitle}</span>
+                <span class="tag" style="background:color-mix(in srgb,var(--primary) 18%,transparent);color:var(--primary);">${t.name}</span>
+              </div>
+              <div class="sub" style="margin-top:3px;">${state.xp} / ${state.xpToNext} XP | ${state.totalXp} total</div>
+              <div style="height:6px;border-radius:99px;background:var(--well);margin-top:9px;overflow:hidden;">
+                <div style="height:100%;width:${Math.round((doneCount/state.quests.length)*100)}%;background:linear-gradient(90deg,var(--primary),var(--secondary));border-radius:99px;transition:width 0.4s ease;"></div>
+              </div>
+            </div>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-well"><div class="val" style="color:var(--accent);">${state.coins}</div><div class="lbl">Coins</div></div>
+            <div class="kpi-well"><div class="val" style="color:var(--primary);">${state.streak}d</div><div class="lbl">Streak</div></div>
+            <div class="kpi-well"><div class="val" style="color:var(--success);">${doneCount}/${state.quests.length}</div><div class="lbl">${c.nav[1]}</div></div>
+          </div>
+        </div>
+
+        <div class="card pet-card press stagger" style="--i:1;" onclick="petCompanion()">
+          <div class="pet-stage-box"><canvas id="petCanvas" width="56" height="56"></canvas></div>
+          <div style="flex:1;">
+            <div class="between">
+              <span class="h2">${c.petTitle}</span>
+              <span class="tag" style="background:color-mix(in srgb,var(--secondary) 22%,transparent);color:var(--secondary);">Stage 1</span>
+            </div>
+            <div class="sub" style="margin-top:2px;">Mood: ${state.petHappy}% | Tap to pet</div>
+            <div style="height:5px;border-radius:99px;background:var(--well);margin-top:8px;overflow:hidden;">
+              <div style="height:100%;width:${Math.min(100, state.petXp)}%;background:var(--secondary);border-radius:99px;transition:width 0.35s ease;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bento-2 stagger" style="--i:2;">
+          <div class="mini-tile" onclick="openSheet('chapters')">
+            <div class="tile-icon" style="background:color-mix(in srgb,var(--primary) 18%,transparent);color:var(--primary);">
+              <svg viewBox="0 0 24 24" stroke="currentColor"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            </div>
+            <div class="h2">Chapters</div>
+            <div class="sub" style="margin-top:2px;">69% copy complete</div>
+          </div>
+          <div class="mini-tile" onclick="openSheet('attendance')">
+            <div class="tile-icon" style="background:color-mix(in srgb,var(--success) 18%,transparent);color:var(--success);">
+              <svg viewBox="0 0 24 24" stroke="currentColor"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><path d="M9 14l2 2 4-4"/></svg>
+            </div>
+            <div class="h2">Attendance</div>
+            <div class="sub" style="margin-top:2px;">School 100% | Coach 69%</div>
+          </div>
+        </div>
+
+        <div class="between" style="margin-top:16px;">
+          <span class="h2">${c.upNext}</span>
+          <button class="btn btn-soft" style="padding:5px 10px;font-size:11px;" onclick="switchTab(1)">All ${c.nav[1]}</button>
+        </div>
+
+        ${state.quests.slice(0, 3).map((q, idx) => renderQuestCard(q, idx + 3)).join("")}
+      </div>
+    `;
+  } else if (state.tab === 1) {
+    const filtered = state.quests.filter(q => {
+      const viewOk = state.questView === "Done" ? q.done : state.questView === "Active" ? !q.done : true;
+      const subOk = state.subjectFilter === "All" || q.subject === state.subjectFilter;
+      return viewOk && subOk;
+    });
+    vp.innerHTML = `
+      <div class="tab-stage">
+        <div class="between" style="margin-top:4px;">
+          <div><div class="kicker">${c.questsKicker}</div><div class="h1">${c.questsTitle}</div></div>
+          <button class="btn btn-primary" onclick="openSheet('addQuest')">${c.addBtn}</button>
+        </div>
+        <div class="seg-bar">
+          ${["Active", "Done", "All"].map(v => `<button class="seg-btn ${state.questView===v?"active":""}" onclick="state.questView='${v}';render()">${v}</button>`).join("")}
+        </div>
+        <div class="chips">
+          ${["All", "Physics", "Chemistry", "Maths", "Boards"].map(s => `<button class="chip ${state.subjectFilter===s?"active":""}" onclick="state.subjectFilter='${s}';render()">${s}</button>`).join("")}
+        </div>
+        ${filtered.length === 0
+          ? `<div class="card" style="text-align:center;padding:28px 16px;"><div class="h2">All clear in this view</div><div class="sub" style="margin-top:4px;">Switch filters or add a new entry.</div></div>`
+          : filtered.map((q, idx) => renderQuestCard(q, idx)).join("")}
+      </div>
+    `;
+  } else if (state.tab === 2) {
+    const mm = String(Math.floor(state.focusSec / 60)).padStart(2, "0");
+    const ss = String(state.focusSec % 60).padStart(2, "0");
+    vp.innerHTML = `
+      <div class="tab-stage">
+        <div style="margin-top:4px;"><div class="kicker">${c.focusKicker}</div><div class="h1">${c.focusTitle}</div></div>
+        <div class="card elev" style="text-align:center;border-color:${state.strictFocus && state.focusRunning ? "var(--danger)" : ""};">
+          <div class="dial-wrap">
+            <canvas id="focusCanvas" width="226" height="226"></canvas>
+            <div class="dial-readout">
+              <div class="mode">${state.strictFocus ? "Strict Lock" : c.nav[2]}</div>
+              <div class="time">${mm}:${ss}</div>
+              <div class="sub-state">${state.focusRunning ? "Guarding session" : "Ready"}</div>
+              <div class="wave-bars ${state.focusRunning && state.soundscape !== "Silent" ? "playing" : ""}">
+                <span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span><span class="wave-bar"></span>
+              </div>
+            </div>
+          </div>
+          <div class="row" style="justify-content:center;margin-bottom:12px;">
+            <button class="btn btn-ghost" style="padding:7px 14px;" onclick="adjustFocus(-5)">-5m</button>
+            ${[15, 25, 45, 60].map(m => `<button class="chip ${state.focusMins===m?"active":""}" onclick="setFocusPreset(${m})">${m}m</button>`).join("")}
+            <button class="btn btn-ghost" style="padding:7px 14px;" onclick="adjustFocus(5)">+5m</button>
+          </div>
+          <div class="row" style="justify-content:center;">
+            <button class="btn btn-primary" style="flex:1;padding:12px;" onclick="toggleFocusRun()">${state.focusRunning ? "Pause" : c.focusStart}</button>
+            <button class="btn btn-ghost" style="padding:12px 14px;" onclick="resetFocus()">Reset</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="between">
+            <div><div class="h2">Strict Focus Mode</div><div class="sub">Locks all tabs &amp; apps until timer ends</div></div>
+            <div class="switch ${state.strictFocus ? "on" : ""}" onclick="state.strictFocus=!state.strictFocus;render()"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="h2">Ambient Soundscape</div>
+          <div class="chips" style="margin-top:8px;">
+            ${["Rain", "Brown", "Pink", "White", "Silent"].map(sc => `<button class="chip ${state.soundscape===sc?"active":""}" onclick="state.soundscape='${sc}';render()">${sc}</button>`).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (state.tab === 3) {
+    vp.innerHTML = `
+      <div class="tab-stage">
+        <div class="between" style="margin-top:4px;">
+          <div><div class="kicker">${c.vaultKicker}</div><div class="h1">${c.vaultTitle}</div></div>
+          <button class="btn btn-danger" style="padding:8px 11px;" onclick="openGate('Instagram')">Test Gate</button>
+        </div>
+        <div class="card elev">
+          <div class="between">
+            <div><div class="h2">YouTube Study Gate</div><div class="sub" style="margin-top:2px;">Study videos pass free | Fun videos cost 10 C</div></div>
+            <span class="tag" style="background:color-mix(in srgb,var(--success) 20%,transparent);color:var(--success);">Active</span>
+          </div>
+          <div class="kpi-grid" style="margin-top:12px;">
+            <div class="kpi-well"><div class="val" style="color:var(--danger);">23</div><div class="lbl">Shorts Blocked</div></div>
+            <div class="kpi-well"><div class="val" style="color:var(--success);">Free</div><div class="lbl">Study Videos</div></div>
+            <div class="kpi-well"><div class="val" style="color:var(--accent);">10 C</div><div class="lbl">Fun / 5 min</div></div>
+          </div>
+        </div>
+        <div class="h2" style="margin-top:14px;">Locked Apps (Hold to Unlock)</div>
+        ${state.vaultApps.map((app, i) => `
+          <div class="card stagger" style="--i:${i};">
+            <div class="between">
+              <div style="flex:1;">
+                <div class="h2">${app.name}</div>
+                <div class="sub" style="margin-top:2px;">
+                  ${app.unlockedSec > 0
+                    ? `<span style="color:var(--success);font-weight:700;">Unlocked (${Math.floor(app.unlockedSec/60)}:${String(app.unlockedSec%60).padStart(2,'0')})</span>`
+                    : app.locked ? `${app.cost} Coins per 5 min` : "Open freely"}
+                </div>
+              </div>
+              <div class="row" style="gap:8px;">
+                ${app.locked && app.unlockedSec === 0 ? `
+                  <button class="hold-btn"
+                    onmousedown="startHoldUnlock('${app.id}', this)" onmouseup="cancelHoldUnlock(this)" onmouseleave="cancelHoldUnlock(this)"
+                    ontouchstart="startHoldUnlock('${app.id}', this)" ontouchend="cancelHoldUnlock(this)">
+                    <div class="hold-fill"></div><span>Hold ${app.cost} C</span>
+                  </button>
+                ` : ""}
+                <div class="switch ${app.locked ? "on" : ""}" onclick="toggleVaultLock('${app.id}')"></div>
+              </div>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  } else {
+    vp.innerHTML = `
+      <div class="tab-stage">
+        <div class="card elev" style="text-align:center;margin-top:4px;">
+          <div class="xp-ring-wrap" style="margin:0 auto;">
+            <svg viewBox="0 0 70 70">
+              <circle cx="35" cy="35" r="30" fill="none" stroke="${t.border === 'transparent' ? 'rgba(100,116,139,0.22)' : t.border}" stroke-width="5.5"/>
+              <circle cx="35" cy="35" r="30" fill="none" stroke="${t.primary}" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="188" stroke-dashoffset="${xpDash}"/>
+            </svg>
+            <div class="xp-ring-center"><small>LVL</small><strong>${state.level}</strong></div>
+          </div>
+          <div class="h1" style="margin-top:10px;">Krishna</div>
+          <div class="sub">${c.heroTitle} | Class 12 + JEE</div>
+          <div class="kpi-grid">
+            <div class="kpi-well"><div class="val" style="color:var(--accent);">${state.coins}</div><div class="lbl">Coins</div></div>
+            <div class="kpi-well"><div class="val" style="color:var(--primary);">${state.streak}d</div><div class="lbl">Streak</div></div>
+            <div class="kpi-well"><div class="val" style="color:var(--secondary);">${state.totalXp}</div><div class="lbl">Total XP</div></div>
+          </div>
+        </div>
+
+        <div class="bento-2">
+          <div class="mini-tile" onclick="openSheet('settings')">
+            <div class="tile-icon" style="background:color-mix(in srgb,var(--primary) 18%,transparent);color:var(--primary);">
+              <svg viewBox="0 0 24 24" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3"/></svg>
+            </div>
+            <div class="h2">${c.settingsTitle}</div>
+            <div class="sub">8 Design Systems</div>
+          </div>
+          <div class="mini-tile" onclick="openSheet('shop')">
+            <div class="tile-icon" style="background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);">
+              <svg viewBox="0 0 24 24" stroke="currentColor"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></svg>
+            </div>
+            <div class="h2">Shop &amp; Vault</div>
+            <div class="sub">Themes, Frames, Gifts</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="between" style="margin-bottom:8px;">
+            <span class="h2">XP This Week</span>
+            <span style="font-size:11px;color:var(--primary);font-weight:700;">Rank #4 of 81</span>
+          </div>
+          <div style="display:flex;align-items:flex-end;gap:8px;height:76px;padding-top:8px;">
+            ${[42, 68, 35, 92, 76, 54, 85].map((h, i) => `
+              <div style="flex:1;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;">
+                <div style="width:74%;height:${h}%;border-radius:6px 6px 2px 2px;background:${i===3?"var(--accent)":"linear-gradient(180deg,var(--primary),var(--secondary))"};opacity:${i===3?1:0.75};"></div>
+                <span style="font-size:9px;color:var(--muted);margin-top:4px;font-weight:700;">${["M","T","W","T","F","S","S"][i]}</span>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+}
+
+function renderQuestCard(q, idx) {
+  return `
+    <div class="card press stagger" style="--i:${idx};border-color:${q.done ? "color-mix(in srgb,var(--success) 42%,var(--border))" : ""};" onclick="toggleQuest(${q.id})">
+      <div class="quest-row">
+        <div class="q-box ${q.done ? "done" : ""}">
+          <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div style="flex:1;">
+          <div class="q-name ${q.done ? "done" : ""}">${q.title}</div>
+          <div class="sub" style="margin-top:3px;">${q.meta}</div>
+          <div class="row" style="margin-top:7px;gap:6px;">
+            <span class="tag" style="background:color-mix(in srgb,var(--primary) 16%,transparent);color:var(--primary);">${q.subject}</span>
+            <span class="tag" style="background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);">+${q.coins} C</span>
+            <span style="font-size:10px;color:var(--muted);font-weight:700;">+${q.xp} XP</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+setInterval(() => {
+  let dirty = false;
+  if (state.focusRunning && state.focusSec > 0) {
+    state.focusSec -= 1; updateLiveFocusPill();
+    if (state.focusSec === 0) { state.focusRunning = false; bumpCoins(30); spawnBurst(196, 260, 44); updateLiveFocusPill(); }
+    if (state.tab === 2) dirty = true;
+  }
+  state.vaultApps.forEach(a => { if (a.unlockedSec > 0) { a.unlockedSec -= 1; if (state.tab === 3) dirty = true; } });
+  if (dirty) render();
+}, 1000);
+
+// ==================== CANVAS ENGINES ====================
+const bgCanvas = document.getElementById("bgCanvas");
+const bgCtx = bgCanvas.getContext("2d");
+const fxCanvas = document.getElementById("fxCanvas");
+const fxCtx = fxCanvas.getContext("2d");
+
+const motes = Array.from({ length: 26 }, () => ({
+  x: Math.random(), y: Math.random(), r: 1.8 + Math.random() * 3,
+  sp: 0.0004 + Math.random() * 0.0009, ph: Math.random() * Math.PI * 2
+}));
+let particles = [];
+
+function spawnBurst(x, y, count = 24) {
+  const t = getTheme();
+  const cols = [t.primary, t.secondary, t.accent, t.success];
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 2.2 + Math.random() * 5.6;
+    particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1.8, r: 2.2 + Math.random() * 3.4, life: 1, col: cols[i % cols.length] });
+  }
+}
+
+const PET_GRID = [
+  "..1......1..",
+  ".121....121.",
+  ".1221111221.",
+  ".1222222221.",
+  "122322223221",
+  "122224422221",
+  ".1222222221.",
+  "..12244221..",
+  "..122222211.",
+  ".12211112221",
+  ".11......121",
+  "..........1."
+];
+
+let tick = 0;
+function loop() {
+  tick += 0.02;
+  const W = 392, H = 816;
+  if (bgCanvas.width !== W) { bgCanvas.width = W; bgCanvas.height = H; }
+  if (fxCanvas.width !== W) { fxCanvas.width = W; fxCanvas.height = H; }
+  const t = getTheme();
+
+  bgCtx.clearRect(0, 0, W, H);
+
+  if (state.livingBackdrop) {
+    if (t.id === "glass") {
+      // Luminous multi-orb frosted aurora behind glass
+      [[0.25, 0.16, t.primary, 210], [0.78, 0.34, t.secondary, 190], [0.35, 0.78, t.accent, 170]].forEach(([bx, by, col, rad], i) => {
+        const x = W * (bx + 0.09 * Math.cos(tick * 0.7 + i * 2));
+        const y = H * (by + 0.05 * Math.sin(tick * 0.6 + i));
+        const g = bgCtx.createRadialGradient(x, y, 8, x, y, rad);
+        g.addColorStop(0, col + "55");
+        g.addColorStop(1, "transparent");
+        bgCtx.fillStyle = g;
+        bgCtx.fillRect(0, 0, W, H);
+      });
+    } else if (t.id === "maximalist") {
+      // Kinetic glowing confetti shapes + vibrant dual aurora
+      const g = bgCtx.createRadialGradient(W * 0.5, H * 0.14, 10, W * 0.5, H * 0.14, 290);
+      g.addColorStop(0, "#F472B644"); g.addColorStop(0.55, "#8B5CF622"); g.addColorStop(1, "transparent");
+      bgCtx.fillStyle = g; bgCtx.fillRect(0, 0, W, H);
+      motes.forEach((m, i) => {
+        m.y = (m.y - m.sp * 1.4 + 1) % 1;
+        const x = (m.x + Math.sin(tick * 1.5 + m.ph) * 0.04) * W;
+        bgCtx.fillStyle = [t.primary, t.secondary, t.accent][i % 3];
+        bgCtx.globalAlpha = 0.55;
+        bgCtx.fillRect(x, m.y * H, m.r * 2.2, m.r * 2.2);
+      });
+      bgCtx.globalAlpha = 1;
+    } else if (t.id === "cyber") {
+      // Tactical telemetry grid + scanline
+      bgCtx.strokeStyle = "rgba(34, 211, 238, 0.09)";
+      bgCtx.lineWidth = 1;
+      for (let x = 0; x < W; x += 28) { bgCtx.beginPath(); bgCtx.moveTo(x, 0); bgCtx.lineTo(x, H); bgCtx.stroke(); }
+      for (let y = 0; y < H; y += 28) { bgCtx.beginPath(); bgCtx.moveTo(0, y); bgCtx.lineTo(W, y); bgCtx.stroke(); }
+      const scanY = ((tick * 36) % H);
+      const sg = bgCtx.createLinearGradient(0, scanY - 40, 0, scanY + 40);
+      sg.addColorStop(0, "transparent"); sg.addColorStop(0.5, "rgba(34,211,238,0.16)"); sg.addColorStop(1, "transparent");
+      bgCtx.fillStyle = sg; bgCtx.fillRect(0, scanY - 40, W, 80);
+    } else if (t.id === "clay") {
+      // Soft floating pastel clay bubbles
+      motes.slice(0, 12).forEach((m, i) => {
+        m.y = (m.y - m.sp * 0.6 + 1) % 1;
+        const x = (m.x + Math.sin(tick + m.ph) * 0.03) * W;
+        bgCtx.beginPath();
+        bgCtx.arc(x, m.y * H, m.r * 5, 0, Math.PI * 2);
+        bgCtx.fillStyle = i % 2 === 0 ? "rgba(124,92,252,0.09)" : "rgba(255,126,179,0.12)";
+        bgCtx.fill();
+      });
+    } else if (t.id === "brutal") {
+      // Bold halftone dot pattern
+      bgCtx.fillStyle = "rgba(17,17,17,0.08)";
+      for (let x = 14; x < W; x += 24) {
+        for (let y = 14; y < H; y += 24) {
+          bgCtx.beginPath(); bgCtx.arc(x, y, 1.4, 0, Math.PI * 2); bgCtx.fill();
+        }
+      }
+    } else if (t.id === "swiss") {
+      // Swiss asymmetric vertical grid lines
+      bgCtx.strokeStyle = "rgba(10,10,10,0.05)";
+      bgCtx.lineWidth = 1;
+      [98, 196, 294].forEach(x => { bgCtx.beginPath(); bgCtx.moveTo(x, 0); bgCtx.lineTo(x, H); bgCtx.stroke(); });
+    }
   }
 
-  function fmtClock(sec) {
-    const h = Math.floor(sec / 3600);
-    const m = Math.floor((sec % 3600) / 60);
-    const s = sec % 60;
-    const p = n => String(n).padStart(2, "0");
-    return h > 0 ? `${p(h)}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
-  }
-
-  function renderPresets() {
-    const el = document.getElementById("presets");
-    el.innerHTML = "";
-    presets.forEach(m => {
-      const b = document.createElement("button");
-      b.className = "preset" + (minutes === m ? " sel" : "");
-      b.textContent = (m >= 60 && m % 60 === 0) ? (m / 60) + "H" : m + "M";
-      b.onclick = () => { minutes = m; remainingSec = m * 60; updateAll(); };
-      el.appendChild(b);
+  // Pixel Companion Canvas
+  const petEl = document.getElementById("petCanvas");
+  if (petEl) {
+    const pCtx = petEl.getContext("2d");
+    pCtx.clearRect(0, 0, 56, 56);
+    const bob = Math.round(Math.sin(tick * 3.2) * 2);
+    const map = { "1": t.secondary, "2": t.primary, "3": t.text, "4": t.accent };
+    PET_GRID.forEach((row, ry) => {
+      for (let rx = 0; rx < row.length; rx++) {
+        if (map[row[rx]]) {
+          pCtx.fillStyle = map[row[rx]];
+          pCtx.fillRect(4 + rx * 4, 4 + bob + ry * 4, 4, 4);
+        }
+      }
     });
   }
 
-  function drawWheel() {
-    const c = document.getElementById("wheelCanvas");
-    const ctx = c.getContext("2d");
-    const w = c.width, h = c.height;
-    ctx.clearRect(0, 0, w, h);
-    const midX = w / 2, midY = h / 2;
-    const stepPx = 11, centerTick = minutes / 5;
-    for (let off = -16; off <= 16; off++) {
-      const tickMin = (centerTick + off) * 5;
-      if (tickMin < 5 || tickMin > 360) continue;
-      const x = midX + off * stepPx;
-      const dist = Math.abs(off) / 16;
-      const alpha = Math.max(0.15, 1 - dist * 0.8);
-      const isMajor = tickMin % 30 === 0;
-      const isMid = tickMin % 15 === 0;
-      const halfH = isMajor ? 17 : isMid ? 12 : 7;
-      ctx.strokeStyle = off === 0 ? `rgba(255,85,0,${alpha})` : `rgba(138,138,147,${alpha})`;
-      ctx.lineWidth = isMajor ? 2.2 : 1.3;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(x, midY - halfH);
-      ctx.lineTo(x, midY + halfH);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = "#FF5500";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(midX, 5);
-    ctx.lineTo(midX, h - 5);
-    ctx.stroke();
-    ctx.fillStyle = "#FF5500";
-    ctx.beginPath();
-    ctx.arc(midX, 6, 3.5, 0, Math.PI * 2);
-    ctx.fill();
+  // Orbital Focus Dial Canvas
+  const fEl = document.getElementById("focusCanvas");
+  if (fEl) {
+    const fCtx = fEl.getContext("2d");
+    fCtx.clearRect(0, 0, 226, 226);
+    const cx = 113, cy = 113;
+    const trackCol = t.border === "transparent" ? "rgba(100,116,139,0.22)" : t.border;
+    fCtx.strokeStyle = trackCol; fCtx.lineWidth = 1.5;
+    fCtx.beginPath(); fCtx.arc(cx, cy, 100, 0, Math.PI * 2); fCtx.stroke();
+
+    const a = tick * (state.focusRunning ? 1.8 : 0.7);
+    fCtx.fillStyle = t.secondary;
+    fCtx.beginPath(); fCtx.arc(cx + Math.cos(a) * 100, cy + Math.sin(a) * 100, 4, 0, Math.PI * 2); fCtx.fill();
+
+    fCtx.strokeStyle = trackCol; fCtx.lineWidth = 10;
+    fCtx.beginPath(); fCtx.arc(cx, cy, 84, 0, Math.PI * 2); fCtx.stroke();
+
+    const prog = Math.max(0.03, 1 - state.focusSec / Math.max(1, state.focusMins * 60));
+    const endA = -Math.PI / 2 + prog * Math.PI * 2;
+    fCtx.strokeStyle = state.strictFocus && state.focusRunning ? t.danger : t.primary;
+    fCtx.lineCap = "round";
+    fCtx.beginPath(); fCtx.arc(cx, cy, 84, -Math.PI / 2, endA); fCtx.stroke();
   }
 
-  function drawGauge() {
-    const c = document.getElementById("gaugeCanvas");
-    const ctx = c.getContext("2d");
-    const w = c.width, h = c.height, cx = w / 2, cy = h / 2, outerR = w / 2 - 6;
-    ctx.clearRect(0, 0, w, h);
-    const total = minutes * 60;
-    const frac = Math.max(0, Math.min(1, remainingSec / total));
-    const lit = Math.round(frac * 60);
-    for (let i = 0; i < 60; i++) {
-      const rad = (-90 + i * 6) * Math.PI / 180;
-      const major = i % 5 === 0;
-      const innerR = outerR - (major ? 16 : 9);
-      ctx.strokeStyle = i < lit ? "#FF5500" : "#2C2C32";
-      ctx.lineWidth = major ? 3 : 1.8;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(cx + innerR * Math.cos(rad), cy + innerR * Math.sin(rad));
-      ctx.lineTo(cx + outerR * Math.cos(rad), cy + outerR * Math.sin(rad));
-      ctx.stroke();
-    }
-    ctx.fillStyle = "#131316";
-    ctx.beginPath();
-    ctx.arc(cx, cy, outerR - 26, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#2C2C32";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
-
-  function updateAll() {
-    document.getElementById("durLabel").textContent = fmtDur(minutes);
-    document.getElementById("lockBtn").textContent = "LOCK PHONE FOR " + fmtDur(minutes);
-    const end = new Date(Date.now() + minutes * 60000);
-    const endStr = end.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    document.getElementById("endsAt").textContent = "ENDS " + endStr;
-    document.getElementById("unlockAtLive").textContent = "UNLOCKS AT " + endStr;
-    renderPresets();
-    drawWheel();
-    drawGauge();
-  }
-
-  function stepMin(delta) {
-    minutes = Math.max(5, Math.min(360, minutes + delta));
-    remainingSec = minutes * 60;
-    updateAll();
-  }
-
-  function showScreen(id, btn) {
-    document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
-    document.getElementById("screen-" + id).classList.add("active");
-    document.querySelectorAll(".mode-btn").forEach(b => b.classList.remove("active"));
-    if (btn) btn.classList.add("active");
-  }
-
-  function startDemoLock() {
-    remainingSec = minutes * 60;
-    showScreen("active", document.querySelectorAll(".mode-btn")[1]);
-  }
-
-  function pickAmb(btn) {
-    document.querySelectorAll(".amb-btn").forEach(b => b.classList.remove("sel"));
-    btn.classList.add("sel");
-  }
-
-  // Draggable wheel
-  let dragging = false, lastX = 0, accum = 0;
-  const wb = document.getElementById("wheelBox");
-  wb.addEventListener("pointerdown", e => { dragging = true; lastX = e.clientX; wb.setPointerCapture(e.pointerId); });
-  wb.addEventListener("pointermove", e => {
-    if (!dragging) return;
-    accum -= (e.clientX - lastX);
-    lastX = e.clientX;
-    const steps = Math.trunc(accum / 18);
-    if (steps !== 0) {
-      accum -= steps * 18;
-      stepMin(steps * 5);
-    }
+  // Particle Bursts
+  fxCtx.clearRect(0, 0, W, H);
+  particles = particles.filter(p => p.life > 0.02);
+  particles.forEach(p => {
+    p.x += p.vx; p.y += p.vy; p.vy += 0.14; p.life *= 0.935;
+    fxCtx.globalAlpha = p.life; fxCtx.fillStyle = p.col;
+    fxCtx.beginPath(); fxCtx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2); fxCtx.fill();
   });
-  wb.addEventListener("pointerup", () => { dragging = false; accum = 0; });
+  fxCtx.globalAlpha = 1;
 
-  setInterval(() => {
-    if (remainingSec > 0) remainingSec--;
-    const t = fmtClock(remainingSec);
-    document.getElementById("liveClock").textContent = t;
-    document.getElementById("blockedClock").textContent = t + " REMAINING";
-    drawGauge();
-  }, 1000);
+  requestAnimationFrame(loop);
+}
 
-  updateAll();
+renderThemeGrid();
+applyTheme("glass");
+loop();
 </script>
 </body>
 </html>

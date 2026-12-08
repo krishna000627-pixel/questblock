@@ -129,7 +129,7 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val mainScaffold: @Composable () -> Unit = {
         Scaffold(
             containerColor = ColorBg,
-            topBar = { if (!strict) androidx.compose.foundation.layout.Column {
+            topBar = { androidx.compose.foundation.layout.Column {
                 if (FxOn) {
                     FxBar()
                     if (SystemOn) SystemHost(strict) { navController.goTab("quests") }

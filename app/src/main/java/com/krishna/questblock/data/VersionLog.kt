@@ -3,6 +3,11 @@ package com.krishna.questblock.data
 data class VersionEntry(val version: String, val headline: String, val items: List<String>)
 
 val VERSION_LOG: List<VersionEntry> = listOf(
+    VersionEntry("308.0.0", "Restored native Focus UI with ultra-strict lockdown kept",
+        listOf(
+            "Reverted FocusModeScreen, FocusLockPage, and MainScreen top bar back to QuestBlock native themed UI",
+            "Kept full Blockit-level study strictness: always-on strict mode, 3-app max + 1 Phone app, Home/Recents/Shade/Settings/Play Store hard-lock, and native-themed quick launch chips during active Focus",
+        )),
     VersionEntry("307.0.0", "Blockit-grade ultra-strict Focus lockdown",
         listOf(
             "Rebuilt Focus screen with Blockit-inspired obsidian & signal-orange industrial UI, draggable tactile analog wheel dial (5 to 360 min with haptic detents), Focus Tower floor counter, and zero emojis",
