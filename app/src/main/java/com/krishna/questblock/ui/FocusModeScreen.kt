@@ -490,23 +490,108 @@ private fun ActiveFocus(remainingMs: Long, totalMs: Long, questTitle: String?, a
         style = MaterialTheme.typography.bodyMedium, color = ColorMuted,
     )
 
-    // Native-themed quick launch row so the 3 allowed apps + Phone stay reachable while Home is locked
+    // v309: 5-second auto-redirect to the last used study app (excluding Phone) or turn off screen
+    val focusPrefs = remember { Prefs(ctx) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var resumeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    val dialerPkg = remember {
+        runCatching { ctx.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage }.getOrNull()
+    }
+    val studyApps = remember(pickedPkgs, dialerPkg) { pickedPkgs.filter { it != dialerPkg } }
+    val targetStudyPkg = remember(studyApps, resumeTick) {
+        focusPrefs.focusLastStudyPkg.takeIf { it.isNotBlank() && it in studyApps } ?: studyApps.firstOrNull()
+    }
+    var redirectSec by remember(resumeTick) { mutableIntStateOf(5) }
+    LaunchedEffect(resumeTick, targetStudyPkg) {
+        redirectSec = 5
+        for (s in 5 downTo 1) {
+            redirectSec = s
+            delay(1_000L)
+        }
+        redirectSec = 0
+        if (targetStudyPkg != null) {
+            focusPrefs.focusLastStudyPkg = targetStudyPkg
+            runCatching {
+                ctx.packageManager.getLaunchIntentForPackage(targetStudyPkg)
+                    ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ?.let { ctx.startActivity(it) }
+            }
+        } else {
+            com.krishna.questblock.service.BlockerAccessibilityService.lockScreen()
+        }
+    }
+
+    // Themed "Wrong destination / Throne" 5-second redirect card
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(ColorCard)
+            .border(1.dp, ColorPrimary.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            "Wrong destination, babes — back to your throne",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Black,
+            color = ColorPrimary,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Text(
+            "Ohh babes, you got onto the wrong destination. Go and see yourself on your throne.",
+            style = MaterialTheme.typography.bodySmall,
+            color = ColorText,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        LinearProgressIndicator(
+            progress = { (redirectSec / 5f).coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+            color = ColorPrimary,
+            trackColor = ColorSurfaceHigh,
+        )
+        Text(
+            if (targetStudyPkg != null) "Opening ${labelOf(targetStudyPkg)} in ${redirectSec}s · tap below to switch or turn off screen"
+            else "Turning off screen in ${redirectSec}s · Phone stays available",
+            style = MaterialTheme.typography.labelSmall,
+            color = ColorMuted,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+
+    // Native-themed quick launch row so the 3 allowed apps + Phone stay reachable during those 5s
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(pickedPkgs, key = { it }) { pkg ->
-            PickChip(labelOf(pkg), true, ColorPrimary) {
+        items(studyApps, key = { it }) { pkg ->
+            PickChip(labelOf(pkg), pkg == targetStudyPkg, ColorPrimary) {
+                focusPrefs.focusLastStudyPkg = pkg
                 runCatching { ctx.packageManager.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { ctx.startActivity(it) } }
             }
         }
         item {
-            PickChip("Phone", true, ColorAccent) {
+            PickChip("Phone", false, ColorAccent) {
                 runCatching {
-                    val dialer = ctx.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage
-                    val launch = dialer?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
+                    val launch = dialerPkg?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
                     if (launch != null) ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     else ctx.startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }
         }
+    }
+
+    OutlinedButton(
+        onClick = { com.krishna.questblock.service.BlockerAccessibilityService.lockScreen() },
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorMuted),
+        shape = RoundedCornerShape(50),
+    ) {
+        Text("Turn off screen now", fontWeight = FontWeight.SemiBold)
     }
 
     Spacer(Modifier.height(8.dp))

@@ -94,8 +94,14 @@ class BlockerAccessibilityService : AccessibilityService() {
                     safeSession?.let { safeLeftAt[it] = System.currentTimeMillis() }
                     safeSession = null
                 }
-                Intent.ACTION_USER_PRESENT ->
-                    currentPkg?.let { p -> scope.launch { evaluateApp(p) } }
+                Intent.ACTION_SCREEN_ON -> {
+                    if (focusRunning()) com.krishna.questblock.util.MusicLog.stopMediaForFocus(this@BlockerAccessibilityService)
+                }
+                Intent.ACTION_USER_PRESENT -> {
+                    if (focusRunning()) com.krishna.questblock.util.MusicLog.stopMediaForFocus(this@BlockerAccessibilityService)
+                    val fg = rootInActiveWindow?.packageName?.toString() ?: currentPkg
+                    fg?.let { p -> scope.launch { evaluateApp(p) } }
+                }
             }
         }
     }
@@ -105,7 +111,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         instance = this
         runCatching {
             registerReceiver(screenReceiver, IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
             })
         }
         prefs.lastActiveAt = System.currentTimeMillis()
@@ -126,14 +132,9 @@ class BlockerAccessibilityService : AccessibilityService() {
             pkg !in IGNORED_PKGS && pkg != imePackage() && !ownOverlay) {
             if (shortsJob != null) stopShortTimer() else CounterBubble.hide(this)
         }
-        // v307: Blockit-strict Focus slams shut Notification Shade, Quick Settings, Recents and Overview
-        if (pkg == "com.android.systemui" && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && focusStrictActive()) {
-            val cn = event.className?.toString().orEmpty()
-            if (cn.contains("NotificationShade", true) || cn.contains("QuickSettings", true) || cn.contains("QSPanel", true) ||
-                cn.contains("Recents", true) || cn.contains("Overview", true)) {
-                performGlobalAction(GLOBAL_ACTION_BACK)
-                snapToFocusScreen()
-            }
+        // v309: Ultra-strict Focus blocks Notification Shade, Quick Settings, Recents, Sidebar/Edge Panel, Split-Screen, and Power/Safe Mode menu
+        if (focusStrictActive() && (pkg in SYSTEM_ESCAPE_PKGS || pkg in SIDEBAR_PKGS)) {
+            guardFocusSystemEscape(pkg, event)
         }
         if (pkg == packageName) return
         // v205: while Focus runs the Focus lock is the only blocker: no site, Shorts or YouTube study checks
@@ -144,7 +145,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
         val isWindowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
 
-        if (pkg in GUARDED_PKGS || (pkg == "com.android.vending" && focusRunning())) {
+        if (pkg in GUARDED_PKGS || (focusRunning() && pkg in FOCUS_EXTRA_GUARDED_PKGS)) {
             if (isWindowChange && focusRunning()) {
                 // v307: during Focus, Settings, installer, permissions and Play Store snap straight back to the Focus monolith
                 stopStudyTimer()
@@ -1152,7 +1153,71 @@ class BlockerAccessibilityService : AccessibilityService() {
      * Returns 0 = no Focus rules for this app, 1 = picked for the session (free), 2 = locked here (lock page shown).
      */
     private var lastFocusSnapAt = 0L
+    private var lastSysEscapeAt = 0L
     private fun focusRunning(): Boolean = prefs.focusUntilCache > System.currentTimeMillis()
+
+    /**
+     * v309: Blocks Notification Shade, Quick Settings, Recents, Sidebars/Edge Panels, Split-Screen,
+     * and the Power-Off / Restart / Safe Mode menu during active Study Focus.
+     */
+    private fun guardFocusSystemEscape(pkg: String, event: AccessibilityEvent) {
+        val et = event.eventType
+        val isWin = et == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        val now = SystemClock.uptimeMillis()
+        if (!isWin && now - lastSysEscapeAt < 220L) return
+
+        if (pkg in SIDEBAR_PKGS) {
+            lastSysEscapeAt = now
+            DebugLog.d("service: Focus blocked sidebar/edge overlay ($pkg)")
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            snapToFocusScreen()
+            return
+        }
+
+        val cn = event.className?.toString().orEmpty()
+        val isShade = cn.contains("NotificationShade", true) || cn.contains("QuickSettings", true) ||
+            cn.contains("QSPanel", true) || cn.contains("ShadeWindow", true)
+        val isPowerOrSafe = cn.contains("GlobalActions", true) || cn.contains("PowerMenu", true) ||
+            cn.contains("Shutdown", true) || cn.contains("Reboot", true) || cn.contains("SafeMode", true) ||
+            cn.contains("PowerOff", true)
+        val isOtherEscape = cn.contains("Recents", true) || cn.contains("Overview", true) ||
+            cn.contains("Sidebar", true) || cn.contains("EdgePanel", true) || cn.contains("CocktailBar", true) ||
+            cn.contains("FloatAssistant", true) || cn.contains("SplitScreen", true) || cn.contains("Freeform", true) ||
+            cn.contains("MultiWindow", true) || cn.contains("PipMenu", true)
+
+        var powerByText = false
+        if (!isPowerOrSafe && !isShade && !isOtherEscape && (isWin || et == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) {
+            val root = rootInActiveWindow
+            if (root != null && root.packageName?.toString() in SYSTEM_ESCAPE_PKGS) {
+                val sb = StringBuilder()
+                collectText(root, sb, 0)
+                val txt = sb.toString()
+                if (txt.contains("Power off", true) || txt.contains("Reboot to safe mode", true) ||
+                    txt.contains("Safe mode", true) || (txt.contains("Restart", true) && txt.contains("Emergency", true))) {
+                    powerByText = true
+                }
+            }
+        }
+
+        if (isPowerOrSafe || powerByText) {
+            lastSysEscapeAt = now
+            DebugLog.d("service: Focus blocked Power Menu / Safe Mode (pkg=$pkg class=$cn)")
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            snapToFocusScreen()
+            Toast.makeText(this, "Power menu & Safe Mode are locked during Study Focus", Toast.LENGTH_SHORT).show()
+        } else if (isShade) {
+            lastSysEscapeAt = now
+            DebugLog.d("service: Focus blocked Notification Shade / QS ($cn)")
+            if (Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            snapToFocusScreen()
+        } else if (isOtherEscape) {
+            lastSysEscapeAt = now
+            DebugLog.d("service: Focus blocked system escape ($pkg/$cn)")
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            snapToFocusScreen()
+        }
+    }
     /** v307: every Focus session is always Blockit-strict. */
     private fun focusStrictActive(): Boolean = focusRunning()
 
@@ -1186,7 +1251,11 @@ class BlockerAccessibilityService : AccessibilityService() {
     private suspend fun focusGate(pkg: String): Int {
         if (!focusRunning()) return 0
         if (focusEssential(pkg)) return 0
-        if (pkg in prefs.focusSuitcaseList()) return 1
+        if (pkg in prefs.focusSuitcaseList()) {
+            // Remember the last used study app (Phone is never in focusSuitcaseList)
+            prefs.focusLastStudyPkg = pkg
+            return 1
+        }
         stopUsageTimer()
         stopStudyTimer()
         StudySignal.leave()
@@ -1481,6 +1550,27 @@ class BlockerAccessibilityService : AccessibilityService() {
         private val PHONE_PKGS = setOf(
             "com.android.dialer", "com.google.android.dialer", "com.android.incallui",
             "com.android.phone", "com.android.server.telecom",
+        )
+        private val SYSTEM_ESCAPE_PKGS = setOf(
+            "com.android.systemui",
+            "android",
+        )
+        private val SIDEBAR_PKGS = setOf(
+            "com.motorola.edgeside",
+            "com.motorola.sidebar",
+            "com.motorola.gamemode",
+            "com.samsung.android.app.cocktailbarservice",
+            "com.coloros.floatassistant",
+            "com.oplus.floatassistant",
+            "com.xiaomi.joyose",
+        )
+        private val FOCUS_EXTRA_GUARDED_PKGS = setOf(
+            "com.android.vending",
+            "com.miui.securitycenter",
+            "com.coloros.safecenter",
+            "com.oplus.safecenter",
+            "com.iqoo.secure",
+            "com.huawei.systemmanager",
         )
         private val IGNORED_PKGS = setOf(
             "com.android.systemui",

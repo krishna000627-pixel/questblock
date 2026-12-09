@@ -3,6 +3,12 @@ package com.krishna.questblock.data
 data class VersionEntry(val version: String, val headline: String, val items: List<String>)
 
 val VERSION_LOG: List<VersionEntry> = listOf(
+    VersionEntry("309.0.0", "Focus anti-escape fallbacks: 5s throne redirect, media stop & power-menu lock",
+        listOf(
+            "Active Focus screen now opens for 5 seconds with the themed throne redirect banner, then automatically opens your last used study app (excluding Phone) or locks the screen if none are picked, with a one-tap Turn off screen button",
+            "Always sends MEDIA_STOP + MEDIA_PAUSE (plus active MediaSession stop) when Focus starts and whenever the screen wakes during Focus",
+            "Hardened Focus escape protection: blocks Power-Off / Restart / Safe Mode dialogs, Sidebars / Edge Panels, Split-Screen, Notification Shade, Quick Settings, Recents, and OEM Security/Settings pages while keeping Phone available for safety",
+        )),
     VersionEntry("308.0.0", "Restored native Focus UI with ultra-strict lockdown kept",
         listOf(
             "Reverted FocusModeScreen, FocusLockPage, and MainScreen top bar back to QuestBlock native themed UI",

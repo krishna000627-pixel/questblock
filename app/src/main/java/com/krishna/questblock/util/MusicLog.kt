@@ -232,20 +232,43 @@ object MusicLog {
         if (pauseAt != 0L) { pauseAt = 0L; OptionalAlerts.cancel(c, OptionalAlerts.ID_MUSIC) }
     }
 
-    /** Optional: pause music when a Focus session starts (never YouTube). */
-    fun pauseForFocus() {
-        val c = ctx ?: return
-        val p = prefs ?: return
-        if (!p.optMusicOnFocus) return
+    /** v309: Always send MEDIA_STOP + MEDIA_PAUSE when Focus starts or screen wakes during Focus. */
+    fun stopMediaForFocus(context: Context? = ctx) {
+        val c = (context ?: ctx)?.applicationContext ?: return
         scope.launch {
-            if (!isPlaying()) return@launch
-            val src = fromSession(c)
-            if (isYouTube(src)) { DebugLog.d("music: Focus started, YouTube left playing"); return@launch }
-            if (src != null && src in p.focusAllowed.split(",")) { DebugLog.d("music: Focus started, $src picked for the session, left playing"); return@launch }
-            DebugLog.d("music: pausing for Focus")
-            pauseNow(c)
+            runCatching {
+                val am = c.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                if (am != null) {
+                    am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP))
+                    am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_STOP))
+                    am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE))
+                    am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE))
+                }
+                val msm = c.getSystemService(Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
+                val cn = android.content.ComponentName(c, com.krishna.questblock.service.MediaListenerService::class.java)
+                msm?.getActiveSessions(cn)?.forEach { ctrl ->
+                    if (ctrl.packageName != c.packageName) {
+                        runCatching { ctrl.transportControls.stop() }
+                        runCatching { ctrl.transportControls.pause() }
+                    }
+                }
+                delay(400L)
+                if (am != null && am.isMusicActive && Build.VERSION.SDK_INT >= 26) {
+                    val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+                        .setOnAudioFocusChangeListener { }
+                        .build()
+                    am.requestAudioFocus(req)
+                    delay(800L)
+                    am.abandonAudioFocusRequest(req)
+                }
+                DebugLog.d("music: stopMediaForFocus sent (stillActive=${am?.isMusicActive})")
+            }
         }
     }
+
+    /** Pause/stop music when a Focus session starts. */
+    fun pauseForFocus() = stopMediaForFocus(ctx)
 
     private suspend fun pauseNow(c: Context) {
         val am = c.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return

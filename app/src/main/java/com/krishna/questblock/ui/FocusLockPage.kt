@@ -42,8 +42,11 @@ fun FocusLockPage(pkg: String, onHome: () -> Unit, onQuests: () -> Unit) {
         Text(label, style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold, color = ColorWarning, textAlign = TextAlign.Center)
         Spacer(Modifier.height(8.dp))
-        Text("Not in your 3 allowed study apps. Finish the session to unlock, or return to QuestBlock.",
-            style = MaterialTheme.typography.bodyMedium, color = ColorMuted, textAlign = TextAlign.Center)
+        Text("Ohh babes, you got onto the wrong destination. Go and see yourself on your throne.",
+            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = ColorPrimary, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text("Not in your 3 allowed study apps. Returning to your study session.",
+            style = MaterialTheme.typography.bodySmall, color = ColorMuted, textAlign = TextAlign.Center)
         // v211: homework due in the next 24 hours
         val soon = remember { com.krishna.questblock.data.Hw.dueSoon(ctx) }
         if (soon.isNotEmpty()) {

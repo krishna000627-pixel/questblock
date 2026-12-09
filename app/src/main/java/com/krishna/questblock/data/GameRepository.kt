@@ -502,9 +502,11 @@ class GameRepository @Inject constructor(
         val p = playerDao.get() ?: Player()
         if (p.focusModeUntil > now) return@withTransaction false
         val end = now + durationMs
-        // v307: every Focus session is Blockit-strict immediately with zero race window
+        // v307/v309: every Focus session is immediately strict and sends MEDIA_STOP on start
         prefs.focusStrict = true
         prefs.focusUntilCache = end
+        if (prefs.focusLastStudyPkg !in prefs.focusSuitcaseList()) prefs.focusLastStudyPkg = ""
+        com.krishna.questblock.util.MusicLog.stopMediaForFocus()
         playerDao.upsert(p.copy(focusModeUntil = end, focusQuestId = task?.id ?: -1L, focusTotalMs = durationMs))
         val fresh = task?.let { taskDao.get(it.id) }
         if (fresh != null) {
