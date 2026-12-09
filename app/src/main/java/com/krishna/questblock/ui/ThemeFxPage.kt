@@ -186,6 +186,7 @@ fun ThemeFxFlagsPage(onBack: () -> Unit) {
             }
         }
         item(key = "sound_anim_studio") { SoundAndAnimStudioCard() }
+        item(key = "test_focus_session") { TestFocusSessionCard() }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 chips.forEachIndexed { i, label ->
@@ -424,6 +425,7 @@ fun ThemeFxTryPage(themeId: String, onBack: () -> Unit) {
                         }
                     }
                 }
+                item(key = "try_test_focus") { TestFocusSessionCard() }
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = ColorCard), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
@@ -491,6 +493,148 @@ fun ThemeFxTryPage(themeId: String, onBack: () -> Unit) {
                             TextButton(onClick = { emblemKey++ }) { Text("Replay") }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * v311: Safe dry-run Focus session preview inside Theme effects (main page + per-theme Try it page).
+ * Demonstrates the active themed Focus ring, 5-second throne redirect countdown, and study-app dock
+ * without starting a real lock, deducting coins, or blocking apps.
+ */
+@Composable
+private fun TestFocusSessionCard() {
+    var running by remember { mutableStateOf(false) }
+    var elapsedSec by remember { mutableIntStateOf(0) }
+    var redirectSec by remember { mutableIntStateOf(5) }
+    var simApp by remember { mutableStateOf("Notes") }
+    var statusLine by remember { mutableStateOf("") }
+    val totalSec = 25 * 60
+
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        elapsedSec = 0
+        redirectSec = 5
+        statusLine = ""
+        while (running) {
+            delay(1000L)
+            elapsedSec = (elapsedSec + 1).coerceAtMost(totalSec)
+            if (redirectSec > 0) {
+                redirectSec--
+                if (redirectSec == 0) {
+                    statusLine = "Redirected to $simApp (simulated — no real lock)"
+                }
+            }
+        }
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = ColorCard),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Test Focus session", fontWeight = FontWeight.SemiBold, color = ColorText)
+                    Text(
+                        "Preview the themed Focus ring and 5s throne redirect safely without locking your phone.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ColorMuted,
+                    )
+                }
+            }
+
+            if (!running) {
+                Button(
+                    onClick = { running = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = ColorPrimary, contentColor = ColorOnPrimary),
+                ) {
+                    Text("Start test Focus session", fontWeight = FontWeight.SemiBold)
+                }
+            } else {
+                val leftSec = (totalSec - elapsedSec).coerceAtLeast(0)
+                val progress = leftSec.toFloat() / totalSec.toFloat()
+
+                // Themed 5-second throne countdown banner
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ColorPrimary.copy(alpha = 0.10f))
+                        .border(1.dp, ColorPrimary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            if (redirectSec > 0) "Wrong destination, babes — back to your throne (${redirectSec}s)"
+                            else "Back on your throne",
+                            fontWeight = FontWeight.Bold,
+                            color = ColorPrimary,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        Text(
+                            "Ohh babes, you got onto the wrong destination. Go and see yourself on your throne.",
+                            color = ColorText,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { redirectSec / 5f },
+                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)),
+                            color = ColorPrimary,
+                            trackColor = ColorPrimary.copy(alpha = 0.18f),
+                        )
+                        if (statusLine.isNotEmpty()) {
+                            Text(statusLine, color = ColorMuted, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+
+                // Live themed Focus ring
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    FxFocusRing(progress, com.krishna.questblock.data.fmtLeft(leftSec * 1000L))
+                }
+
+                // Sample 3 study apps + Phone dock
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Notes", "PDF", "Anki", "Phone").forEach { label ->
+                        val picked = label == simApp
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (picked) ColorPrimary.copy(0.22f) else ColorSurface)
+                                .border(1.dp, if (picked) ColorPrimary else ColorDivider, RoundedCornerShape(10.dp))
+                                .clickable {
+                                    if (label != "Phone") simApp = label
+                                    statusLine = "Simulated launch: $label"
+                                }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                color = if (picked) ColorPrimary else ColorText,
+                                fontWeight = if (picked) FontWeight.Bold else FontWeight.Medium,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = { redirectSec = 5; statusLine = "" },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Replay 5s") }
+                    Button(
+                        onClick = { running = false },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = ColorDanger, contentColor = ColorOnPrimary),
+                    ) { Text("End test") }
                 }
             }
         }

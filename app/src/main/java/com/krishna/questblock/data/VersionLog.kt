@@ -3,6 +3,12 @@ package com.krishna.questblock.data
 data class VersionEntry(val version: String, val headline: String, val items: List<String>)
 
 val VERSION_LOG: List<VersionEntry> = listOf(
+    VersionEntry("311.0.0", "Test Focus session preview in Theme effects (Sleep Timer moved to standalone app)",
+        listOf(
+            "Removed the in-app Sleep Timer from QuestBlock so it lives cleanly in the standalone SleepTimer app",
+            "Added a safe Test Focus session card to Theme effects and every per-theme Try it page",
+            "Previews the themed Focus ring, 5-second throne redirect countdown, and study-app dock without triggering a real lock",
+        )),
     VersionEntry("309.0.0", "Focus anti-escape fallbacks: 5s throne redirect, media stop & power-menu lock",
         listOf(
             "Active Focus screen now opens for 5 seconds with the themed throne redirect banner, then automatically opens your last used study app (excluding Phone) or locks the screen if none are picked, with a one-tap Turn off screen button",
