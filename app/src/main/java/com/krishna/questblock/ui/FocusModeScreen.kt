@@ -68,10 +68,11 @@ class FocusViewModel @Inject constructor(
     /** v308: Focus sessions are always strict with a 3-app cap + 1 Phone app. */
     fun strictDefault(): Boolean = true
     fun strict(): Boolean = true
-    fun start(durationMs: Long, quest: TaskEntity?, allowed: Set<String>, strict: Boolean) = viewModelScope.launch {
+    fun isTestSession(): Boolean = Prefs(ctx).focusIsTest
+    fun start(durationMs: Long, quest: TaskEntity?, allowed: Set<String>, strict: Boolean, isTest: Boolean = false) = viewModelScope.launch {
         repo.setFocusAllowed(allowed.take(MAX_FOCUS_SUITCASE_APPS).toSet())
         repo.setFocusStrict(true)
-        repo.startFocus(durationMs, quest)
+        repo.startFocus(durationMs, quest, isTest = isTest)
     }
 
     private val _installed = MutableStateFlow<List<InstalledApp>>(emptyList())
@@ -137,27 +138,21 @@ fun FocusModeScreen(vm: FocusViewModel = hiltViewModel()) {
     val activeQuest = timerQuests.firstOrNull { it.id == player.focusQuestId }
         ?: tasks.firstOrNull { it.id == player.focusQuestId && player.focusQuestId > 0 }
 
-    Column(
-        Modifier.fillMaxSize().background(ColorBg).verticalScroll(rememberScrollState()).padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        TitleWithIcon("\u26A1", "Focus", Modifier.fillMaxWidth())
-
-        if (running) {
-            ActiveFocus(
-                remainingMs = remaining, totalMs = player.focusTotalMs,
-                questTitle = activeQuest?.title,
-                appCount = 0,
-                penalty = vm.penalty(),
-                pickedPkgs = vm.allowed().toList().take(MAX_FOCUS_SUITCASE_APPS),
-                installed = installed,
-                strict = true,
-                onStop = { vm.end() },
-            )
-            AmbientPicker(ambChoice) { ambChoice = it; com.krishna.questblock.util.Sounds.ambient = it }
-            HwDueSoonCard()
-        } else {
+    if (running) {
+        ActiveFocus(
+            remainingMs = remaining,
+            pickedPkgs = vm.allowed().toList().take(MAX_FOCUS_SUITCASE_APPS),
+            installed = installed,
+            isTest = vm.isTestSession(),
+            onGiveUpTest = { vm.end() },
+        )
+    } else {
+        Column(
+            Modifier.fillMaxSize().background(ColorBg).verticalScroll(rememberScrollState()).padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            TitleWithIcon("\u26A1", "Focus", Modifier.fillMaxWidth())
             val breakLeft = vm.breakUntil() - now
             if (breakLeft > 0L) {
                 BreakCard(leftMs = breakLeft, long = vm.breakIsLong(), onSkip = { vm.skipBreak() })
@@ -165,7 +160,8 @@ fun FocusModeScreen(vm: FocusViewModel = hiltViewModel()) {
             Setup(
                 timerQuests = timerQuests, bonus = vm.bonus(), penalty = vm.penalty(),
                 installed = installed, initialAllowed = remember { vm.allowed() }, initialStrict = remember { vm.strictDefault() },
-                onStart = { dur, quest, picked, strict -> ambChoice = "off"; vm.start(dur, quest, picked, strict) },
+                onStart = { dur, quest, picked, strict -> ambChoice = "off"; vm.start(dur, quest, picked, strict, isTest = false) },
+                onStartTest = { dur, picked -> ambChoice = "off"; vm.start(dur, null, picked, strict = true, isTest = true) },
             )
             TodayStrip(logs = logs, now = now)
             FocusStats(logs = logs, now = now)
@@ -180,6 +176,7 @@ private fun Setup(
     timerQuests: List<TaskEntity>, bonus: Int, penalty: Int,
     installed: List<InstalledApp>, initialAllowed: Set<String>, initialStrict: Boolean,
     onStart: (Long, TaskEntity?, Set<String>, Boolean) -> Unit,
+    onStartTest: (Long, Set<String>) -> Unit,
 ) {
     val strict = true
     var minutes by remember { mutableIntStateOf(25) }
@@ -326,6 +323,14 @@ private fun Setup(
         Spacer(Modifier.width(6.dp))
         Text("Start ${shownMin} min focus", fontWeight = FontWeight.Bold, fontSize = 16.sp)
     }
+    OutlinedButton(
+        onClick = { onStartTest(durationMs, allowed) },
+        modifier = Modifier.fillMaxWidth().height(46.dp),
+        shape = RoundedCornerShape(50),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorPrimary),
+    ) {
+        Text("Test Focus (real lock + free Give Up)", fontWeight = FontWeight.SemiBold)
+    }
 }
 
 /** v204: pick the apps this Focus session needs (writing: WhatsApp, Telegram, a music app). */
@@ -460,38 +465,19 @@ private fun PickChip(text: String, selected: Boolean, color: androidx.compose.ui
 }
 
 @Composable
-private fun ActiveFocus(remainingMs: Long, totalMs: Long, questTitle: String?, appCount: Int, penalty: Int, pickedPkgs: List<String>, installed: List<InstalledApp>, strict: Boolean, onStop: () -> Unit) {
+private fun ActiveFocus(
+    remainingMs: Long,
+    pickedPkgs: List<String>,
+    installed: List<InstalledApp>,
+    isTest: Boolean,
+    onGiveUpTest: () -> Unit,
+) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val pickedCount = pickedPkgs.size
-    fun labelOf(pkg: String) = installed.find { it.pkg == pkg }?.label ?: runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
-    val totalSec = (remainingMs / 1000).coerceAtLeast(0)
-    val frac = if (totalMs > 0) (remainingMs.toFloat() / totalMs).coerceIn(0f, 1f) else 0f
-
-    Spacer(Modifier.height(24.dp))
-    Text(if (questTitle != null) "\uD83C\uDFAF $questTitle" else "\uD83C\uDFAF Focus session",
-        style = MaterialTheme.typography.titleMedium, color = ColorPrimary, fontWeight = FontWeight.Bold,
-        maxLines = 2, overflow = TextOverflow.Ellipsis)
-
-    if (AnyFx.on) FxFocusRing(frac, com.krishna.questblock.data.fmtLeft(remainingMs)) else Box(contentAlignment = Alignment.Center, modifier = Modifier.size(280.dp)) {
-        Canvas(Modifier.fillMaxSize()) {
-            val stroke = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round)
-            drawArc(ColorPrimary.copy(0.15f), -90f, 360f, false, style = stroke)
-            drawArc(ColorPrimary, -90f, 360f * frac, false, style = stroke)
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(com.krishna.questblock.data.fmtLeft(remainingMs), fontSize = 60.sp,
-                fontWeight = FontWeight.Black, color = ColorText)
-            Text("remaining", style = MaterialTheme.typography.labelMedium, color = ColorMuted)
-        }
-    }
-
-    Text(
-        "Hard lock active \u00b7 $pickedCount/$MAX_FOCUS_SUITCASE_APPS study apps + Phone",
-        style = MaterialTheme.typography.bodyMedium, color = ColorMuted,
-    )
-
-    // v309: 5-second auto-redirect to the last used study app (excluding Phone) or turn off screen
     val focusPrefs = remember { Prefs(ctx) }
+    fun labelOf(pkg: String) = installed.find { it.pkg == pkg }?.label ?: runCatching {
+        ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg)
+
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var resumeTick by remember { mutableIntStateOf(0) }
     DisposableEffect(lifecycleOwner) {
@@ -501,6 +487,7 @@ private fun ActiveFocus(remainingMs: Long, totalMs: Long, questTitle: String?, a
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
+
     val dialerPkg = remember {
         runCatching { ctx.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage }.getOrNull()
     }
@@ -508,6 +495,7 @@ private fun ActiveFocus(remainingMs: Long, totalMs: Long, questTitle: String?, a
     val targetStudyPkg = remember(studyApps, resumeTick) {
         focusPrefs.focusLastStudyPkg.takeIf { it.isNotBlank() && it in studyApps } ?: studyApps.firstOrNull()
     }
+
     var redirectSec by remember(resumeTick) { mutableIntStateOf(5) }
     LaunchedEffect(resumeTick, targetStudyPkg) {
         redirectSec = 5
@@ -528,105 +516,211 @@ private fun ActiveFocus(remainingMs: Long, totalMs: Long, questTitle: String?, a
         }
     }
 
-    // Themed "Wrong destination / Throne" 5-second redirect card
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(ColorCard)
-            .border(1.dp, ColorPrimary.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-            .padding(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            "Wrong destination, babes — back to your throne",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Black,
-            color = ColorPrimary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-        Text(
-            "Ohh babes, you got onto the wrong destination. Go and see yourself on your throne.",
-            style = MaterialTheme.typography.bodySmall,
-            color = ColorText,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-        LinearProgressIndicator(
-            progress = { (redirectSec / 5f).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
-            color = ColorPrimary,
-            trackColor = ColorSurfaceHigh,
-        )
-        Text(
-            if (targetStudyPkg != null) "Opening ${labelOf(targetStudyPkg)} in ${redirectSec}s · tap below to switch or turn off screen"
-            else "Turning off screen in ${redirectSec}s · Phone stays available",
-            style = MaterialTheme.typography.labelSmall,
-            color = ColorMuted,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
+    ThroneFocusPage(
+        badgeText = (if (isTest) "TEST FOCUS" else "FOCUS ACTIVE") + " · " + com.krishna.questblock.data.fmtLeft(remainingMs),
+        redirectSec = redirectSec,
+        redirectTargetLabel = targetStudyPkg?.let { labelOf(it) },
+        typingTrigger = resumeTick,
+        studyLabels = studyApps.map { it to labelOf(it) },
+        activeStudyKey = targetStudyPkg,
+        onOpenStudy = { pkg ->
+            focusPrefs.focusLastStudyPkg = pkg
+            runCatching {
+                ctx.packageManager.getLaunchIntentForPackage(pkg)
+                    ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ?.let { ctx.startActivity(it) }
+            }
+        },
+        onOpenPhone = {
+            runCatching {
+                val launch = dialerPkg?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
+                if (launch != null) ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                else ctx.startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        },
+        onLockScreen = { com.krishna.questblock.service.BlockerAccessibilityService.lockScreen() },
+        isTest = isTest,
+        onGiveUpTest = onGiveUpTest,
+    )
+}
+
+/**
+ * v312: Full-page themed typewriter Throne screen (no Pomodoro ring).
+ * Used for both real Active Focus sessions and full-page Theme effects previews.
+ */
+@Composable
+fun ThroneFocusPage(
+    badgeText: String,
+    redirectSec: Int,
+    redirectTargetLabel: String?,
+    typingTrigger: Int,
+    studyLabels: List<Pair<String, String>>,
+    activeStudyKey: String?,
+    onOpenStudy: (String) -> Unit,
+    onOpenPhone: () -> Unit,
+    onLockScreen: () -> Unit,
+    isTest: Boolean = false,
+    onGiveUpTest: (() -> Unit)? = null,
+    isPreview: Boolean = false,
+    onReplayPreview: (() -> Unit)? = null,
+    onClosePreview: (() -> Unit)? = null,
+) {
+    val fullQuote = "Ohh babes, you got onto the wrong destination.\nGo and see yourself on your throne."
+    var typedCount by remember(typingTrigger) { mutableIntStateOf(0) }
+    var cursorOn by remember { mutableStateOf(true) }
+
+    LaunchedEffect(typingTrigger) {
+        typedCount = 0
+        for (i in 1..fullQuote.length) {
+            typedCount = i
+            val ch = fullQuote[i - 1]
+            delay(when (ch) {
+                '.', ',' -> 140L
+                '\n' -> 220L
+                else -> 32L
+            })
+        }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(460L)
+            cursorOn = !cursorOn
+        }
     }
 
-    // Native-themed quick launch row so the 3 allowed apps + Phone stay reachable during those 5s
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(studyApps, key = { it }) { pkg ->
-            PickChip(labelOf(pkg), pkg == targetStudyPkg, ColorPrimary) {
-                focusPrefs.focusLastStudyPkg = pkg
-                runCatching { ctx.packageManager.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { ctx.startActivity(it) } }
+    val shownText = fullQuote.substring(0, typedCount.coerceIn(0, fullQuote.length))
+    val cursorSuffix = if (cursorOn) "|" else " "
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(ColorBg)
+            .let { if (AnyFx.on) it.fxBackground() else it }
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+    ) {
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(ColorCard)
+                    .border(1.dp, ColorPrimary.copy(alpha = 0.45f), RoundedCornerShape(50))
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
+            ) {
+                Text(
+                    badgeText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = ColorPrimary,
+                    letterSpacing = 1.sp,
+                )
             }
-        }
-        item {
-            PickChip("Phone", false, ColorAccent) {
-                runCatching {
-                    val launch = dialerPkg?.let { ctx.packageManager.getLaunchIntentForPackage(it) }
-                    if (launch != null) ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    else ctx.startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                Text(
+                    "WRONG DESTINATION",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Black,
+                    color = ColorPrimary,
+                    letterSpacing = 3.sp,
+                )
+
+                Text(
+                    text = shownText + cursorSuffix,
+                    fontSize = 27.sp,
+                    lineHeight = 38.sp,
+                    fontWeight = FontWeight.Black,
+                    color = ColorText,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp),
+                )
+
+                Column(
+                    Modifier.fillMaxWidth(0.86f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LinearProgressIndicator(
+                        progress = { (redirectSec / 5f).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                        color = ColorPrimary,
+                        trackColor = ColorSurfaceHigh,
+                    )
+                    Text(
+                        if (redirectTargetLabel != null) "Returning to $redirectTargetLabel in ${redirectSec}s"
+                        else "Turning off screen in ${redirectSec}s",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ColorMuted,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
+            }
+
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                ) {
+                    items(studyLabels, key = { it.first }) { (pkg, label) ->
+                        PickChip(label, pkg == activeStudyKey, ColorPrimary) { onOpenStudy(pkg) }
+                    }
+                    item {
+                        PickChip("Phone", false, ColorAccent) { onOpenPhone() }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onLockScreen,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorMuted),
+                    shape = RoundedCornerShape(50),
+                ) {
+                    Text("Turn off screen now", fontWeight = FontWeight.SemiBold)
+                }
+
+                if (isTest && onGiveUpTest != null) {
+                    Button(
+                        onClick = onGiveUpTest,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ColorDanger, contentColor = ColorOnPrimary),
+                    ) {
+                        Text("Give Up (Test Mode — Free)", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                if (isPreview) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (onReplayPreview != null) {
+                            OutlinedButton(
+                                onClick = onReplayPreview,
+                                modifier = Modifier.weight(1f).height(46.dp),
+                                shape = RoundedCornerShape(14.dp),
+                            ) { Text("Replay 5s", fontWeight = FontWeight.SemiBold) }
+                        }
+                        if (onClosePreview != null) {
+                            Button(
+                                onClick = onClosePreview,
+                                modifier = Modifier.weight(1f).height(46.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = ColorPrimary, contentColor = ColorOnPrimary),
+                            ) { Text("Close preview", fontWeight = FontWeight.Bold) }
+                        }
+                    }
                 }
             }
         }
-    }
-
-    OutlinedButton(
-        onClick = { com.krishna.questblock.service.BlockerAccessibilityService.lockScreen() },
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorMuted),
-        shape = RoundedCornerShape(50),
-    ) {
-        Text("Turn off screen now", fontWeight = FontWeight.SemiBold)
-    }
-
-    Spacer(Modifier.height(8.dp))
-    if (strict) {
-        Text("\uD83D\uDD12 Strict mode: no giving up until the timer ends", style = MaterialTheme.typography.bodyMedium,
-            color = ColorWarning, fontWeight = FontWeight.SemiBold)
-    } else OutlinedButton(
-        onClick = onStop,
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorDanger),
-        shape = RoundedCornerShape(50),
-    ) {
-        Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(if (penalty > 0) "Give up (no reward, \u2212$penalty\uD83E\uDE99 after 1 min)" else "Give up (no reward)", fontWeight = FontWeight.SemiBold)
-    }
-}
-
-// ── Focus streak, score and break nudge ──────────────────────────────────────
-@Composable
-private fun FocusStats(logs: List<FocusLog>, now: Long) {
-    val todayNo = dayNumber(now)
-    val doneDays = logs.filter { it.completed }.map { dayNumber(it.startedAt) }.toSet()
-    var streak = 0
-    var d = if (todayNo in doneDays) todayNo else todayNo - 1
-    while (d in doneDays) { streak++; d-- }
-    val recent = logs.filter { it.startedAt >= now - 14 * 86_400_000L }
-    val score = if (recent.isEmpty()) 0 else {
-        val rate = recent.count { it.completed }.toDouble() / recent.size
-        val mins = recent.filter { it.completed }.sumOf { it.minutes }
-        (rate * 60 + minOf(40.0, mins * 40.0 / 300.0)).toInt().coerceIn(0, 100)
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StripCell("Focus streak", "$streak d", Modifier.weight(1f))
-        StripCell("Focus score", "$score", Modifier.weight(1f))
-        StripCell("Focus XP", "+1 / 5 min", Modifier.weight(1f))
     }
 }
 

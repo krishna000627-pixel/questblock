@@ -3,6 +3,12 @@ package com.krishna.questblock.data
 data class VersionEntry(val version: String, val headline: String, val items: List<String>)
 
 val VERSION_LOG: List<VersionEntry> = listOf(
+    VersionEntry("312.0.0", "Full-page typewriter Throne Focus screen, full-page preview & real Test Focus",
+        listOf(
+            "Replaced the active Focus Pomodoro ring with a clean full-page themed screen that types out the throne message character-by-character with a 5-second countdown",
+            "Upgraded Theme effects preview to a true full-screen preview wearing any of your 40 themes",
+            "Added Test Focus (real lock + free Give Up) on the Focus page so you can test the real lockdown anytime with zero limit and zero penalty",
+        )),
     VersionEntry("311.0.0", "Test Focus session preview in Theme effects (Sleep Timer moved to standalone app)",
         listOf(
             "Removed the in-app Sleep Timer from QuestBlock so it lives cleanly in the standalone SleepTimer app",

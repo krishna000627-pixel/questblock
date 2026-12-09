@@ -496,14 +496,15 @@ class GameRepository @Inject constructor(
         if (p.coins < n) false else { playerDao.upsert(p.copy(coins = p.coins - n)); true }
     }
 
-    suspend fun startFocus(durationMs: Long, task: TaskEntity? = null): Boolean = db.withTransaction {
+    suspend fun startFocus(durationMs: Long, task: TaskEntity? = null, isTest: Boolean = false): Boolean = db.withTransaction {
         val now = System.currentTimeMillis()
         prefs.breakUntil = 0L
         val p = playerDao.get() ?: Player()
         if (p.focusModeUntil > now) return@withTransaction false
         val end = now + durationMs
-        // v307/v309: every Focus session is immediately strict and sends MEDIA_STOP on start
+        // v307/v309/v312: every Focus session is strict and sends MEDIA_STOP on start; isTest enables free Give Up
         prefs.focusStrict = true
+        prefs.focusIsTest = isTest
         prefs.focusUntilCache = end
         if (prefs.focusLastStudyPkg !in prefs.focusSuitcaseList()) prefs.focusLastStudyPkg = ""
         com.krishna.questblock.util.MusicLog.stopMediaForFocus()
@@ -520,6 +521,7 @@ class GameRepository @Inject constructor(
 
     suspend fun finishFocus(completed: Boolean) {
         prefs.focusStrict = false
+        prefs.focusIsTest = false
         prefs.focusUntilCache = 0L
         var questId = -1L
         var end = 0L
@@ -578,6 +580,12 @@ class GameRepository @Inject constructor(
         val p0 = playerDao.get() ?: return 0
         val now = System.currentTimeMillis()
         val running = p0.focusModeUntil > now
+        val isTest = prefs.focusIsTest
+        if (isTest) {
+            prefs.focusIsTest = false
+            finishFocus(completed = false)
+            return 0
+        }
         // v307: Blockit-grade strictness — no running session can be given up early. Only the accessibility watchdog forces it (force = true).
         if (running && !force) return 0
         val elapsed = now - (p0.focusModeUntil - p0.focusTotalMs)

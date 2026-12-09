@@ -500,143 +500,77 @@ fun ThemeFxTryPage(themeId: String, onBack: () -> Unit) {
 }
 
 /**
- * v311: Safe dry-run Focus session preview inside Theme effects (main page + per-theme Try it page).
- * Demonstrates the active themed Focus ring, 5-second throne redirect countdown, and study-app dock
- * without starting a real lock, deducting coins, or blocking apps.
+ * v312: Launches the true full-page themed ThroneFocusPage preview (no Pomodoro ring, live typewriter, 5s countdown)
+ * wearing the currently active or previewed theme.
  */
 @Composable
 private fun TestFocusSessionCard() {
-    var running by remember { mutableStateOf(false) }
-    var elapsedSec by remember { mutableIntStateOf(0) }
-    var redirectSec by remember { mutableIntStateOf(5) }
-    var simApp by remember { mutableStateOf("Notes") }
-    var statusLine by remember { mutableStateOf("") }
-    val totalSec = 25 * 60
-
-    LaunchedEffect(running) {
-        if (!running) return@LaunchedEffect
-        elapsedSec = 0
-        redirectSec = 5
-        statusLine = ""
-        while (running) {
-            delay(1000L)
-            elapsedSec = (elapsedSec + 1).coerceAtMost(totalSec)
-            if (redirectSec > 0) {
-                redirectSec--
-                if (redirectSec == 0) {
-                    statusLine = "Redirected to $simApp (simulated — no real lock)"
-                }
-            }
-        }
-    }
+    var openFull by remember { mutableStateOf(false) }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = ColorCard),
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Test Focus session", fontWeight = FontWeight.SemiBold, color = ColorText)
-                    Text(
-                        "Preview the themed Focus ring and 5s throne redirect safely without locking your phone.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ColorMuted,
-                    )
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Full-page Focus preview", fontWeight = FontWeight.SemiBold, color = ColorText)
+            Text(
+                "Preview the full-screen typewriter throne page and 5s countdown in this theme without locking your phone.",
+                style = MaterialTheme.typography.bodySmall,
+                color = ColorMuted,
+            )
+            Button(
+                onClick = { openFull = true },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = ColorPrimary, contentColor = ColorOnPrimary),
+            ) {
+                Text("Open full-page preview", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+
+    if (openFull) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { openFull = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            var replayTick by remember { mutableIntStateOf(0) }
+            var redirectSec by remember(replayTick) { mutableIntStateOf(5) }
+            var targetLabel by remember { mutableStateOf("Notes") }
+
+            LaunchedEffect(replayTick) {
+                redirectSec = 5
+                for (s in 5 downTo 1) {
+                    redirectSec = s
+                    delay(1_000L)
                 }
+                redirectSec = 0
             }
 
-            if (!running) {
-                Button(
-                    onClick = { running = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = ColorPrimary, contentColor = ColorOnPrimary),
-                ) {
-                    Text("Start test Focus session", fontWeight = FontWeight.SemiBold)
-                }
-            } else {
-                val leftSec = (totalSec - elapsedSec).coerceAtLeast(0)
-                val progress = leftSec.toFloat() / totalSec.toFloat()
-
-                // Themed 5-second throne countdown banner
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ColorPrimary.copy(alpha = 0.10f))
-                        .border(1.dp, ColorPrimary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                        .padding(12.dp),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            if (redirectSec > 0) "Wrong destination, babes — back to your throne (${redirectSec}s)"
-                            else "Back on your throne",
-                            fontWeight = FontWeight.Bold,
-                            color = ColorPrimary,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                        Text(
-                            "Ohh babes, you got onto the wrong destination. Go and see yourself on your throne.",
-                            color = ColorText,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        androidx.compose.material3.LinearProgressIndicator(
-                            progress = { redirectSec / 5f },
-                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)),
-                            color = ColorPrimary,
-                            trackColor = ColorPrimary.copy(alpha = 0.18f),
-                        )
-                        if (statusLine.isNotEmpty()) {
-                            Text(statusLine, color = ColorMuted, style = MaterialTheme.typography.labelSmall)
-                        }
+            ThroneFocusPage(
+                badgeText = "PREVIEW · 24:58",
+                redirectSec = redirectSec,
+                redirectTargetLabel = targetLabel,
+                typingTrigger = replayTick,
+                studyLabels = listOf("notes" to "Notes", "pdf" to "PDF", "anki" to "Anki"),
+                activeStudyKey = when (targetLabel) {
+                    "PDF" -> "pdf"
+                    "Anki" -> "anki"
+                    else -> "notes"
+                },
+                onOpenStudy = { key ->
+                    targetLabel = when (key) {
+                        "pdf" -> "PDF"
+                        "anki" -> "Anki"
+                        else -> "Notes"
                     }
-                }
-
-                // Live themed Focus ring
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    FxFocusRing(progress, com.krishna.questblock.data.fmtLeft(leftSec * 1000L))
-                }
-
-                // Sample 3 study apps + Phone dock
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Notes", "PDF", "Anki", "Phone").forEach { label ->
-                        val picked = label == simApp
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (picked) ColorPrimary.copy(0.22f) else ColorSurface)
-                                .border(1.dp, if (picked) ColorPrimary else ColorDivider, RoundedCornerShape(10.dp))
-                                .clickable {
-                                    if (label != "Phone") simApp = label
-                                    statusLine = "Simulated launch: $label"
-                                }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                label,
-                                color = if (picked) ColorPrimary else ColorText,
-                                fontWeight = if (picked) FontWeight.Bold else FontWeight.Medium,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
-                }
-
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = { redirectSec = 5; statusLine = "" },
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Replay 5s") }
-                    Button(
-                        onClick = { running = false },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = ColorDanger, contentColor = ColorOnPrimary),
-                    ) { Text("End test") }
-                }
-            }
+                },
+                onOpenPhone = { },
+                onLockScreen = { },
+                isPreview = true,
+                onReplayPreview = { replayTick++ },
+                onClosePreview = { openFull = false },
+            )
         }
     }
 }
