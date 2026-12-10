@@ -3,6 +3,12 @@ package com.krishna.questblock.data
 data class VersionEntry(val version: String, val headline: String, val items: List<String>)
 
 val VERSION_LOG: List<VersionEntry> = listOf(
+    VersionEntry("315.0.0", "Android 15 Moto fix for Notification Shade & Recents blocking",
+        listOf(
+            "Added typeWindowsChanged to accessibility_service_config.xml and interactive-window inspection for Android 14/15",
+            "Notification Shade and Quick Settings are now detected via window titles, SystemUI view IDs, and event text even when Android 15 reports FrameLayout",
+            "Recents / Overview is now intercepted inside the default launcher package (Moto Quickstep) as well as SystemUI",
+        )),
     VersionEntry("312.0.0", "Full-page typewriter Throne Focus screen, full-page preview & real Test Focus",
         listOf(
             "Replaced the active Focus Pomodoro ring with a clean full-page themed screen that types out the throne message character-by-character with a 5-second countdown",
