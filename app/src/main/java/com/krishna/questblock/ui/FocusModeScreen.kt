@@ -762,22 +762,3 @@ private fun FocusStats(logs: List<FocusLog>, now: Long) {
         StripCell("Focus XP", "+1 / 5 min", Modifier.weight(1f))
     }
 }
-
-@Composable
-private fun BreakCard(leftMs: Long, long: Boolean, onSkip: () -> Unit) {
-    val sec = (leftMs / 1000).coerceAtLeast(0)
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ColorAccent.copy(alpha = 0.14f)).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text("\u2615", fontSize = 26.sp)
-        Column(Modifier.weight(1f)) {
-            Text(if (long) "Long break" else "Short break",
-                fontWeight = FontWeight.Bold, color = ColorAccent)
-            Text("%02d:%02d left \u00b7 stretch, drink water, no phone".format(sec / 60, sec % 60),
-                style = MaterialTheme.typography.bodySmall, color = ColorText)
-        }
-        TextButton(onClick = onSkip) { Text("Skip", color = ColorMuted, fontWeight = FontWeight.Bold) }
-    }
-}
