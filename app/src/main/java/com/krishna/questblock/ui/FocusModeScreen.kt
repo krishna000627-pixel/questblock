@@ -742,3 +742,42 @@ private fun BreakCard(leftMs: Long, long: Boolean, onSkip: () -> Unit) {
         TextButton(onClick = onSkip) { Text("Skip", color = ColorMuted, fontWeight = FontWeight.Bold) }
     }
 }
+// ── Focus streak, score and break nudge ──────────────────────────────────────
+@Composable
+private fun FocusStats(logs: List<FocusLog>, now: Long) {
+    val todayNo = dayNumber(now)
+    val doneDays = logs.filter { it.completed }.map { dayNumber(it.startedAt) }.toSet()
+    var streak = 0
+    var d = if (todayNo in doneDays) todayNo else todayNo - 1
+    while (d in doneDays) { streak++; d-- }
+    val recent = logs.filter { it.startedAt >= now - 14 * 86_400_000L }
+    val score = if (recent.isEmpty()) 0 else {
+        val rate = recent.count { it.completed }.toDouble() / recent.size
+        val mins = recent.filter { it.completed }.sumOf { it.minutes }
+        (rate * 60 + minOf(40.0, mins * 40.0 / 300.0)).toInt().coerceIn(0, 100)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StripCell("Focus streak", "$streak d", Modifier.weight(1f))
+        StripCell("Focus score", "$score", Modifier.weight(1f))
+        StripCell("Focus XP", "+1 / 5 min", Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun BreakCard(leftMs: Long, long: Boolean, onSkip: () -> Unit) {
+    val sec = (leftMs / 1000).coerceAtLeast(0)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ColorAccent.copy(alpha = 0.14f)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("\u2615", fontSize = 26.sp)
+        Column(Modifier.weight(1f)) {
+            Text(if (long) "Long break" else "Short break",
+                fontWeight = FontWeight.Bold, color = ColorAccent)
+            Text("%02d:%02d left \u00b7 stretch, drink water, no phone".format(sec / 60, sec % 60),
+                style = MaterialTheme.typography.bodySmall, color = ColorText)
+        }
+        TextButton(onClick = onSkip) { Text("Skip", color = ColorMuted, fontWeight = FontWeight.Bold) }
+    }
+}
