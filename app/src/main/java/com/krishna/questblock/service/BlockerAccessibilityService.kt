@@ -124,8 +124,9 @@ class BlockerAccessibilityService : AccessibilityService() {
         event ?: return
         val t = SystemClock.elapsedRealtime()
         if (t - lastBeat > 30_000L) { lastBeat = t; prefs.lastActiveAt = System.currentTimeMillis() }
-        // v315: TYPE_WINDOWS_CHANGED often has null packageName on Android 14/15 when Shade or Recents opens
-        if (focusStrictActive()) {
+        val et = event.eventType
+        // v316: Only scan interactive windows on actual window changes (never on scroll/click/content spam) to eliminate lag
+        if (focusStrictActive() && (et == AccessibilityEvent.TYPE_WINDOWS_CHANGED || et == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)) {
             checkInteractiveWindowsForFocusEscape()
         }
         val pkg = event.packageName?.toString() ?: return
@@ -136,8 +137,9 @@ class BlockerAccessibilityService : AccessibilityService() {
             pkg !in IGNORED_PKGS && pkg != imePackage() && !ownOverlay) {
             if (shortsJob != null) stopShortTimer() else CounterBubble.hide(this)
         }
-        // v309/v315: Ultra-strict Focus blocks Notification Shade, Quick Settings, Recents (including Moto Quickstep launcher), Sidebar/Edge Panel, Split-Screen, and Power/Safe Mode menu
-        if (focusStrictActive() && (pkg in SYSTEM_ESCAPE_PKGS || pkg in SIDEBAR_PKGS || pkg == homeLauncherPkg())) {
+        // v309/v316: Fast-path Focus system-escape guard (skips scroll/click spam; keeps study app open when dismissing Shade/Power/Sidebar)
+        if (focusStrictActive() && et != AccessibilityEvent.TYPE_VIEW_SCROLLED && et != AccessibilityEvent.TYPE_VIEW_CLICKED &&
+            (pkg in SYSTEM_ESCAPE_PKGS || pkg in SIDEBAR_PKGS || pkg == homeLauncherPkg())) {
             guardFocusSystemEscape(pkg, event)
         }
         if (pkg == packageName) return
@@ -1158,84 +1160,139 @@ class BlockerAccessibilityService : AccessibilityService() {
      */
     private var lastFocusSnapAt = 0L
     private var lastSysEscapeAt = 0L
+    private var lastWinScanAt = 0L
+    private var cachedLauncherPkg: String? = null
+    private var cachedLauncherAt = 0L
+    private var cachedDialerPkg: String? = null
+    private var cachedDialerAt = 0L
+
     private fun focusRunning(): Boolean = prefs.focusUntilCache > System.currentTimeMillis()
+    private fun focusStrictActive(): Boolean = focusRunning()
+
+    private fun homeLauncherPkg(): String? {
+        val now = SystemClock.uptimeMillis()
+        if (cachedLauncherPkg != null && now - cachedLauncherAt < 60_000L) return cachedLauncherPkg
+        cachedLauncherAt = now
+        cachedLauncherPkg = runCatching {
+            packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+                ?.activityInfo?.packageName
+        }.getOrNull()
+        return cachedLauncherPkg
+    }
+
+    private fun defaultDialerPkg(): String? {
+        val now = SystemClock.uptimeMillis()
+        if (cachedDialerPkg != null && now - cachedDialerAt < 60_000L) return cachedDialerPkg
+        cachedDialerAt = now
+        cachedDialerPkg = runCatching {
+            getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage
+        }.getOrNull()
+        return cachedDialerPkg
+    }
+
+    /** v316: True when the user is currently inside one of their 3 allowed study apps or Phone. */
+    private fun inAllowedStudyOrPhone(): Boolean {
+        val cur = currentPkg ?: return false
+        return cur in prefs.focusSuitcaseList() || cur == defaultDialerPkg()
+    }
+
+    /** Dismisses Notification Shade / Quick Settings cleanly — keeps study app open without snapping to Focus. */
+    private fun dismissShadeOnly() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+        } else {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+        }
+        if (!inAllowedStudyOrPhone()) snapToFocusScreen()
+    }
+
+    /** Dismisses Power Menu / Safe Mode / Sidebar cleanly — keeps study app open if user is studying. */
+    private fun dismissOverlayKeepStudy(toastMsg: String? = null) {
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        if (!inAllowedStudyOrPhone()) snapToFocusScreen()
+        if (toastMsg != null) Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show()
+    }
 
     /**
-     * v315: Inspects live interactive windows (flagRetrieveInteractiveWindows) on Android 14/15 so
-     * Notification Shade, Quick Settings, and Recents/Overview are caught even when className is FrameLayout
-     * or TYPE_WINDOWS_CHANGED fires with a null packageName.
+     * v316: Lightweight interactive-window check (runs only on WINDOW_STATE / WINDOWS_CHANGED with 260ms throttle)
+     * so rapid swiping never lags the Accessibility thread.
      */
     private fun checkInteractiveWindowsForFocusEscape() {
         val now = SystemClock.uptimeMillis()
-        if (now - lastSysEscapeAt < 240L) return
+        if (now - lastWinScanAt < 260L || now - lastSysEscapeAt < 260L) return
+        lastWinScanAt = now
         val km = getSystemService(android.app.KeyguardManager::class.java)
         if (km?.isKeyguardLocked == true) return
         val launcherPkg = homeLauncherPkg()
         val wins = runCatching { windows }.getOrNull() ?: return
         for (w in wins) {
             val title = w.title?.toString().orEmpty()
-            val root = runCatching { w.root }.getOrNull()
-            val wPkg = root?.packageName?.toString().orEmpty()
+            val isSysWin = w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM
 
-            val shadeByTitle = title.contains("Notification shade", true) ||
-                title.contains("Quick settings", true) ||
-                title.contains("Control center", true) ||
-                title.contains("Notification panel", true)
-            val shadeById = wPkg == "com.android.systemui" && root != null && (
-                root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/notification_panel").isNotEmpty() ||
-                root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/quick_settings_panel").isNotEmpty() ||
-                root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/qs_frame").isNotEmpty() ||
-                root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/notification_stack_scroller").isNotEmpty() ||
-                root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/shade_header_system_icons").isNotEmpty() ||
-                root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/qs_container").isNotEmpty()
-            )
-            if (shadeByTitle || shadeById) {
+            // Fast path: check window title first before touching w.root IPC
+            if (title.contains("Notification shade", true) || title.contains("Quick settings", true) ||
+                title.contains("Control center", true) || title.contains("Notification panel", true)) {
                 lastSysEscapeAt = now
-                DebugLog.d("service: Focus blocked Shade/QS via interactive window (title=$title pkg=$wPkg)")
-                if (Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
-                performGlobalAction(GLOBAL_ACTION_BACK)
-                snapToFocusScreen()
+                DebugLog.d("service: Focus dismissed Shade via window title ($title)")
+                dismissShadeOnly()
+                return
+            }
+            if (title.contains("Recents", true) || title.contains("Recent apps", true) || title.contains("Overview", true)) {
+                lastSysEscapeAt = now
+                DebugLog.d("service: Focus blocked Recents via window title ($title)")
+                dismissOverlayKeepStudy()
                 return
             }
 
-            val recentsByTitle = title.contains("Recents", true) ||
-                title.contains("Recent apps", true) ||
-                title.contains("Overview", true)
-            val recentsByLauncher = launcherPkg != null && wPkg == launcherPkg && w.isActive
-            val recentsById = root != null && (wPkg == launcherPkg || wPkg == "com.android.systemui") && (
-                root.findAccessibilityNodeInfosByViewId("$wPkg:id/overview_panel").isNotEmpty() ||
-                root.findAccessibilityNodeInfosByViewId("$wPkg:id/recents_view").isNotEmpty() ||
-                root.findAccessibilityNodeInfosByViewId("$wPkg:id/clear_all").isNotEmpty() ||
-                root.findAccessibilityNodeInfosByViewId("$wPkg:id/snapshot").isNotEmpty()
-            )
-            if (recentsByTitle || recentsById || recentsByLauncher) {
-                lastSysEscapeAt = now
-                DebugLog.d("service: Focus blocked Recents/Launcher via interactive window (title=$title pkg=$wPkg)")
-                performGlobalAction(GLOBAL_ACTION_BACK)
-                snapToFocusScreen()
-                return
+            if (!isSysWin && !w.isActive) continue
+            val root = runCatching { w.root }.getOrNull() ?: continue
+            val wPkg = root.packageName?.toString().orEmpty()
+
+            if (wPkg == "com.android.systemui" && isSysWin) {
+                val isShade = root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/notification_panel").isNotEmpty() ||
+                    root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/quick_settings_panel").isNotEmpty() ||
+                    root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/qs_frame").isNotEmpty() ||
+                    root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/notification_stack_scroller").isNotEmpty()
+                if (isShade) {
+                    lastSysEscapeAt = now
+                    DebugLog.d("service: Focus dismissed Shade via SystemUI view ID")
+                    dismissShadeOnly()
+                    return
+                }
+            }
+
+            if (launcherPkg != null && wPkg == launcherPkg && w.isActive) {
+                val isRecentsId = root.findAccessibilityNodeInfosByViewId("$wPkg:id/overview_panel").isNotEmpty() ||
+                    root.findAccessibilityNodeInfosByViewId("$wPkg:id/recents_view").isNotEmpty() ||
+                    root.findAccessibilityNodeInfosByViewId("$wPkg:id/clear_all").isNotEmpty()
+                if (isRecentsId) {
+                    lastSysEscapeAt = now
+                    DebugLog.d("service: Focus blocked Recents via launcher view ID")
+                    dismissOverlayKeepStudy()
+                    return
+                }
             }
         }
     }
 
     /**
-     * v309/v315: Blocks Notification Shade, Quick Settings, Recents (including Moto Quickstep launcher),
-     * Sidebars/Edge Panels, Split-Screen, and Power-Off / Restart / Safe Mode menu during active Study Focus.
+     * v309/v316: Blocks Notification Shade, Quick Settings, Recents (including Moto Quickstep launcher),
+     * Sidebars/Edge Panels, Split-Screen, and Power-Off / Restart / Safe Mode menu during active Study Focus
+     * while keeping allowed study apps open in place.
      */
     private fun guardFocusSystemEscape(pkg: String, event: AccessibilityEvent) {
         val et = event.eventType
         val isWin = et == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         val now = SystemClock.uptimeMillis()
-        if (!isWin && now - lastSysEscapeAt < 220L) return
+        if (!isWin && now - lastSysEscapeAt < 300L) return
 
         val km = getSystemService(android.app.KeyguardManager::class.java)
         if (km?.isKeyguardLocked == true) return
 
         if (pkg in SIDEBAR_PKGS) {
             lastSysEscapeAt = now
-            DebugLog.d("service: Focus blocked sidebar/edge overlay ($pkg)")
-            performGlobalAction(GLOBAL_ACTION_BACK)
-            snapToFocusScreen()
+            DebugLog.d("service: Focus dismissed sidebar/edge overlay ($pkg)")
+            dismissOverlayKeepStudy()
             return
         }
 
@@ -1245,16 +1302,17 @@ class BlockerAccessibilityService : AccessibilityService() {
             event.contentDescription?.let { append(it) }
         }
 
-        // Moto / AOSP Android 14/15 Recents runs inside the default launcher (e.g. com.motorola.launcher3)
         val launcherPkg = homeLauncherPkg()
         if (launcherPkg != null && pkg == launcherPkg) {
-            val isRecents = isWin ||
-                cn.contains("Recents", true) || cn.contains("Overview", true) || cn.contains("Quickstep", true) ||
+            val isRecents = cn.contains("Recents", true) || cn.contains("Overview", true) ||
                 evText.contains("Recent", true) || evText.contains("Overview", true) || evText.contains("Clear all", true)
             if (isRecents) {
                 lastSysEscapeAt = now
-                DebugLog.d("service: Focus blocked Launcher/Recents ($pkg/$cn text=$evText)")
-                performGlobalAction(GLOBAL_ACTION_BACK)
+                DebugLog.d("service: Focus blocked Launcher Recents ($pkg/$cn)")
+                dismissOverlayKeepStudy()
+            } else if (isWin) {
+                lastSysEscapeAt = now
+                DebugLog.d("service: Focus snapped Home launcher ($pkg/$cn)")
                 snapToFocusScreen()
             }
             return
@@ -1276,14 +1334,13 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         var powerByText = false
         var shadeByRoot = false
-        if (!isPowerOrSafe && !isShade && !isOtherEscape && (isWin || et == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) {
+        if (!isPowerOrSafe && !isShade && !isOtherEscape && isWin) {
             val root = rootInActiveWindow
             if (root != null && root.packageName?.toString() in SYSTEM_ESCAPE_PKGS) {
                 if (root.packageName?.toString() == "com.android.systemui" && (
                         root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/notification_panel").isNotEmpty() ||
                         root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/quick_settings_panel").isNotEmpty() ||
-                        root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/qs_frame").isNotEmpty() ||
-                        root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/notification_stack_scroller").isNotEmpty()
+                        root.findAccessibilityNodeInfosByViewId("com.android.systemui:id/qs_frame").isNotEmpty()
                     )) {
                     shadeByRoot = true
                 } else {
@@ -1293,8 +1350,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                     if (txt.contains("Power off", true) || txt.contains("Reboot to safe mode", true) ||
                         txt.contains("Safe mode", true) || (txt.contains("Restart", true) && txt.contains("Emergency", true))) {
                         powerByText = true
-                    } else if (txt.contains("Quick settings", true) || txt.contains("Notification shade", true) ||
-                        (txt.contains("Wi-Fi", true) && txt.contains("Bluetooth", true) && txt.contains("Airplane", true))) {
+                    } else if (txt.contains("Quick settings", true) || txt.contains("Notification shade", true)) {
                         shadeByRoot = true
                     }
                 }
@@ -1303,30 +1359,18 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         if (isPowerOrSafe || powerByText) {
             lastSysEscapeAt = now
-            DebugLog.d("service: Focus blocked Power Menu / Safe Mode (pkg=$pkg class=$cn)")
-            performGlobalAction(GLOBAL_ACTION_BACK)
-            snapToFocusScreen()
-            Toast.makeText(this, "Power menu & Safe Mode are locked during Study Focus", Toast.LENGTH_SHORT).show()
+            DebugLog.d("service: Focus dismissed Power Menu / Safe Mode (pkg=$pkg class=$cn)")
+            dismissOverlayKeepStudy("Power menu & Safe Mode are locked during Study Focus")
         } else if (isShade || shadeByRoot) {
             lastSysEscapeAt = now
-            DebugLog.d("service: Focus blocked Notification Shade / QS ($cn text=$evText)")
-            if (Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
-            performGlobalAction(GLOBAL_ACTION_BACK)
-            snapToFocusScreen()
+            DebugLog.d("service: Focus dismissed Notification Shade / QS ($cn)")
+            dismissShadeOnly()
         } else if (isOtherEscape) {
             lastSysEscapeAt = now
-            DebugLog.d("service: Focus blocked system escape ($pkg/$cn)")
-            performGlobalAction(GLOBAL_ACTION_BACK)
-            snapToFocusScreen()
+            DebugLog.d("service: Focus dismissed system escape ($pkg/$cn)")
+            dismissOverlayKeepStudy()
         }
     }
-    /** v307: every Focus session is always Blockit-strict. */
-    private fun focusStrictActive(): Boolean = focusRunning()
-
-    private fun homeLauncherPkg(): String? = runCatching {
-        packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
-            ?.activityInfo?.packageName
-    }.getOrNull()
 
     private fun snapToFocusScreen() {
         val now = SystemClock.uptimeMillis()

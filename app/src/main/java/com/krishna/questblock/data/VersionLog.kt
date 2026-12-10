@@ -3,6 +3,11 @@ package com.krishna.questblock.data
 data class VersionEntry(val version: String, val headline: String, val items: List<String>)
 
 val VERSION_LOG: List<VersionEntry> = listOf(
+    VersionEntry("316.0.0", "Zero-lag Focus blocker & keep study app open on Shade/Power menu",
+        listOf(
+            "Eliminated Accessibility lag during fast testing by restricting interactive-window scans to window-change events and caching launcher/dialer lookups",
+            "Dismissing Notification Shade, Quick Settings, Power Menu, or Sidebars inside an allowed study app now cleanly closes the overlay and keeps your study app open instead of jumping to the Focus page",
+        )),
     VersionEntry("315.0.0", "Android 15 Moto fix for Notification Shade & Recents blocking",
         listOf(
             "Added typeWindowsChanged to accessibility_service_config.xml and interactive-window inspection for Android 14/15",
