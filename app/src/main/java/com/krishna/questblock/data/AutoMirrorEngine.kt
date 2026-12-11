@@ -56,6 +56,7 @@ object AutoMirrorEngine {
     private const val KEY_COINS_TS = "coins_updated_at"
     private const val KEY_BLOCKED_TS = "blocked_updated_at"
     private const val KEY_LIMITS_TS = "blocker_limits_updated_at"
+    private const val KEY_STUDY_TS = "study_suite_updated_at"
     private const val KEY_FOCUS_TS = "focus_updated_at"
     private const val KEY_QUEST_TS_MAP = "quest_updated_map"
     private const val KEY_TOMBSTONES = "quest_tombstones_map"
@@ -148,6 +149,12 @@ object AutoMirrorEngine {
     }
 
     fun blockerLimitsUpdatedAt(ctx: Context): Long = meta(ctx).getLong(KEY_LIMITS_TS, 0L)
+
+    fun recordStudyUpdated(ctx: Context, ts: Long = System.currentTimeMillis()) {
+        meta(ctx).edit().putLong(KEY_STUDY_TS, ts).apply()
+    }
+
+    fun studyUpdatedAt(ctx: Context): Long = meta(ctx).getLong(KEY_STUDY_TS, 0L)
 
     fun recordFocusUpdated(ctx: Context, ts: Long = System.currentTimeMillis()) {
         meta(ctx).edit().putLong(KEY_FOCUS_TS, ts).apply()
@@ -391,6 +398,22 @@ object AutoMirrorEngine {
                 put("autoBedtime", prefs.optBedtime)
                 put("blockedSites", sitesArr)
                 put("updatedAt", blockerLimitsUpdatedAt(ctx))
+            })
+            val qbSp = ctx.getSharedPreferences("questblock", Context.MODE_PRIVATE)
+            val studyKv = JSONObject()
+            qbSp.all.forEach { (k, v) ->
+                if ((k.startsWith("chap_") || k.startsWith("att_") || k.startsWith("marks_")) && v is String) {
+                    studyKv.put(k, v)
+                }
+            }
+            val hwJson = ctx.getSharedPreferences("qb_homework", Context.MODE_PRIVATE).getString("items", "[]") ?: "[]"
+            val studyTs = studyUpdatedAt(ctx).let { ts ->
+                if (ts > 0L) ts else if (studyKv.length() > 0 || hwJson != "[]") 1L else 0L
+            }
+            put("studySuite", JSONObject().apply {
+                put("kv", studyKv)
+                put("homeworkJson", hwJson)
+                put("updatedAt", studyTs)
             })
             put("yielded", QuestPhoneBridge.shouldYieldToQuestPhone(ctx, forceRefresh = true))
             put("defaultLauncher", QuestPhoneBridge.defaultLauncherPackage(ctx, forceRefresh = true))
@@ -636,6 +659,32 @@ object AutoMirrorEngine {
                         }
                     }
                     recordBlockerLimitsUpdated(ctx, remoteLimTs)
+                    changes++
+                }
+            }
+
+            // 10. Study Suite (Chapters, Homework, Attendance, Marks) LWW merge
+            o.optJSONObject("studySuite")?.let { st ->
+                val remoteStudyTs = st.optLong("updatedAt", 0L)
+                if (remoteStudyTs > studyUpdatedAt(ctx)) {
+                    st.optJSONObject("kv")?.let { kv ->
+                        val ed = ctx.getSharedPreferences("questblock", Context.MODE_PRIVATE).edit()
+                        val keys = kv.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            if (k.startsWith("chap_") || k.startsWith("att_") || k.startsWith("marks_")) {
+                                val v = kv.optString(k, "")
+                                if (v.isEmpty()) ed.remove(k) else ed.putString(k, v)
+                            }
+                        }
+                        ed.apply()
+                    }
+                    val hwRaw = st.optString("homeworkJson", "")
+                    if (hwRaw.startsWith("[")) {
+                        ctx.getSharedPreferences("qb_homework", Context.MODE_PRIVATE)
+                            .edit().putString("items", hwRaw).apply()
+                    }
+                    recordStudyUpdated(ctx, remoteStudyTs)
                     changes++
                 }
             }

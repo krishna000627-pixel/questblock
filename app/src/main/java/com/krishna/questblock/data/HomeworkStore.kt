@@ -88,6 +88,8 @@ object Hw {
                 .put("o", it.onTime).put("p", it.paid).put("r", it.carried).put("m", it.minutes))
         }
         sp(c).edit().putString("items", a.toString()).apply()
+        AutoMirrorEngine.recordStudyUpdated(c)
+        AutoMirrorEngine.notifyLocalChange(c)
     }
 
     fun get(c: Context, id: Long): HwItem? = all(c).firstOrNull { it.id == id }
