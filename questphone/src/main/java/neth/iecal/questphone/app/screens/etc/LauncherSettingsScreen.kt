@@ -58,6 +58,10 @@ import neth.iecal.questphone.core.focus.*
 import neth.iecal.questphone.core.services.LockScreenService
 import neth.iecal.questphone.core.sync.SyncState
 import neth.iecal.questphone.core.sync.SyncViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import nethical.questphone.core.core.utils.QuestLinkHooks
 import nethical.questphone.core.core.utils.managers.isAccessibilityServiceEnabled
 import nethical.questphone.core.core.utils.managers.isSetAsAssistantApp
 import nethical.questphone.core.core.utils.managers.isSetToDefaultLauncher
@@ -192,22 +196,44 @@ fun LauncherSettingsScreen(
     val deviceIp by syncVm.deviceIp.collectAsState()
     var targetIp by remember { mutableStateOf("") }
 
-    // Permission states (checked on demand — never forced on app launch)
+    // Unified QuestBlock + QuestPhone permission states (auto-refreshes on resume)
+    val unifiedSnap by QuestLinkHooks.unifiedState.collectAsState()
     var refreshTick by remember { mutableIntStateOf(0) }
-    val isDefaultLauncher = remember(refreshTick) { isSetToDefaultLauncher(context) }
-    val hasUsageAccess = remember(refreshTick) { hasUsageStatsAccess(context) }
-    val hasOverlay = remember(refreshTick) { Settings.canDrawOverlays(context) }
-    val hasAccessibility = remember(refreshTick) { isAccessibilityServiceEnabled(context, LockScreenService::class.java) }
-    val hasBatteryKeepAlive = remember(refreshTick) { isIgnoringBatteryOptimizations(context) }
-    var hasNotifPerm by remember(refreshTick) { mutableStateOf(hasNotificationPermission(context)) }
-    val grantedCount = listOf(
-        isDefaultLauncher, hasUsageAccess, hasOverlay, hasAccessibility, hasBatteryKeepAlive, hasNotifPerm
-    ).count { it }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshTick++
+                QuestLinkHooks.refreshUnified()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(Unit) { QuestLinkHooks.refreshUnified() }
+
+    val uPerms = unifiedSnap.permissions
+    val isDefaultLauncher = if (unifiedSnap.linked) uPerms.defaultLauncher else remember(refreshTick) { isSetToDefaultLauncher(context) }
+    val hasUsageAccess = if (unifiedSnap.linked) uPerms.usageAccess else remember(refreshTick) { hasUsageStatsAccess(context) }
+    val hasOverlay = if (unifiedSnap.linked) uPerms.overlay else remember(refreshTick) { Settings.canDrawOverlays(context) }
+    val hasAccessibility = if (unifiedSnap.linked) uPerms.accessibility else remember(refreshTick) { isAccessibilityServiceEnabled(context, LockScreenService::class.java) }
+    val hasBatteryKeepAlive = if (unifiedSnap.linked) uPerms.batteryExempt else remember(refreshTick) { isIgnoringBatteryOptimizations(context) }
+    var hasNotifPermLocal by remember(refreshTick) { mutableStateOf(hasNotificationPermission(context)) }
+    val hasNotifPerm = if (unifiedSnap.linked) uPerms.notifications else hasNotifPermLocal
+    val hasNotifAccess = uPerms.notificationAccess
+    val hasDeviceAdmin = uPerms.deviceAdmin
+    val totalPerms = if (unifiedSnap.linked) 8 else 6
+    val grantedCount = if (unifiedSnap.linked) {
+        uPerms.allGrantedCount
+    } else {
+        listOf(isDefaultLauncher, hasUsageAccess, hasOverlay, hasAccessibility, hasBatteryKeepAlive, hasNotifPerm).count { it }
+    }
 
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        hasNotifPerm = granted
+        hasNotifPermLocal = granted
+        QuestLinkHooks.refreshUnified()
         refreshTick++
     }
 
@@ -399,8 +425,8 @@ fun LauncherSettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     StatusPill(
-                                        text = "$grantedCount/6",
-                                        active = grantedCount == 6
+                                        text = "$grantedCount/$totalPerms",
+                                        active = grantedCount == totalPerms
                                     )
                                     Icon(
                                         if (permissionsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
@@ -411,7 +437,7 @@ fun LauncherSettingsScreen(
                             }
 
                             LinearProgressIndicator(
-                                progress = { grantedCount / 6f },
+                                progress = { grantedCount / totalPerms.toFloat() },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(5.dp)
@@ -426,37 +452,48 @@ fun LauncherSettingsScreen(
                                     modifier = Modifier.padding(top = 4.dp)
                                 ) {
                                     PermissionActionRow("Default Launcher", isDefaultLauncher) {
-                                        openDefaultLauncherSettings(context)
+                                        if (unifiedSnap.linked) QuestLinkHooks.requestPermission(context, "default_launcher")
+                                        else openDefaultLauncherSettings(context)
                                     }
-                                    PermissionActionRow("Usage Access (App Blocker)", hasUsageAccess) {
-                                        try {
-                                            context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                        } catch (_: Exception) {}
+                                    PermissionActionRow("Accessibility (Unified Blocker)", hasAccessibility) {
+                                        if (unifiedSnap.linked) QuestLinkHooks.requestPermission(context, "accessibility")
+                                        else runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                    }
+                                    PermissionActionRow("Usage Access (App & Study Stats)", hasUsageAccess) {
+                                        if (unifiedSnap.linked) QuestLinkHooks.requestPermission(context, "usage")
+                                        else runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                                     }
                                     PermissionActionRow("Display Over Other Apps", hasOverlay) {
-                                        try {
+                                        if (unifiedSnap.linked) QuestLinkHooks.requestPermission(context, "overlay")
+                                        else runCatching {
                                             context.startActivity(
                                                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
                                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                             )
-                                        } catch (_: Exception) {}
-                                    }
-                                    PermissionActionRow("Accessibility (Lock Action)", hasAccessibility) {
-                                        try {
-                                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                        } catch (_: Exception) {}
+                                        }
                                     }
                                     PermissionActionRow("Battery Keep-Alive", hasBatteryKeepAlive) {
-                                        try {
+                                        if (unifiedSnap.linked) QuestLinkHooks.requestPermission(context, "battery")
+                                        else runCatching {
                                             context.startActivity(
                                                 Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
                                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                             )
-                                        } catch (_: Exception) {}
+                                        }
                                     }
                                     PermissionActionRow("Notifications", hasNotifPerm) {
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                             notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else if (unifiedSnap.linked) {
+                                            QuestLinkHooks.requestPermission(context, "notifications")
+                                        }
+                                    }
+                                    if (unifiedSnap.linked) {
+                                        PermissionActionRow("Notification Access (Music)", hasNotifAccess) {
+                                            QuestLinkHooks.requestPermission(context, "notification_access")
+                                        }
+                                        PermissionActionRow("Device Admin (Anti-Uninstall)", hasDeviceAdmin) {
+                                            QuestLinkHooks.requestPermission(context, "device_admin")
                                         }
                                     }
                                 }

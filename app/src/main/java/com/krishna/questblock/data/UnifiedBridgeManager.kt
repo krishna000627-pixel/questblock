@@ -34,6 +34,16 @@ import com.krishna.questblock.ui.LightMode
 import com.krishna.questblock.ui.ShopTheme
 import com.krishna.questblock.ui.loadThemeMode
 import nethical.questphone.core.core.utils.UnifiedSnapshot
+import android.app.AppOpsManager
+import android.app.admin.DevicePolicyManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Process
+import android.provider.Settings
+import com.krishna.questblock.util.Perms
+import nethical.questphone.core.core.utils.UnifiedPermissions
 import nethical.questphone.core.core.utils.UnifiedThemePalette
 import nethical.questphone.core.core.utils.UnifiedSubjectProgress
 import nethical.questphone.core.core.utils.UnifiedUnlockedApp
@@ -327,6 +337,62 @@ object UnifiedBridgeManager {
                     IdeaStore.add(appCtx, text, tag)
                     pushOnce(appCtx, repo, prefs)
                 }
+            }
+        }
+
+        QuestLinkHooks.onRequestPermission = { reqCtx, permKey ->
+            runCatching {
+                when (permKey) {
+                    "accessibility" -> {
+                        if (!Perms.ensureAccessibilityOn(reqCtx)) {
+                            reqCtx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
+                    "usage" -> {
+                        reqCtx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                    "overlay" -> {
+                        reqCtx.startActivity(
+                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${reqCtx.packageName}"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                    "battery" -> {
+                        reqCtx.startActivity(
+                            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${reqCtx.packageName}"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                    "notifications" -> {
+                        val i = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, reqCtx.packageName)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        reqCtx.startActivity(i)
+                    }
+                    "notification_access" -> {
+                        if (!Perms.ensureNotificationAccessOn(reqCtx)) {
+                            reqCtx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }
+                    "device_admin" -> {
+                        val i = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, Perms.adminComponent(reqCtx))
+                            putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Protects Focus Mode and App Blocker from accidental uninstall.")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        reqCtx.startActivity(i)
+                    }
+                    "default_launcher" -> {
+                        reqCtx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                    "keep_on" -> {
+                        Perms.keepPermsOn(reqCtx)
+                    }
+                }
+            }
+            scope.launch {
+                runCatching { pushOnce(appCtx, repo, prefs) }
             }
         }
 
@@ -625,6 +691,37 @@ object UnifiedBridgeManager {
         return list
     }
 
+    private fun readPermissions(ctx: Context): UnifiedPermissions {
+        val usageOk = runCatching {
+            val appOps = ctx.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
+            } else {
+                @Suppress("DEPRECATION")
+                appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
+            }
+            mode == AppOpsManager.MODE_ALLOWED
+        }.getOrDefault(false)
+
+        val defaultHomeOk = runCatching {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val res = ctx.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            res?.activityInfo?.packageName == ctx.packageName
+        }.getOrDefault(false)
+
+        return UnifiedPermissions(
+            accessibility = Perms.accessibilityEnabled(ctx),
+            usageAccess = usageOk,
+            overlay = Perms.overlayGranted(ctx),
+            batteryExempt = Perms.batteryExempt(ctx),
+            notifications = Perms.notificationsOk(ctx),
+            notificationAccess = Perms.notificationAccess(ctx),
+            deviceAdmin = Perms.adminActive(ctx),
+            defaultLauncher = defaultHomeOk,
+            secureSettings = Perms.secureSettingsGranted(ctx),
+        )
+    }
+
     private fun buildSnapshot(
         ctx: Context,
         prefs: Prefs,
@@ -769,6 +866,7 @@ object UnifiedBridgeManager {
         return UnifiedSnapshot(
             linked = true,
             theme = themePalette,
+            permissions = readPermissions(ctx),
             coins = player.coins,
             xp = player.xp,
             level = player.level(),

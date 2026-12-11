@@ -497,38 +497,58 @@ private fun NativeIdeasBody(snap: UnifiedSnapshot) {
 private fun NativeReliabilityBody() {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    val overlayOk = Settings.canDrawOverlays(ctx)
-    val pm = ctx.getSystemService(PowerManager::class.java)
-    val batteryOk = pm?.isIgnoringBatteryOptimizations(ctx.packageName) == true
+    val snap by QuestLinkHooks.unifiedState.collectAsState()
+    val perms = snap.permissions
+    LaunchedEffect(Unit) { QuestLinkHooks.refreshUnified() }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxSize()) {
-        PermCheckRow("Accessibility Blocker", "Required for Vault, Shorts & YouTube Gate", null) {
-            runCatching { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        }
-        PermCheckRow("Draw Over Other Apps", "Required for lock screen & Focus overlay", overlayOk) {
-            runCatching {
-                ctx.startActivity(
-                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
+        item {
+            PermCheckRow("Accessibility Blocker", "Required for Vault, Shorts & YouTube Gate", perms.accessibility) {
+                QuestLinkHooks.requestPermission(ctx, "accessibility")
             }
         }
-        PermCheckRow("Battery Unrestricted", "Prevents Android from killing the blocker", batteryOk) {
-            runCatching {
-                ctx.startActivity(
-                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
+        item {
+            PermCheckRow("Draw Over Other Apps", "Required for lock screen & Focus overlay", perms.overlay) {
+                QuestLinkHooks.requestPermission(ctx, "overlay")
             }
         }
-        PermCheckRow("Usage Access", "Tracks daily app usage and study sessions", null) {
-            runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        item {
+            PermCheckRow("Usage Access", "Tracks daily app usage and study sessions", perms.usageAccess) {
+                QuestLinkHooks.requestPermission(ctx, "usage")
+            }
         }
-        Text(
-            text = "All permissions apply to the unified QuestBlock + QuestPhone app.",
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-        )
+        item {
+            PermCheckRow("Battery Unrestricted", "Prevents Android from killing the blocker", perms.batteryExempt) {
+                QuestLinkHooks.requestPermission(ctx, "battery")
+            }
+        }
+        item {
+            PermCheckRow("Notifications", "Unlock timers, reminders & Focus alerts", perms.notifications) {
+                QuestLinkHooks.requestPermission(ctx, "notifications")
+            }
+        }
+        item {
+            PermCheckRow("Notification Access", "Music detection while studying", perms.notificationAccess) {
+                QuestLinkHooks.requestPermission(ctx, "notification_access")
+            }
+        }
+        item {
+            PermCheckRow("Device Admin", "Protects Focus Mode & blocker", perms.deviceAdmin) {
+                QuestLinkHooks.requestPermission(ctx, "device_admin")
+            }
+        }
+        item {
+            PermCheckRow("Default Launcher", "Keeps QuestPhone as your home screen", perms.defaultLauncher) {
+                QuestLinkHooks.requestPermission(ctx, "default_launcher")
+            }
+        }
+        item {
+            Text(
+                text = "Synced permissions (${perms.allGrantedCount}/8) apply to both QuestBlock and QuestPhone.",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+        }
     }
 }
 

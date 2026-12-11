@@ -122,9 +122,27 @@ data class UnifiedThemePalette(
     val mutedArgb: Int = 0,
 )
 
+data class UnifiedPermissions(
+    val accessibility: Boolean = false,
+    val usageAccess: Boolean = false,
+    val overlay: Boolean = false,
+    val batteryExempt: Boolean = false,
+    val notifications: Boolean = false,
+    val notificationAccess: Boolean = false,
+    val deviceAdmin: Boolean = false,
+    val defaultLauncher: Boolean = false,
+    val secureSettings: Boolean = false,
+) {
+    val coreGrantedCount: Int
+        get() = listOf(accessibility, usageAccess, overlay, batteryExempt, notifications, defaultLauncher).count { it }
+    val allGrantedCount: Int
+        get() = listOf(accessibility, usageAccess, overlay, batteryExempt, notifications, notificationAccess, deviceAdmin, defaultLauncher).count { it }
+}
+
 data class UnifiedSnapshot(
     val linked: Boolean = false,
     val theme: UnifiedThemePalette = UnifiedThemePalette(),
+    val permissions: UnifiedPermissions = UnifiedPermissions(),
     val coins: Int = 0,
     val xp: Int = 0,
     val level: Int = 1,
@@ -262,6 +280,9 @@ object QuestLinkHooks {
     var onAddIdea: ((text: String, tag: String) -> Unit)? = null
 
     @Volatile
+    var onRequestPermission: ((ctx: Context, permKey: String) -> Unit)? = null
+
+    @Volatile
     var onRefreshUnified: (() -> Unit)? = null
 
     private val _unifiedState = MutableStateFlow(UnifiedSnapshot())
@@ -375,6 +396,10 @@ object QuestLinkHooks {
 
     fun addIdea(text: String, tag: String = "idea") {
         onAddIdea?.invoke(text, tag)
+    }
+
+    fun requestPermission(ctx: Context, permKey: String) {
+        onRequestPermission?.invoke(ctx, permKey)
     }
 
     fun refreshUnified() {
