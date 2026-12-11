@@ -149,7 +149,7 @@ object LauncherStore {
 
     fun openDefaultHomeSettings(ctx: Context) {
         val homeIntent = Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val fallback = Intent(Settings.ACTION_MANAGE_DEFAULT_APPLICATIONS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val fallback = Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { ctx.startActivity(homeIntent) }
             .onFailure { runCatching { ctx.startActivity(fallback) } }
     }
