@@ -267,36 +267,53 @@ object AutoMirrorEngine {
 
         val questsArr = JSONArray()
         val emittedKeys = mutableSetOf<String>()
-        tasksWithSteps.forEach { (t, steps) ->
-            // Include all active tasks + tasks completed today so completion state mirrors 1:1
-            val doneToday = (t.done && t.lastDoneDay == today) || t.lastDoneDay == today
-            if (t.done && !doneToday && t.questType == "onetime") return@forEach
-            val key = normKey(t.title)
-            if (key.isBlank() || !emittedKeys.add(key)) return@forEach
-            val stepsArr = JSONArray()
-            steps.forEach { s -> stepsArr.put(s.title) }
-            val updatedAt = maxOf(questTsMap[key] ?: 0L, t.completedAt ?: 0L, t.createdAt)
-            questsArr.put(
-                JSONObject().apply {
-                    put("key", key)
-                    put("title", t.title)
-                    put("notes", t.notes)
-                    put("category", t.category.ifBlank { "General" })
-                    put("difficulty", t.difficulty.coerceIn(1, 3))
-                    put("questType", t.questType.ifBlank { if (t.isTimerQuest) "focus" else "daily" })
-                    put("isTimerQuest", t.isTimerQuest || t.questType == "focus")
-                    put("timerDurationMs", if (t.timerDurationMs > 0L) t.timerDurationMs else 25 * 60 * 1000L)
-                    put("daysMask", t.daysMask)
-                    put("challengeDays", t.challengeDays)
-                    put("steps", stepsArr)
-                    put("doneToday", doneToday)
-                    put("lastDoneDay", t.lastDoneDay)
-                    put("updatedAt", updatedAt)
-                    put("deleted", false)
-                    put("deletedAt", 0L)
+        tasksWithSteps
+            .sortedWith(compareBy<Pair<TaskEntity, List<SubTask>>> { it.first.done }.thenByDescending { it.first.createdAt })
+            .forEach { (t, steps) ->
+                val normType = when {
+                    t.questType in setOf("daily", "weekly", "challenge", "routine", "focus", "onetime") -> t.questType
+                    t.isTimerQuest -> "focus"
+                    steps.isNotEmpty() -> "routine"
+                    t.challengeDays > 0 -> "challenge"
+                    t.daysMask != 0 || t.recurType == "weekly" -> "weekly"
+                    t.isRecurring -> "daily"
+                    else -> "onetime"
                 }
-            )
-        }
+                // Include all active tasks + tasks completed today so completion state mirrors 1:1
+                val doneToday = (t.done && t.lastDoneDay == today) || t.lastDoneDay == today
+                if (t.done && !doneToday && normType == "onetime") return@forEach
+                val key = normKey(t.title)
+                if (key.isBlank() || !emittedKeys.add(key)) return@forEach
+                val stepsArr = JSONArray()
+                val checkedArr = JSONArray()
+                steps.forEachIndexed { idx, s ->
+                    stepsArr.put(s.title)
+                    if (s.done) checkedArr.put(idx)
+                }
+                val updatedAt = maxOf(questTsMap[key] ?: 0L, t.completedAt ?: 0L, t.createdAt)
+                questsArr.put(
+                    JSONObject().apply {
+                        put("key", key)
+                        put("title", t.title)
+                        put("notes", t.notes)
+                        put("category", t.category.ifBlank { "General" })
+                        put("difficulty", t.difficulty.coerceIn(1, 3))
+                        put("questType", normType)
+                        put("isTimerQuest", t.isTimerQuest || normType == "focus")
+                        put("timerDurationMs", if (t.timerDurationMs > 0L) t.timerDurationMs else 25 * 60 * 1000L)
+                        put("daysMask", t.daysMask)
+                        put("challengeDays", t.challengeDays)
+                        put("streak", t.streak)
+                        put("steps", stepsArr)
+                        put("checkedSteps", checkedArr)
+                        put("doneToday", doneToday)
+                        put("lastDoneDay", t.lastDoneDay)
+                        put("updatedAt", updatedAt)
+                        put("deleted", false)
+                        put("deletedAt", 0L)
+                    }
+                )
+            }
         // Append tombstones for deleted quests so peer deletes them too
         tombstones.forEach { (key, delTs) ->
             if (key !in emittedKeys) {
@@ -486,6 +503,12 @@ object AutoMirrorEngine {
                         val steps = if (stepsArr != null) {
                             List(stepsArr.length()) { idx -> stepsArr.optString(idx) }.filter { it.isNotBlank() }
                         } else emptyList()
+                        val checkedArr = q.optJSONArray("checkedSteps")
+                        val remoteChecked = if (checkedArr != null) {
+                            (0 until checkedArr.length()).map { checkedArr.optInt(it, -1) }.filter { it >= 0 }.toSet()
+                        } else emptySet()
+                        val remoteQStreak = q.optInt("streak", 0)
+                        val localChecked = localEntry?.second?.mapIndexedNotNull { idx, s -> if (s.done) idx else null }?.toSet() ?: emptySet()
 
                         val typeOrConfigDrifted = localEntry != null && (
                             localEntry.first.questType != questType ||
@@ -493,12 +516,14 @@ object AutoMirrorEngine {
                                 localEntry.first.daysMask != daysMask ||
                                 localEntry.first.challengeDays != challengeDays ||
                                 localEntry.first.isTimerQuest != isFocus ||
-                                (questType == "routine" && localEntry.second.map { it.title } != steps)
+                                remoteQStreak > localEntry.first.streak ||
+                                (questType == "routine" && (localEntry.second.map { it.title } != steps || !localChecked.containsAll(remoteChecked)))
                             )
                         val shouldApply = localEntry == null ||
                             remoteUpdatedAt > localUpdatedAt ||
                             (doneToday && localEntry.first.lastDoneDay != today) ||
-                            (typeOrConfigDrifted && remoteUpdatedAt >= localUpdatedAt)
+                            (typeOrConfigDrifted && remoteUpdatedAt >= localUpdatedAt) ||
+                            (questType == "routine" && !localChecked.containsAll(remoteChecked))
 
                         if (shouldApply) {
                             repo.mirrorQuestFromRemote(
@@ -513,6 +538,8 @@ object AutoMirrorEngine {
                                 daysMask = daysMask,
                                 challengeDays = challengeDays,
                                 steps = steps,
+                                checkedSteps = remoteChecked,
+                                remoteStreak = remoteQStreak,
                                 doneToday = doneToday,
                                 todayDay = today,
                             )

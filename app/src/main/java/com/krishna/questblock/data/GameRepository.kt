@@ -372,6 +372,8 @@ class GameRepository @Inject constructor(
         daysMask: Int,
         challengeDays: Int,
         steps: List<String>,
+        checkedSteps: Set<Int> = emptySet(),
+        remoteStreak: Int = 0,
         doneToday: Boolean,
         todayDay: Long,
     ) {
@@ -401,6 +403,7 @@ class GameRepository @Inject constructor(
                     questType = normType,
                     challengeDays = normChallengeDays,
                     done = doneToday && normType == "onetime",
+                    streak = remoteStreak.coerceAtLeast(if (doneToday) 1 else 0),
                     lastDoneDay = if (doneToday) todayDay else 0L,
                     completedAt = if (doneToday) System.currentTimeMillis() else null,
                 )
@@ -419,6 +422,7 @@ class GameRepository @Inject constructor(
                 questType = normType,
                 challengeDays = normChallengeDays,
                 done = if (doneToday && normType == "onetime") true else if (normType != "onetime") false else existing.done,
+                streak = maxOf(existing.streak, remoteStreak),
                 lastDoneDay = if (doneToday) todayDay else existing.lastDoneDay,
                 completedAt = if (doneToday && existing.completedAt == null) System.currentTimeMillis() else existing.completedAt,
             )
@@ -428,10 +432,10 @@ class GameRepository @Inject constructor(
         if (normType == "routine") {
             val prevSteps = subTaskDao.getAll(id)
             subTaskDao.deleteAll(id)
-            steps.forEach { step ->
+            steps.forEachIndexed { idx, step ->
                 val clean = step.trim()
                 if (clean.isNotEmpty()) {
-                    val wasDone = doneToday || prevSteps.any { it.title.equals(clean, ignoreCase = true) && it.done }
+                    val wasDone = doneToday || idx in checkedSteps || prevSteps.any { it.title.equals(clean, ignoreCase = true) && it.done }
                     subTaskDao.insert(SubTask(taskId = id, title = clean, done = wasDone))
                 }
             }
@@ -556,6 +560,10 @@ class GameRepository @Inject constructor(
     suspend fun toggleSubTask(sub: SubTask) {
         if (!sub.done) { taskDao.get(sub.taskId)?.let { completeStep(it, sub); return } }
         subTaskDao.update(sub.copy(done = !sub.done))
+        taskDao.get(sub.taskId)?.let {
+            AutoMirrorEngine.recordQuestUpdated(ctx, it.title)
+            AutoMirrorEngine.notifyLocalChange(ctx)
+        }
     }
 
     /** Ticks one routine step. Each step is worth an equal share of the routine's reward (paid once per step). */
@@ -572,6 +580,8 @@ class GameRepository @Inject constructor(
         playerDao.upsert(p.copy(coins = p.coins + earned, xp = p.xp + xp))
         logCoin(earned, "Routine step", sub.title)
         com.krishna.questblock.util.Sounds.questDone(earned > 0, (p.xp + xp) / 100 > p.xp / 100)
+        AutoMirrorEngine.recordQuestUpdated(ctx, task.title)
+        AutoMirrorEngine.notifyLocalChange(ctx)
     }
 
     // ── v73: +5 min of fun time, and undo for a finished quest ──
