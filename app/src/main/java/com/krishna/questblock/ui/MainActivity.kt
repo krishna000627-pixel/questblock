@@ -64,20 +64,16 @@ class MainActivity : ComponentActivity() {
         ColorPrimary = ComposeColor(prefs.accentArgb)
         ShopTheme = getSharedPreferences("questblock", MODE_PRIVATE).getString("shop_theme", "default") ?: "default"
         loadThemeMode(this)
-        TermuxMode.load(this)   // v207: Termux theme (one terminal instead of the normal pages)
         SvgIconsMode.load(this)   // v224: emoji drawn as SVG icons
-        AppThemes.enforce(this)    // v219: a theme turned off in flags is not kept
-        AppName.applyAll(this)     // v212: the launcher name follows the theme
+        AppThemes.enforce(this)
+        AppName.applyAll(this)
         enableEdgeToEdge(
             statusBarStyle     = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         setContent {
             QuestTheme {
-                if (TermuxOn) {
-                    // v207: every page is a command in one terminal; notifications open it with the command typed in
-                    TermuxShell(initialRoute = openRoute, onRouteHandled = { openRoute = null; intent?.removeExtra(EXTRA_OPEN_ROUTE) })
-                } else if (onboardingDone) {
+                if (onboardingDone) {
                     MainScreen(openRoute = openRoute, onRouteHandled = { openRoute = null; intent?.removeExtra(EXTRA_OPEN_ROUTE) })
                 } else {
                     OnboardingScreen(onDone = {

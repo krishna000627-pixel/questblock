@@ -31,7 +31,7 @@ object HwService {
         if (item.ch > 0 && item.kind.isNotEmpty()) {
             var pay = 0
             var detail = ""
-            val msg = termuxChapterEnsure(ctx, item.subj, item.ch, item.kind) { coins, d -> pay += coins; detail = d }
+            val msg = qbChapterEnsure(ctx, item.subj, item.ch, item.kind) { coins, d -> pay += coins; detail = d }
             if (pay > 0) repo.grantBonus(pay, 0, "Chapter", detail)
             lines.add(msg)
         }
@@ -58,7 +58,7 @@ object HwService {
     /** The chapter link as text: "P 6 Electromagnetic Induction (study)". */
     fun linkText(ctx: Context, item: HwItem): String {
         if (item.ch <= 0) return ""
-        val t = termuxChapterTitle(ctx, item.subj, item.ch)?.take(28) ?: ""
+        val t = qbChapterTitle(ctx, item.subj, item.ch)?.take(28) ?: ""
         return "ch ${item.subj} ${item.ch}${if (t.isNotEmpty()) " $t" else ""} (${if (item.kind == "copy") "copy" else "study"})"
     }
 }

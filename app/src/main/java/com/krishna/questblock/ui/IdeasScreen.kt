@@ -36,14 +36,8 @@ internal val IDEA_TAGS = listOf(
     IdeaTag("🐞 Bug: ", "🐞 Bug", Color(0xFFFF5C5C)),
     IdeaTag("✨ Feature: ", "✨ Feature", Color(0xFFFFC857)),
     IdeaTag("🎨 UI: ", "🎨 UI", Color(0xFFB45CFF)),
-    IdeaTag("⌨️ Termux: ", "⌨️ Termux", Color(0xFF3DDC84)),
     IdeaTag("💡 Idea: ", "💡 Idea", Color(0xFF5C9EFF)),
 )
-
-/** v209: added to the update prompt so every change also gets a Termux theme version. */
-internal const val TERMUX_RULE =
-    "- The Termux theme (ui/Termux*.kt) must keep working: for every change above, add or extend its terminal command with help text, " +
-        "suggestion chips and Focus/strict rules, and give any new page or lock screen a terminal version. Nothing in the terminal may open a normal page."
 
 /** Where an idea sits in the update prompt: new tag order first, then the old emoji tags, then the rest. */
 internal fun ideaRank(i: com.krishna.questblock.data.Idea): Int {
@@ -84,7 +78,6 @@ fun IdeasScreen(onBack: () -> Unit) {
     // v266: phone back cancels an edit in progress instead of leaving the page
     androidx.activity.compose.BackHandler(enabled = editing >= 0) { setDraft(""); editing = -1 }
     var withLog by remember { mutableStateOf(false) }
-    var withTermux by remember { mutableStateOf(true) }
     val version = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
     }
@@ -115,7 +108,7 @@ fun IdeasScreen(onBack: () -> Unit) {
                     "- Bump versionCode and versionName in app/build.gradle.kts.\n" +
                     "- Add a new entry at the top of VERSION_LOG in data/VersionLog.kt. Read VersionLog.kt first for more info: it holds the full history of past updates and what each one changed, so do not redo or undo them.\n" +
                     "- Change only what the list above needs.\n" +
-                    "- Keep the reply short." + (if (withTermux) "\n" + TERMUX_RULE else "")
+                    "- Keep the reply short."
                 val cmd = if (cur != null) {
                     val n = cur + 1
                     "\n\nEnd your reply with this Termux command:\n" +
@@ -205,10 +198,6 @@ fun IdeasScreen(onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = withLog, onCheckedChange = { withLog = it })
                     Text("Add the last 15 debug log lines", style = MaterialTheme.typography.bodySmall, color = ColorMuted)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = withTermux, onCheckedChange = { withTermux = it })
-                    Text("Also cover the Termux theme (a command and terminal page for each change)", style = MaterialTheme.typography.bodySmall, color = ColorMuted)
                 }
             }
         }

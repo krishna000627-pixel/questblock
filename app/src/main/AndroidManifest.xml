@@ -60,7 +60,7 @@
             android:name=".ui.MainActivity"
             android:exported="true" />
 
-        <!-- v212: the two launcher entries. One is switched on (AppName.applyAll): "QuestBlock", or "Terminal" with the Termux theme. -->
+        <!-- Primary launcher entry (AppName.applyAll switches between this and theme icon aliases). -->
         <activity-alias
             android:name=".ui.AliasQuestBlock"
             android:targetActivity=".ui.MainActivity"
@@ -69,20 +69,6 @@
             android:icon="@mipmap/ic_launcher"
             android:roundIcon="@mipmap/ic_launcher"
             android:label="@string/app_name">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".ui.AliasTerminal"
-            android:targetActivity=".ui.MainActivity"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_terminal"
-            android:roundIcon="@mipmap/ic_terminal"
-            android:label="Terminal">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -303,8 +289,12 @@
 
         <receiver android:name=".service.QuestPhoneSyncReceiver" android:exported="true">
             <intent-filter>
+                <action android:name="com.krishna.questblock.ACTION_SYNC_EVENTS" />
                 <action android:name="com.krishna.questblock.ACTION_COIN_DELTA" />
+                <action android:name="com.krishna.questblock.ACTION_SYNC_ACK" />
                 <action android:name="com.krishna.questblock.ACTION_REQUEST_STATUS" />
+                <action android:name="com.krishna.questblock.ACTION_BALANCE_RECONCILE" />
+                <action android:name="com.krishna.questblock.ACTION_QUEST_SYNC" />
             </intent-filter>
         </receiver>
     </application>

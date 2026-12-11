@@ -74,7 +74,7 @@ object ThemeCopy {
     )
 
     fun word(key: String, default: String): String {
-        if (!Flags.get("theme_strings") || TermuxOn) return default
+        if (!Flags.get("theme_strings")) return default
         return MAP[ShopTheme]?.get(key) ?: default
     }
 }

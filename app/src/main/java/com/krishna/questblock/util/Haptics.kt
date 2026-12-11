@@ -22,8 +22,7 @@ object Haptics {
 
     private fun isZen(): Boolean {
         val s = sp() ?: return false
-        return !s.getBoolean("termux_theme", false) &&
-            ThemeSounds.isSilent(s.getString("shop_theme", "default") ?: "default")
+        return ThemeSounds.isSilent(s.getString("shop_theme", "default") ?: "default")
     }
 
     /** [kind] is coin, level, chime or alarm. */
@@ -31,7 +30,7 @@ object Haptics {
         if (!on) return
         runCatching {
             val s = sp() ?: return
-            val theme = if (s.getBoolean("termux_theme", false)) "default" else (s.getString("shop_theme", "default") ?: "default")
+            val theme = s.getString("shop_theme", "default") ?: "default"
             if (ThemeSounds.isSilent(theme)) {
                 vib()?.vibrate(VibrationEffect.createOneShot(35, 60))
                 return

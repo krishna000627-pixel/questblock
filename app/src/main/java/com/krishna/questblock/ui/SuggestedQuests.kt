@@ -97,7 +97,7 @@ fun SuggestedQuests(
 /** Full "💡 Suggested" tab: subject chips + a longer shuffled list. */
 @Composable
 fun SuggestedPage(header: String, onAdd: (StarterQuest) -> Unit) {
-    val subjects = listOf("All", "Physics", "Chemistry", "Maths", "Boards")
+    val subjects = listOf("All", "Physics", "Chemistry", "Maths", "Boards", "Focus", "Habits")
     var subject by remember { mutableStateOf("All") }
     var seed by remember { mutableIntStateOf(0) }
     val ctx = LocalContext.current
@@ -107,7 +107,7 @@ fun SuggestedPage(header: String, onAdd: (StarterQuest) -> Unit) {
     }
     Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(header, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = ColorText)
-        Text("Class 12 Boards + JEE \u00b7 basics first", style = MaterialTheme.typography.bodySmall, color = ColorMuted)
+        Text("Class 12 Boards + JEE \u00b7 ${STARTER_QUESTS.size} built-in templates", style = MaterialTheme.typography.bodySmall, color = ColorMuted)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(subjects) { sub ->
                 val sel = subject == sub

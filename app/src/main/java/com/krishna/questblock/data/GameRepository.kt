@@ -151,7 +151,15 @@ class GameRepository @Inject constructor(
         coinLogDao.insert(CoinLog(amount = amount, source = source, detail = detail))
         if (amount != 0 && !QuestPhoneBridge.isApplyingExternal) {
             val reason = if (detail.isBlank()) source else "$source: $detail"
-            QuestPhoneBridge.broadcastCoinDelta(ctx, amount, reason)
+            val p = playerDao.get()
+            QuestPhoneBridge.broadcastCoinDelta(
+                ctx = ctx,
+                delta = amount,
+                reason = reason,
+                currentCoins = p?.coins ?: -1,
+                currentXp = p?.xp ?: 0,
+                currentStreak = p?.streak ?: 0,
+            )
         }
     }
 
@@ -171,6 +179,96 @@ class GameRepository @Inject constructor(
             }
         }
         updated
+    }
+
+    /** Aligns QuestBlock's exact coin balance to QuestPhone's balance without echoing back. */
+    suspend fun reconcileExternalCoins(targetCoins: Int, reason: String): Player = db.withTransaction {
+        val p = playerDao.get() ?: Player()
+        val clamped = targetCoins.coerceAtLeast(0)
+        val delta = clamped - p.coins
+        val updated = p.copy(coins = clamped)
+        if (delta != 0) {
+            QuestPhoneBridge.isApplyingExternal = true
+            try {
+                playerDao.upsert(updated)
+                coinLogDao.insert(CoinLog(amount = delta, source = "QuestPhone", detail = reason))
+            } finally {
+                QuestPhoneBridge.isApplyingExternal = false
+            }
+        }
+        updated
+    }
+
+    /** Imports quests pushed from QuestPhone, deduplicating by title (case-insensitive). */
+    suspend fun importExternalQuests(rawJson: String): Int {
+        val existingTitles = activeTasks.first().map { it.title.trim().lowercase() }.toMutableSet()
+        val arr = runCatching { org.json.JSONArray(rawJson) }.getOrNull() ?: return 0
+        var imported = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val title = o.optString("title").trim()
+            if (title.isBlank() || title.lowercase() in existingTitles) continue
+            val notes = o.optString("notes", "")
+            val category = o.optString("category", "General").ifBlank { "General" }
+            val difficulty = o.optInt("difficulty", 1).coerceIn(1, 3)
+            val isFocus = o.optBoolean("isTimerQuest", false)
+            val durationMs = o.optLong("timerDurationMs", 25 * 60 * 1000L)
+            val questType = if (isFocus) "focus" else o.optString("questType", "daily").ifBlank { "daily" }
+            addTask(
+                QuestDraft(
+                    title = title,
+                    difficulty = difficulty,
+                    category = category,
+                    notes = notes,
+                    isRecurring = questType == "daily",
+                    questType = questType,
+                    isTimerQuest = isFocus,
+                    timerDurationMs = durationMs,
+                )
+            )
+            existingTitles += title.lowercase()
+            imported++
+        }
+        return imported
+    }
+
+    suspend fun syncWithQuestPhone() {
+        val p = player.first()
+        val tasks = activeTasks.first()
+        QuestPhoneBridge.requestSync(
+            ctx = ctx,
+            coins = p.coins,
+            xp = p.xp,
+            streak = p.streak,
+            activeQuests = tasks.size,
+            focusActive = p.focusModeUntil > System.currentTimeMillis(),
+        )
+    }
+
+    suspend fun pushBalanceToQuestPhone() {
+        val p = player.first()
+        val tasks = activeTasks.first()
+        QuestPhoneBridge.pushBalanceReconcile(
+            ctx = ctx,
+            targetCoins = p.coins,
+            xp = p.xp,
+            streak = p.streak,
+            activeQuests = tasks.size,
+        )
+    }
+
+    suspend fun pullBalanceFromQuestPhone(): Boolean {
+        val snap = QuestPhoneBridge.refreshStatus(ctx)
+        if (snap.peerCoins < 0) return false
+        reconcileExternalCoins(snap.peerCoins, "Pulled balance from QuestPhone")
+        return true
+    }
+
+    suspend fun pushQuestsToQuestPhone(): Int {
+        val p = player.first()
+        val tasks = activeTasks.first()
+        QuestPhoneBridge.pushQuests(ctx, tasks, p.coins, p.xp, p.streak)
+        return tasks.size
     }
 
     /** A free app access (daily-limit app, study app, Focus Quest, outside lock hours): 0 coins, with the reason. */

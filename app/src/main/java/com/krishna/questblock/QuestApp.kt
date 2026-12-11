@@ -20,6 +20,10 @@ class QuestApp : Application() {
         com.krishna.questblock.util.MusicLog.start(this, prefs)
         com.krishna.questblock.service.WidgetFeed.start(this, repo)
         val sp = getSharedPreferences("questblock", MODE_PRIVATE)
+        // v325: clean up legacy Termux theme keys
+        if (sp.contains("termux_theme") || sp.contains("app_name_mode")) {
+            sp.edit().remove("termux_theme").remove("app_name_mode").apply()
+        }
         val mig = getSharedPreferences("qb_migrations", MODE_PRIVATE)   // survives the reset below
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             runCatching {
@@ -65,6 +69,8 @@ class QuestApp : Application() {
                     }
                     mig.edit().putBoolean("starter_chalk_v291", true).apply()
                 }
+                // v325: flush pending coin sync outbox and refresh QuestPhone peer status on startup
+                repo.syncWithQuestPhone()
             }
         }
     }

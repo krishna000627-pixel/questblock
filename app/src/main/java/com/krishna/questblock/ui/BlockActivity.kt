@@ -137,30 +137,17 @@ class BlockActivity : ComponentActivity() {
         com.krishna.questblock.util.DebugLog.d("BlockActivity.onCreate pkg=$target funLimit=$funLimit")
         onBackPressedDispatcher.addCallback(this) { if (target.startsWith("focuslock:")) openQuests() else goHome() }
         loadThemeMode(this)
-        TermuxMode.load(this)
         SvgIconsMode.load(this)   // v224: emoji drawn as SVG icons
         setContent {
             QuestTheme {
-                if (TermuxOn) {
-                    // v207: the lock page is a terminal page
-                    TermuxBlockScreen(
-                        pkg = target,
-                        nonce = nonce,
-                        funLimit = funLimit,
-                        onHome = ::goHome,
-                        onMain = ::openMainTerminal,
-                        onOpen = ::openTarget,
-                    )
-                } else {
-                    BlockScreen(
-                        pkg = target,
-                        nonce = nonce,
-                        funLimit = funLimit,
-                        onHome = ::goHome,
-                        onQuests = ::openQuests,
-                        onUnlocked = ::openTarget,
-                    )
-                }
+                BlockScreen(
+                    pkg = target,
+                    nonce = nonce,
+                    funLimit = funLimit,
+                    onHome = ::goHome,
+                    onQuests = ::openQuests,
+                    onUnlocked = ::openTarget,
+                )
             }
         }
     }
@@ -228,15 +215,6 @@ class BlockActivity : ComponentActivity() {
         finishAndRemoveTask()
     }
 
-    /** v207: Termux theme: open QuestBlock's terminal with a useful command already typed in. */
-    private fun openMainTerminal() {
-        val route = if (target.startsWith("ytstudy:")) "chapters" else "quests"
-        startActivity(
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(EXTRA_OPEN_ROUTE, route)
-        )
-        finishAndRemoveTask()
-    }
 
     private var opened = false
 

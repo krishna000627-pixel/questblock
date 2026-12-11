@@ -95,14 +95,14 @@ object Sounds {
     /** v277: the Zen theme is silent, also with Theme sounds off (then the recorded sounds would play). */
     private fun zenSilent(): Boolean {
         val s = sp() ?: return false
-        return !s.getBoolean("termux_theme", false) && ThemeSounds.isSilent(s.getString("shop_theme", "default") ?: "default")
+        return ThemeSounds.isSilent(s.getString("shop_theme", "default") ?: "default")
     }
 
     private fun themed(kind: String, pitchStep: Int = 0, allowFallbackVoice: Boolean = false): Boolean {
         if (zenSilent()) return true
         if (!sfxOn) return false
         val s = sp() ?: return false
-        if (!themeOn || s.getBoolean("termux_theme", false)) {
+        if (!themeOn) {
             return if (allowFallbackVoice) ThemeSounds.play("default", kind, pitchStep, useFallbackVoice = true) else false
         }
         return ThemeSounds.play(s.getString("shop_theme", "default") ?: "default", kind, pitchStep, useFallbackVoice = allowFallbackVoice)

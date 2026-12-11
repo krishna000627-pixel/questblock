@@ -3,6 +3,18 @@ package com.krishna.questblock.data
 data class VersionEntry(val version: String, val headline: String, val items: List<String>)
 
 val VERSION_LOG: List<VersionEntry> = listOf(
+    VersionEntry("326.0.0", "Mutual launcher auto-yield with QuestPhone & compile fix",
+        listOf(
+            "Fixed missing Compose sp unit import in SettingsScreen.kt for clean CI builds",
+            "Added mutual launcher auto-yield sync: QuestBlock pauses when QuestPhone is default launcher and resumes automatically while QuestPhone pauses on other launchers",
+            "Live QuestPhone Link status now reports both apps' active/paused blocker state on launcher switch",
+        )),
+    VersionEntry("325.0.0", "High-reliability QuestPhone sync, 32 matched quest templates & Termux removed",
+        listOf(
+            "Upgraded QuestPhone Link to a durable outbox + ACK + UUID deduplication sync engine for coins, balance reconciliation (Push/Pull), and active quest sync",
+            "Expanded built-in starter quest templates to 32 across Physics, Chemistry, Maths, Boards, Focus, and Habits to match QuestPhone 1:1",
+            "Removed the Termux terminal theme, AliasTerminal launcher alias, and all Termux UI/bridge code cleanly while preserving all theme app icons",
+        )),
     VersionEntry("316.0.0", "Zero-lag Focus blocker & keep study app open on Shade/Power menu",
         listOf(
             "Eliminated Accessibility lag during fast testing by restricting interactive-window scans to window-change events and caching launcher/dialer lookups",

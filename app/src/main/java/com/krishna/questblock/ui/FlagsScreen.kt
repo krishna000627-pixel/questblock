@@ -114,7 +114,6 @@ fun FlagsScreen(onBack: () -> Unit) {
 
     val desc = mapOf(
         "phone" to "The normal pages with the bottom bar",
-        "termux" to "The whole app as one terminal",
     )
     val q = query.trim().lowercase()
     val searchResults = remember(q) {
@@ -155,10 +154,10 @@ fun FlagsScreen(onBack: () -> Unit) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Homework tracker", fontWeight = FontWeight.SemiBold, color = ColorText)
-                        Text("Widget, search, Home pill, notifications, lock page lines, terminal hw", style = MaterialTheme.typography.bodySmall, color = ColorMuted)
+                        Text("Widget, search, Home pill, notifications, lock page lines", style = MaterialTheme.typography.bodySmall, color = ColorMuted)
                     }
                     Switch(checked = hw, onCheckedChange = { v ->
-                        if (TermuxMode.strictNow(ctx)) msg = "refused: a strict Focus session is running"
+                        if (StrictFocusGuard.strictNow(ctx)) msg = "refused: a strict Focus session is running"
                         else { com.krishna.questblock.data.Flags.setHomework(ctx, v); hw = v; msg = "Some screens pick it up after you reopen them" }
                     })
                 }
@@ -185,7 +184,7 @@ fun FlagsScreen(onBack: () -> Unit) {
                     }
                     TextButton(onClick = { showFonts = true }) { Text("Choose") }
                     Switch(checked = fon, onCheckedChange = { nv ->
-                        if (TermuxMode.strictNow(ctx)) msg = "refused: a strict Focus session is running"
+                        if (StrictFocusGuard.strictNow(ctx)) msg = "refused: a strict Focus session is running"
                         else { ThemeFonts.setOn(ctx, nv); fon = nv; msg = "" }
                     })
                 }
@@ -210,7 +209,7 @@ fun FlagsScreen(onBack: () -> Unit) {
                     onOpenIcons = { showIcons = true },
                     onOpenAppIcon = { showAppIcon = true },
                     onToggle = { nv ->
-                        if (TermuxMode.strictNow(ctx)) msg = "refused: a strict Focus session is running"
+                        if (StrictFocusGuard.strictNow(ctx)) msg = "refused: a strict Focus session is running"
                         else { row.set(ctx, nv); flagState[row.id] = nv; Sounds.uiToggle(nv); msg = "" }
                     },
                 )
@@ -262,7 +261,7 @@ private fun FlagGroupSubPage(
                     Text(group.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = ColorText)
                 }
                 TextButton(onClick = {
-                    if (TermuxMode.strictNow(ctx)) msg = "refused: a strict Focus session is running"
+                    if (StrictFocusGuard.strictNow(ctx)) msg = "refused: a strict Focus session is running"
                     else {
                         val target = onCount < group.rows.size
                         group.rows.forEach { r -> r.set(ctx, target); flagState[r.id] = target }
@@ -279,7 +278,7 @@ private fun FlagGroupSubPage(
                 onOpenIcons = onOpenIcons,
                 onOpenAppIcon = onOpenAppIcon,
                 onToggle = { nv ->
-                    if (TermuxMode.strictNow(ctx)) msg = "refused: a strict Focus session is running"
+                    if (StrictFocusGuard.strictNow(ctx)) msg = "refused: a strict Focus session is running"
                     else { row.set(ctx, nv); flagState[row.id] = nv; Sounds.uiToggle(nv); msg = "" }
                 },
             )

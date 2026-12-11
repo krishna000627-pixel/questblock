@@ -62,7 +62,7 @@ class HomeworkViewModel @Inject constructor(
         if (text.isBlank()) return "Write what the homework is"
         val due = if (dueText.isBlank()) Hw.defaultDue() else Hw.parseDue(dueText) ?: return "Time must look like 18:30"
         if (ch > 0) {
-            val n = termuxChapterCount(ctx, subj)
+            val n = qbChapterCount(ctx, subj)
             if (ch > n) return "${Hw.subjectName(subj)} has $n chapters"
         }
         val est = if (estText.isBlank()) 0 else Hw.parseMinutes(estText) ?: return "Estimate: minutes like 30"

@@ -45,7 +45,7 @@ fun Text(
 ) {
     val fontFamily = fontFamily ?: FxFont
     val letterSpacing = if (letterSpacing == TextUnit.Unspecified) FxSpacing else letterSpacing
-    val useSvg = SvgIconsOn && !TermuxOn
+    val useSvg = SvgIconsOn
     val res = if (useSvg) remember(text, SvgIconsOff) { SvgIcons.annotate(text, SvgIconsOff) } else null
     if (res == null) {
         androidx.compose.material3.Text(text, modifier, color, fontSize, fontStyle, fontWeight, fontFamily, letterSpacing,

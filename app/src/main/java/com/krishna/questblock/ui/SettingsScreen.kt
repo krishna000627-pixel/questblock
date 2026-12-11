@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -86,6 +87,26 @@ class SettingsViewModel @Inject constructor(
     fun reset() = viewModelScope.launch {
         repo.resetAll()
         Backup.restart(ctx)
+    }
+
+    fun syncWithQuestPhone(onDone: (String) -> Unit) = viewModelScope.launch {
+        repo.syncWithQuestPhone()
+        onDone("Sync request sent to QuestPhone")
+    }
+
+    fun pushBalanceToQuestPhone(onDone: (String) -> Unit) = viewModelScope.launch {
+        repo.pushBalanceToQuestPhone()
+        onDone("Pushed balance to QuestPhone")
+    }
+
+    fun pullBalanceFromQuestPhone(onDone: (String) -> Unit) = viewModelScope.launch {
+        val ok = repo.pullBalanceFromQuestPhone()
+        onDone(if (ok) "Matched coins to QuestPhone" else "Tap Sync Now first to read QuestPhone balance")
+    }
+
+    fun pushQuestsToQuestPhone(onDone: (String) -> Unit) = viewModelScope.launch {
+        val count = repo.pushQuestsToQuestPhone()
+        onDone("Sent $count active quest(s) to QuestPhone")
     }
 }
 
@@ -231,22 +252,56 @@ fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCate
         Section("QuestPhone Link") {
             var autoYield by remember { mutableStateOf(com.krishna.questblock.data.QuestPhoneBridge.isAutoYieldEnabled(ctx)) }
             var coinSync by remember { mutableStateOf(com.krishna.questblock.data.QuestPhoneBridge.isCoinSyncEnabled(ctx)) }
+            var questSync by remember { mutableStateOf(com.krishna.questblock.data.QuestPhoneBridge.isQuestSyncEnabled(ctx)) }
+            val syncStatus by com.krishna.questblock.data.QuestPhoneBridge.status.collectAsStateWithLifecycle()
+            LaunchedEffect(Unit) {
+                com.krishna.questblock.data.QuestPhoneBridge.refreshStatus(ctx)
+                vm.syncWithQuestPhone {}
+            }
             val currentHome = remember(autoYield) {
                 com.krishna.questblock.data.QuestPhoneBridge.defaultLauncherPackage(ctx, forceRefresh = true)
             }
             val yieldedNow = remember(autoYield) {
                 com.krishna.questblock.data.QuestPhoneBridge.shouldYieldToQuestPhone(ctx, forceRefresh = true)
             }
+            val peerLabel = when {
+                !syncStatus.peerInstalled -> "QuestPhone not installed"
+                syncStatus.peerLastSeenAt > 0L -> "Connected · Last sync ${agoText(syncStatus.peerLastSeenAt)}"
+                else -> "QuestPhone installed · Tap Sync Now"
+            }
             Text(
-                text = if (yieldedNow) "Status: Paused (QuestPhone is default launcher)"
-                else "Status: Active (QuestBlock blocking enabled)",
-                color = if (yieldedNow) ColorWarning else ColorPrimary,
+                text = peerLabel,
+                color = if (syncStatus.peerInstalled && syncStatus.peerLastSeenAt > 0L) ColorPrimary else ColorWarning,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            if (currentHome.isNotBlank()) {
-                Text("Default launcher: $currentHome", color = ColorMuted, fontSize = 11.sp)
+            if (syncStatus.peerCoins >= 0) {
+                val drift = player.coins - syncStatus.peerCoins
+                val balanceLine = "QuestBlock: ${player.coins} coins  |  QuestPhone: ${syncStatus.peerCoins} coins" +
+                    if (drift == 0) " (Matched)" else " (Diff: ${if (drift > 0) "+$drift" else "$drift"})"
+                Text(balanceLine, color = if (drift == 0) ColorText else ColorWarning, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
+            if (syncStatus.pendingCount > 0 || syncStatus.lastSummary.isNotBlank()) {
+                val meta = buildString {
+                    if (syncStatus.pendingCount > 0) append("Pending queue: ${syncStatus.pendingCount}")
+                    if (syncStatus.lastSummary.isNotBlank()) {
+                        if (isNotEmpty()) append(" · ")
+                        append(syncStatus.lastSummary)
+                    }
+                }
+                Text(meta, color = ColorMuted, fontSize = 11.sp)
+            }
+            val mutualBlockerText = when {
+                yieldedNow -> "QuestBlock: Paused (QuestPhone is default launcher) · QuestPhone: Active"
+                !syncStatus.peerInstalled -> "QuestBlock: Active (${currentHome.ifBlank { "default launcher" }})"
+                syncStatus.peerYielded -> "QuestBlock: Active (${currentHome.ifBlank { "default launcher" }}) · QuestPhone: Paused"
+                else -> "QuestBlock: Active (${currentHome.ifBlank { "default launcher" }}) · QuestPhone pauses when not Home"
+            }
+            Text(
+                text = mutualBlockerText,
+                color = if (yieldedNow) ColorWarning else ColorMuted,
+                fontSize = 11.sp,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -254,13 +309,14 @@ fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCate
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("Auto-pause on QuestPhone launcher", color = ColorText, fontSize = 14.sp)
-                    Text("Turns QuestBlock off when QuestPhone is default home, and back on for any other launcher", color = ColorMuted, fontSize = 11.sp)
+                    Text("Pauses QuestBlock when QuestPhone is default home, resumes on other launchers", color = ColorMuted, fontSize = 11.sp)
                 }
                 Switch(
                     checked = autoYield,
                     onCheckedChange = {
                         autoYield = it
                         com.krishna.questblock.data.QuestPhoneBridge.setAutoYieldEnabled(ctx, it)
+                        vm.syncWithQuestPhone {}
                     },
                 )
             }
@@ -270,8 +326,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCate
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Cross-app Coin Sync", color = ColorText, fontSize = 14.sp)
-                    Text("Exchanges coin deltas with standalone QuestPhone via broadcast IPC", color = ColorMuted, fontSize = 11.sp)
+                    Text("Guaranteed Coin Sync", color = ColorText, fontSize = 14.sp)
+                    Text("Durable outbox + ACK deduplication keeps coins synced even if the other app was closed", color = ColorMuted, fontSize = 11.sp)
                 }
                 Switch(
                     checked = coinSync,
@@ -280,6 +336,55 @@ fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCate
                         com.krishna.questblock.data.QuestPhoneBridge.setCoinSyncEnabled(ctx, it)
                     },
                 )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Cross-app Quest Sync", color = ColorText, fontSize = 14.sp)
+                    Text("Allow importing and pushing quests between QuestBlock and QuestPhone", color = ColorMuted, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = questSync,
+                    onCheckedChange = {
+                        questSync = it
+                        com.krishna.questblock.data.QuestPhoneBridge.setQuestSyncEnabled(ctx, it)
+                    },
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        vm.syncWithQuestPhone { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() }
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) { Text("Sync Now") }
+                OutlinedButton(
+                    onClick = {
+                        vm.pushQuestsToQuestPhone { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() }
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) { Text("Push Quests") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        vm.pushBalanceToQuestPhone { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() }
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) { Text("Push Coins") }
+                OutlinedButton(
+                    onClick = {
+                        vm.pullBalanceFromQuestPhone { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() }
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) { Text("Pull Coins") }
             }
             OutlinedButton(
                 onClick = {

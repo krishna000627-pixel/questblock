@@ -41,6 +41,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -73,6 +74,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     private var lastBlockPkg: String? = null
     private var lastBlockAt = 0L
     private var lastBeat = 0L
+    private var lastYieldedToQuestPhone: Boolean? = null
     private val freeLogAt = HashMap<String, Long>()
 
     // Study-session tracking
@@ -127,7 +129,25 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (t - lastBeat > 30_000L) { lastBeat = t; prefs.lastActiveAt = System.currentTimeMillis() }
         // Auto-yield: turn QuestBlock blocking off when QuestPhone is the active default launcher,
         // and automatically resume blocking as soon as any other launcher is set as default.
-        if (QuestPhoneBridge.shouldYieldToQuestPhone(this)) {
+        val yieldedToQuestPhone = QuestPhoneBridge.shouldYieldToQuestPhone(this)
+        if (lastYieldedToQuestPhone != yieldedToQuestPhone) {
+            lastYieldedToQuestPhone = yieldedToQuestPhone
+            scope.launch {
+                runCatching {
+                    val p = repo.player.first()
+                    val qCount = repo.activeTasks.first().size
+                    QuestPhoneBridge.requestSync(
+                        this@BlockerAccessibilityService,
+                        coins = p.coins,
+                        xp = p.xp,
+                        streak = p.streak,
+                        activeQuests = qCount,
+                        focusActive = p.focusModeUntil > System.currentTimeMillis(),
+                    )
+                }
+            }
+        }
+        if (yieldedToQuestPhone) {
             if (shortsJob != null) stopShortTimer() else CounterBubble.hide(this)
             return
         }

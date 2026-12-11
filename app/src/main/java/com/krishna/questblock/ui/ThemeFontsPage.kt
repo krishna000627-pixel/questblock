@@ -43,7 +43,7 @@ fun ThemeFontsPage(onBack: () -> Unit) {
     var msg by remember { mutableStateOf("") }
     val chosen = ThemeFonts.chosenId
     fun pick(id: String?) {
-        if (TermuxMode.strictNow(ctx)) msg = "refused: a strict Focus session is running" else { ThemeFonts.set(ctx, id); msg = "" }
+        if (StrictFocusGuard.strictNow(ctx)) msg = "refused: a strict Focus session is running" else { ThemeFonts.set(ctx, id); msg = "" }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {

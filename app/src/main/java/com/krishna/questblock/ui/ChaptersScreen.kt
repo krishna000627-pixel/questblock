@@ -534,30 +534,30 @@ fun ChapterSubjectScreen(subjectId: String, startSchool: Boolean, onBack: () -> 
     }
 }
 
-// ── v207: Termux theme bridge. Same keys and same rules as the Chapters pages above. ──
-class TermuxChapter(
+// ── Shared chapter helpers used by HomeworkScreen & HomeworkService ──
+class ChapterRow(
     val subj: String, val subjName: String, val n: Int, val title: String,
     val taught: Boolean, val studied: Boolean, val revised: Boolean, val copy: Boolean,
 )
 
-fun termuxChapters(ctx: Context): List<TermuxChapter> {
+fun qbChapters(ctx: Context): List<ChapterRow> {
     val sp = ctx.getSharedPreferences("questblock", Context.MODE_PRIVATE)
     rolloverWeek(sp)
-    val out = ArrayList<TermuxChapter>()
+    val out = ArrayList<ChapterRow>()
     SUBJECTS.forEach { s ->
         val taught = taughtSet(sp, s)
         val done = readSet(sp, "done", s)
         val rev = revisedWeek(sp, s)
         val copies = copyDone(sp, s)
         (1..s.total).forEach { n ->
-            out.add(TermuxChapter(s.id, s.name, n, labelOf(s, n), n in taught, n in done, n in rev, n in copies))
+            out.add(ChapterRow(s.id, s.name, n, labelOf(s, n), n in taught, n in done, n in rev, n in copies))
         }
     }
     return out
 }
 
 /** kind = study | revise | taught | copy. Returns the line to print. [reward] pays the one-time chapter coins. */
-fun termuxChapterToggle(ctx: Context, subjectId: String, n: Int, kind: String, reward: (Int, String) -> Unit): String {
+fun qbChapterToggle(ctx: Context, subjectId: String, n: Int, kind: String, reward: (Int, String) -> Unit): String {
     val s = SUBJECTS.firstOrNull { it.id.equals(subjectId, ignoreCase = true) } ?: return "no such subject: $subjectId (P C M H E)"
     if (n < 1 || n > s.total) return "no chapter $n in ${s.name} (1-${s.total})"
     val sp = ctx.getSharedPreferences("questblock", Context.MODE_PRIVATE)
@@ -609,19 +609,19 @@ fun termuxChapterToggle(ctx: Context, subjectId: String, n: Int, kind: String, r
 
 // ── v211: Homework bridge. Finishing homework ticks the chapter it is linked to (never unticks one). ──
 /** kind = study | copy. Marks the chapter taught first when it is not (homework means school gave it). Returns a line to show. */
-fun termuxChapterEnsure(ctx: Context, subjectId: String, n: Int, kind: String, reward: (Int, String) -> Unit): String {
-    val row = termuxChapters(ctx).firstOrNull { it.subj.equals(subjectId, ignoreCase = true) && it.n == n }
+fun qbChapterEnsure(ctx: Context, subjectId: String, n: Int, kind: String, reward: (Int, String) -> Unit): String {
+    val row = qbChapters(ctx).firstOrNull { it.subj.equals(subjectId, ignoreCase = true) && it.n == n }
         ?: return "no chapter $n in $subjectId"
     val have = if (kind == "copy") row.copy else row.studied
     if (have) return "chapter ${row.subj} $n was already ${if (kind == "copy") "copy complete" else "studied"}"
-    if (!row.taught) termuxChapterToggle(ctx, subjectId, n, "taught") { _, _ -> }
-    return termuxChapterToggle(ctx, subjectId, n, kind, reward)
+    if (!row.taught) qbChapterToggle(ctx, subjectId, n, "taught") { _, _ -> }
+    return qbChapterToggle(ctx, subjectId, n, kind, reward)
 }
 
 /** How many chapters a subject has (0 for an unknown subject). */
-fun termuxChapterCount(ctx: Context, subjectId: String): Int =
-    termuxChapters(ctx).count { it.subj.equals(subjectId, ignoreCase = true) }
+fun qbChapterCount(ctx: Context, subjectId: String): Int =
+    qbChapters(ctx).count { it.subj.equals(subjectId, ignoreCase = true) }
 
 /** "Electromagnetic Induction" for P 6, or null. */
-fun termuxChapterTitle(ctx: Context, subjectId: String, n: Int): String? =
-    termuxChapters(ctx).firstOrNull { it.subj.equals(subjectId, ignoreCase = true) && it.n == n }?.title
+fun qbChapterTitle(ctx: Context, subjectId: String, n: Int): String? =
+    qbChapters(ctx).firstOrNull { it.subj.equals(subjectId, ignoreCase = true) && it.n == n }?.title

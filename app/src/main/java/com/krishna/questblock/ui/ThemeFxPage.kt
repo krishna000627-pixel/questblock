@@ -136,7 +136,7 @@ fun ThemeFxFlagsPage(onBack: () -> Unit) {
     val master = FxFlags.get("themefx")
     val onCount = FX_THEMES.count { FxFlags.get("fx_" + it.id) }
     fun guarded(block: () -> Unit) {
-        if (TermuxMode.strictNow(ctx)) msg = "refused: a strict Focus session is running" else { block(); msg = "" }
+        if (StrictFocusGuard.strictNow(ctx)) msg = "refused: a strict Focus session is running" else { block(); msg = "" }
     }
     val shown = FX_THEMES.filter {
         when (filter) {
@@ -317,7 +317,7 @@ fun ThemeFxTryPage(themeId: String, onBack: () -> Unit) {
     val theme = FX_THEMES.first { it.id == sel }
     val isDesignSystem = sel.startsWith("ds_")
     val fxOn = AnyFx.on || isDesignSystem
-    val blocked = TermuxOn
+    val blocked = false
     // v263: the track follows the theme (the default one stayed lavender or muddy purple in every theme)
     val sliderColors = SliderDefaults.colors(
         thumbColor = ColorPrimary, activeTrackColor = ColorPrimary, inactiveTrackColor = ColorPrimary.copy(alpha = 0.22f),
@@ -339,7 +339,7 @@ fun ThemeFxTryPage(themeId: String, onBack: () -> Unit) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (blocked) item {
                 Card(colors = CardDefaults.cardColors(containerColor = ColorCard), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                    Text("The Termux look or a picture background is on, so theme effects are not drawn. Turn it off to see them.",
+                    Text("Theme effects are currently paused. Turn them on to preview.",
                         modifier = Modifier.padding(12.dp), color = ColorMuted, style = MaterialTheme.typography.bodySmall)
                 }
             } else if (!fxOn) item {

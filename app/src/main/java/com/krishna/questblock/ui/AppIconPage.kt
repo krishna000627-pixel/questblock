@@ -46,7 +46,7 @@ fun AppIconPage(onBack: () -> Unit) {
     var pick by remember { mutableStateOf(AppName.iconPick(ctx)) }
     val flagOn = com.krishna.questblock.data.Flags.get("themeicon")
     fun choose(id: String?) {
-        if (TermuxMode.strictNow(ctx)) msg = "refused: a strict Focus session is running"
+        if (StrictFocusGuard.strictNow(ctx)) msg = "refused: a strict Focus session is running"
         else { AppName.setIconPick(ctx, id); pick = id; msg = "The home screen icon changes when you leave the app" }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -62,7 +62,7 @@ fun AppIconPage(onBack: () -> Unit) {
         item {
             Text(
                 "Tap an icon to use it on the home screen. Follow the theme changes the icon with the equipped theme. " +
-                    "The Termux theme always shows the Terminal icon.",
+                    "Tap any icon below to apply it when you leave the app.",
                 style = MaterialTheme.typography.bodySmall, color = ColorMuted,
             )
         }
