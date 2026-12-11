@@ -42,6 +42,9 @@ import neth.iecal.questphone.app.theme.customThemes.BaseTheme
 import neth.iecal.questphone.backed.repositories.UserRepository
 import neth.iecal.questphone.homeWidgets
 import neth.iecal.questphone.themes
+import android.widget.Toast
+import nethical.questphone.core.core.utils.QuestLinkHooks
+import nethical.questphone.core.core.utils.UnifiedShopItem
 import nethical.questphone.core.core.utils.toHex
 import nethical.questphone.data.game.InventoryItem
 import nethical.questphone.data.game.StoreCategory
@@ -114,6 +117,10 @@ fun StoreScreen(
     val labels = LocalCustomTheme.current.labels
 
     var selectedInventoryItem by remember { mutableStateOf<InventoryItem?>(null) }
+    val unifiedSnap by QuestLinkHooks.unifiedState.collectAsState()
+    var showQbShop by remember { mutableStateOf(false) }
+    var qbSubCat by remember { mutableStateOf("powerup") }
+    LaunchedEffect(Unit) { QuestLinkHooks.refreshUnified() }
     var selectedWidgetItem by remember { mutableStateOf<Pair<String, @Composable (Modifier) -> Unit>?>(null) }
     var selectedThemeItem by remember { mutableStateOf<BaseTheme?>(null) }
     var showSuccessMessage by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
@@ -202,7 +209,7 @@ fun StoreScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp)
             ) {
                 items(StoreCategory.entries.toList()) { category ->
-                    val isSelected = category == viewModel.selectedStoreCategory
+                    val isSelected = !showQbShop && category == viewModel.selectedStoreCategory
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = if (isSelected) colors.primary else colors.surface,
@@ -210,7 +217,10 @@ fun StoreScreen(
                             1.dp,
                             if (isSelected) colors.primary else colors.outline.copy(alpha = 0.25f)
                         ),
-                        onClick = { viewModel.selectCategory(category) },
+                        onClick = {
+                            showQbShop = false
+                            viewModel.selectCategory(category)
+                        },
                         modifier = Modifier.height(38.dp)
                     ) {
                         Box(
@@ -226,6 +236,57 @@ fun StoreScreen(
                         }
                     }
                 }
+                if (unifiedSnap.linked) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (showQbShop) colors.primary else colors.surface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (showQbShop) colors.primary else colors.outline.copy(alpha = 0.25f)
+                            ),
+                            onClick = { showQbShop = true },
+                            modifier = Modifier.height(38.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "QuestBlock Shop",
+                                    color = if (showQbShop) colors.onPrimary else colors.onSurface,
+                                    fontWeight = if (showQbShop) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showQbShop && unifiedSnap.linked) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp)
+                ) {
+                    items(
+                        listOf(
+                            "powerup" to "Power-ups",
+                            "cosmetic_frame" to "Frames",
+                            "cosmetic_theme" to "Themes",
+                            "cosmetic_badge" to "Badges"
+                        )
+                    ) { (catKey, catLabel) ->
+                        FilterChip(
+                            selected = qbSubCat == catKey,
+                            onClick = { qbSubCat = catKey },
+                            label = { Text(catLabel) }
+                        )
+                    }
+                }
             }
 
             LazyColumn(
@@ -233,7 +294,27 @@ fun StoreScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                when (viewModel.selectedStoreCategory) {
+                if (showQbShop && unifiedSnap.linked) {
+                    val qbList = unifiedSnap.qbShopItems.filter { it.category == qbSubCat }
+                    items(qbList, key = { it.id }) { qbItem ->
+                        UnifiedQbShopCard(
+                            item = qbItem,
+                            coins = coins,
+                            onBuy = {
+                                QuestLinkHooks.buyQbShopItem(qbItem.id) { ok ->
+                                    val msg = if (ok) "Purchased ${qbItem.name}" else "Not enough coins for ${qbItem.name}"
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onEquip = {
+                                QuestLinkHooks.equipQbShopItem(qbItem.id) { ok ->
+                                    val msg = if (ok) "Equipped ${qbItem.name}" else "Not enough coins for daily theme rent"
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+                    }
+                } else when (viewModel.selectedStoreCategory) {
                     StoreCategory.TOOLS, StoreCategory.BOOSTERS -> {
                         val list = viewModel.getItemsByCategory(viewModel.selectedStoreCategory)
                         items(list) { item ->
@@ -700,6 +781,91 @@ private fun PurchaseModal(
                         )
                     ) {
                         Text(if (canAfford) "Buy" else "Not Enough")
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun UnifiedQbShopCard(
+    item: UnifiedShopItem,
+    coins: Int,
+    onBuy: () -> Unit,
+    onEquip: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val isTheme = item.category == "cosmetic_theme"
+    val priceLabel = if (isTheme) "${item.price} coins/day" else "${item.price} coins"
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surface,
+        border = BorderStroke(
+            1.dp,
+            if (item.equipped) colors.primary.copy(alpha = 0.7f) else colors.outline.copy(alpha = 0.2f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = item.name,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = item.description,
+                    fontSize = 12.sp,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (item.equipped) "EQUIPPED · $priceLabel" else priceLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (item.equipped) colors.primary else colors.onSurfaceVariant
+                )
+            }
+            when {
+                item.equipped -> {
+                    OutlinedButton(
+                        onClick = {},
+                        enabled = false,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("Active", fontSize = 12.sp)
+                    }
+                }
+                isTheme || (!item.isConsumable && item.owned) -> {
+                    FilledTonalButton(
+                        onClick = onEquip,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("Equip", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                else -> {
+                    Button(
+                        onClick = onBuy,
+                        enabled = coins >= item.price,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text("Buy", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

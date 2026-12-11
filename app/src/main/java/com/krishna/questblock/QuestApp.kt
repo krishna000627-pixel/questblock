@@ -46,7 +46,7 @@ class QuestApp : Application(), Configuration.Provider {
         com.krishna.questblock.service.WidgetFeed.start(this, repo)
         // Initialize embedded QuestPhone launcher & bidirectional QuestLink bridge
         runCatching { VibrationHelper.init(this) }
-        UnifiedBridgeManager.start(this, repo, prefs, qpQuestRepository)
+        UnifiedBridgeManager.start(this, repo, prefs, qpQuestRepository, qpUserRepository)
         QuestLinkHooks.onOpenQuestBlock = { ctx, route ->
             val i = Intent(ctx, MainActivity::class.java).apply {
                 putExtra(EXTRA_OPEN_ROUTE, route)

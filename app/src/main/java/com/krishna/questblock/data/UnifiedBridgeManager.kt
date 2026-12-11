@@ -9,15 +9,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import neth.iecal.questphone.backed.repositories.QuestRepository
+import neth.iecal.questphone.backed.repositories.UserRepository
 import neth.iecal.questphone.data.CommonQuestInfo
 import nethical.questphone.core.core.utils.QuestLinkHooks
+import nethical.questphone.core.core.utils.UnifiedAllowedApp
 import nethical.questphone.core.core.utils.UnifiedAttendance
 import nethical.questphone.core.core.utils.UnifiedBadge
 import nethical.questphone.core.core.utils.UnifiedCoinEntry
 import nethical.questphone.core.core.utils.UnifiedHwItem
 import nethical.questphone.core.core.utils.UnifiedIdea
 import nethical.questphone.core.core.utils.UnifiedQuestItem
+import nethical.questphone.core.core.utils.UnifiedQuestTemplate
 import nethical.questphone.core.core.utils.UnifiedRules
+import nethical.questphone.core.core.utils.UnifiedShopItem
 import nethical.questphone.core.core.utils.UnifiedSnapshot
 import nethical.questphone.core.core.utils.UnifiedSubjectProgress
 import nethical.questphone.core.core.utils.UnifiedUnlockedApp
@@ -31,14 +35,17 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Live bidirectional bridge inside :app that:
- * 1. Mirrors and syncs Quests two-way between QuestBlock (TaskEntity) and QuestPhone (CommonQuestInfo).
- * 2. Streams unified Stats, Vault, Sites, Rules, CoinLog, Badges, Ideas, Attendance, Homework,
- *    Chapters, and ShortsStats live into QuestPhone's native Ascension Hall & Tool Suite.
+ * 1. Mirrors and syncs Quests, Profile, XP, Level, Streak, Boosters, Blocked/Study Apps two-way
+ *    between QuestBlock (:app) and QuestPhone (:questphone).
+ * 2. Streams unified Stats, Focus Suitcase/Timer, Starter Templates, Unified Shop, Vault, Sites,
+ *    Rules, CoinLog, Badges, Ideas, Attendance, Homework, Chapters, and ShortsStats live into
+ *    QuestPhone's native screens.
  */
 object UnifiedBridgeManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val questSyncBusy = AtomicBoolean(false)
     private const val QB_QUEST_PREFIX = "qb_"
+    @Volatile private var lastFocusDurationMs: Long = 25L * 60_000L
 
     private val chapterMeta = listOf(
         Triple("P", "Physics", 14),
@@ -48,7 +55,13 @@ object UnifiedBridgeManager {
         Triple("E", "English", 22),
     )
 
-    fun start(ctx: Context, repo: GameRepository, prefs: Prefs, qpQuestRepo: QuestRepository) {
+    fun start(
+        ctx: Context,
+        repo: GameRepository,
+        prefs: Prefs,
+        qpQuestRepo: QuestRepository,
+        qpUserRepo: UserRepository,
+    ) {
         val appCtx = ctx.applicationContext
 
         QuestLinkHooks.onMarkAttendance = { slot, value ->
@@ -142,7 +155,97 @@ object UnifiedBridgeManager {
         QuestLinkHooks.onStartFocus = { minutes ->
             scope.launch {
                 runCatching {
-                    repo.startFocus(minutes.coerceIn(5, 180) * 60_000L)
+                    repo.setFocusStrict(true)
+                    val dur = minutes.coerceIn(5, 180) * 60_000L
+                    lastFocusDurationMs = dur
+                    repo.startFocus(dur)
+                    pushOnce(appCtx, repo, prefs)
+                }
+            }
+        }
+
+        QuestLinkHooks.onStartFocusWithApps = { durationMs, allowedPkgs, strict ->
+            scope.launch {
+                runCatching {
+                    repo.setFocusAllowed(allowedPkgs)
+                    repo.setFocusStrict(strict)
+                    val dur = durationMs.coerceIn(60_000L, 4 * 3_600_000L)
+                    lastFocusDurationMs = dur
+                    repo.startFocus(dur)
+                    pushOnce(appCtx, repo, prefs)
+                }
+            }
+        }
+
+        QuestLinkHooks.onAbandonFocus = {
+            scope.launch {
+                runCatching {
+                    repo.abandonFocus(force = true)
+                    pushOnce(appCtx, repo, prefs)
+                }
+            }
+        }
+
+        QuestLinkHooks.onSetFocusAllowedApps = { allowedPkgs ->
+            scope.launch {
+                runCatching {
+                    repo.setFocusAllowed(allowedPkgs)
+                    pushOnce(appCtx, repo, prefs)
+                }
+            }
+        }
+
+        QuestLinkHooks.onAddTemplateQuest = { title, note, subject, difficulty ->
+            scope.launch {
+                runCatching {
+                    val cleanTitle = title.trim()
+                    if (cleanTitle.isNotEmpty()) {
+                        val cat = if (subject in setOf("Physics", "Chemistry", "Maths", "Boards")) "Study" else "Personal"
+                        repo.addTask(
+                            QuestDraft(
+                                title = cleanTitle,
+                                notes = note.trim(),
+                                category = cat,
+                                difficulty = difficulty.coerceIn(1, 3),
+                            )
+                        )
+                        pushOnce(appCtx, repo, prefs)
+                    }
+                }
+            }
+        }
+
+        QuestLinkHooks.onBuyQbShopItem = { itemId, onResult ->
+            scope.launch {
+                val ok = runCatching {
+                    val item = ShopCatalog.items.firstOrNull { it.id == itemId } ?: return@runCatching false
+                    repo.buyItem(item)
+                }.getOrDefault(false)
+                runCatching { pushOnce(appCtx, repo, prefs) }
+                withContext(Dispatchers.Main) { onResult(ok) }
+            }
+        }
+
+        QuestLinkHooks.onEquipQbShopItem = { itemId, onResult ->
+            scope.launch {
+                val ok = runCatching {
+                    val item = ShopCatalog.items.firstOrNull { it.id == itemId } ?: return@runCatching false
+                    var inv = repo.inventory.first().firstOrNull { it.itemId == itemId }
+                    if (inv == null && item.category == "cosmetic_theme") {
+                        repo.buyItem(item)
+                        inv = repo.inventory.first().firstOrNull { it.itemId == itemId }
+                    }
+                    if (inv != null) repo.equipItem(inv) else false
+                }.getOrDefault(false)
+                runCatching { pushOnce(appCtx, repo, prefs) }
+                withContext(Dispatchers.Main) { onResult(ok) }
+            }
+        }
+
+        QuestLinkHooks.onUpdateProfile = { name, goal, dob ->
+            scope.launch {
+                runCatching {
+                    repo.saveProfile(name.trim(), goal.trim(), dob.trim())
                     pushOnce(appCtx, repo, prefs)
                 }
             }
@@ -221,7 +324,7 @@ object UnifiedBridgeManager {
             }
         }
 
-        // Stream 1: QuestBlock -> UnifiedSnapshot + Mirror Quests into QuestPhone
+        // Stream 1: QuestBlock -> UnifiedSnapshot + Full Profile/Apps/Quests Sync into QuestPhone
         scope.launch {
             combine(
                 repo.player,
@@ -231,10 +334,26 @@ object UnifiedBridgeManager {
                 repo.coinLog,
             ) { player, tasks, focusLogs, blockedApps, coinLog ->
                 val achs = runCatching { repo.achievements.first() }.getOrDefault(emptyList())
+                val inv = runCatching { repo.inventory.first() }.getOrDefault(emptyList())
                 if (LauncherStore.isSyncEnabled(appCtx)) {
                     syncQuestBlockTasksToQuestPhone(tasks, qpQuestRepo)
+                    runCatching {
+                        qpUserRepo.applyFullSyncFromQuestBlock(
+                            coins = player.coins,
+                            streak = player.streak,
+                            xp = player.xp,
+                            level = player.level(),
+                            name = player.name,
+                            goal = player.goal,
+                            dob = player.dob,
+                            blockedPackages = blockedApps.filter { !it.isStudyApp }.map { it.packageName }.toSet(),
+                            studyPackages = blockedApps.filter { it.isStudyApp }.map { it.packageName }.toSet(),
+                            xpBoostUntil = player.xpBoostUntil,
+                            coinMultUntil = player.coinMultiplierUntil,
+                        )
+                    }
                 }
-                buildSnapshot(appCtx, prefs, repo, player, tasks, focusLogs, blockedApps, coinLog, achs)
+                buildSnapshot(appCtx, prefs, repo, player, tasks, focusLogs, blockedApps, coinLog, achs, inv)
             }.collect { snap ->
                 QuestLinkHooks.publishUnified(snap)
             }
@@ -338,7 +457,8 @@ object UnifiedBridgeManager {
         val apps = repo.blockedApps.first()
         val coins = repo.coinLog.first()
         val achs = repo.achievements.first()
-        QuestLinkHooks.publishUnified(buildSnapshot(ctx, prefs, repo, player, tasks, logs, apps, coins, achs))
+        val inv = repo.inventory.first()
+        QuestLinkHooks.publishUnified(buildSnapshot(ctx, prefs, repo, player, tasks, logs, apps, coins, achs, inv))
     }
 
     private fun dayKey(c: Calendar): String =
@@ -456,6 +576,43 @@ object UnifiedBridgeManager {
         return list to pct
     }
 
+    private fun resolveAppLabel(ctx: Context, pkg: String): String = runCatching {
+        val pm = ctx.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    }.getOrElse { pkg.substringAfterLast('.') }
+
+    private fun buildStarterTemplates(subjects: List<UnifiedSubjectProgress>): List<UnifiedQuestTemplate> {
+        val list = mutableListOf<UnifiedQuestTemplate>()
+        // Next unstudied NCERT chapter per subject
+        for (s in subjects) {
+            val nextCh = (1..s.total).firstOrNull { it !in s.studiedNumbers } ?: continue
+            list.add(
+                UnifiedQuestTemplate(
+                    id = "ch_${s.id}_$nextCh",
+                    title = "${s.name} Chapter $nextCh: read NCERT & solve exercises",
+                    note = "Next unstudied chapter in ${s.name} (${s.studied}/${s.total} done)",
+                    subject = if (s.name in setOf("Physics", "Chemistry", "Maths")) s.name else "Boards",
+                    difficulty = 2,
+                    isChapter = true,
+                )
+            )
+        }
+        // All 16 QuestBlock Starter Quests
+        STARTER_QUESTS.forEachIndexed { idx, q ->
+            list.add(
+                UnifiedQuestTemplate(
+                    id = "starter_$idx",
+                    title = q.title,
+                    note = q.note,
+                    subject = q.subject,
+                    difficulty = q.difficulty,
+                    isChapter = false,
+                )
+            )
+        }
+        return list
+    }
+
     private fun buildSnapshot(
         ctx: Context,
         prefs: Prefs,
@@ -466,12 +623,17 @@ object UnifiedBridgeManager {
         blockedApps: List<BlockedApp>,
         coinLog: List<CoinLog>,
         achievements: List<Achievement>,
+        inventory: List<InventoryItem>,
     ): UnifiedSnapshot {
         val now = System.currentTimeMillis()
         val today = dayNumber(now)
         val focusMinToday = focusLogs.filter { dayNumber(it.startedAt) == today }.sumOf { it.minutes }
         val focusTotalMin = (player.focusTotalMs / 60_000L).toInt().coerceAtLeast(focusLogs.sumOf { it.minutes })
         val focusRemMin = ((player.focusModeUntil - now).coerceAtLeast(0L) / 60_000L).toInt()
+        val focusAllowedApps = repo.focusAllowed().map { pkg ->
+            UnifiedAllowedApp(packageName = pkg, label = resolveAppLabel(ctx, pkg))
+        }
+
         val openList = tasks
             .filter { !it.done }
             .sortedWith(compareByDescending<TaskEntity> { it.priority }.thenBy { it.createdAt })
@@ -507,6 +669,26 @@ object UnifiedBridgeManager {
                     ratePer5 = if (it.ratePer5 > 0) it.ratePer5 else prefs.ratePer5,
                 )
             }
+
+        val ownedIds = inventory.map { it.itemId }.toSet()
+        val qbShopItems = ShopCatalog.items.map { item ->
+            val equipped = when (item.category) {
+                "cosmetic_frame" -> player.equippedFrame == item.id
+                "cosmetic_theme" -> player.equippedTheme == item.id
+                "cosmetic_badge" -> player.equippedBadge == item.id
+                else -> false
+            }
+            UnifiedShopItem(
+                id = item.id,
+                name = item.name,
+                description = item.description,
+                price = item.price,
+                category = item.category,
+                owned = item.id in ownedIds,
+                equipped = equipped,
+                isConsumable = item.isConsumable,
+            )
+        }
 
         val unlockedIds = achievements.map { it.id }.toSet()
         val badges = ACHIEVEMENTS_CATALOG.map {
@@ -550,18 +732,35 @@ object UnifiedBridgeManager {
             }
 
         val (subjects, syllabusPct) = readChapters(ctx)
+        val starterTemplates = buildStarterTemplates(subjects)
 
         return UnifiedSnapshot(
             linked = true,
             coins = player.coins,
             xp = player.xp,
+            level = player.level(),
             streak = player.streak,
+            playerName = player.name,
+            playerGoal = player.goal,
+            playerDob = player.dob,
+            xpBoostUntil = player.xpBoostUntil,
+            coinMultUntil = player.coinMultiplierUntil,
+            streakShieldUntil = player.streakShieldUntil,
+            equippedFrame = player.equippedFrame,
+            equippedTheme = player.equippedTheme,
+            equippedBadge = player.equippedBadge,
             focusMinToday = focusMinToday,
             focusTotalMin = focusTotalMin,
             focusActiveRemainingMin = focusRemMin,
+            focusModeUntil = player.focusModeUntil,
+            focusDurationMs = lastFocusDurationMs.coerceAtLeast((player.focusModeUntil - now).coerceAtLeast(60_000L)),
+            focusBonusCoins = repo.focusBonus(),
+            focusAllowedApps = focusAllowedApps,
             qbQuestsOpen = openList.size,
             qbQuestsDoneToday = doneToday,
             openQuestItems = openQuestItems,
+            starterTemplates = starterTemplates,
+            qbShopItems = qbShopItems,
             vaultLockedCount = lockedCount,
             vaultStudyCount = studyCount,
             unlockedApps = unlockedApps,

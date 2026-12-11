@@ -63,7 +63,14 @@ import androidx.core.graphics.toColorInt
 import androidx.navigation.NavController
 import neth.iecal.questphone.app.navigation.RootRoute
 import neth.iecal.questphone.data.IntegrationId
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.BorderStroke
 import neth.iecal.questphone.data.Template
+import nethical.questphone.core.core.utils.QuestLinkHooks
+import nethical.questphone.core.core.utils.UnifiedQuestTemplate
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,6 +89,23 @@ fun SelectFromTemplates(
     val showLoginRequiredDialog by viewModel.showLoginDialog.collectAsState()
 
     val keyboardController = LocalSoftwareKeyboardController.current
+    val unifiedSnap by QuestLinkHooks.unifiedState.collectAsState()
+    var qbSubjectFilter by remember { mutableStateOf("All") }
+    LaunchedEffect(Unit) { QuestLinkHooks.refreshUnified() }
+    val filteredQbTemplates = remember(unifiedSnap.starterTemplates, searchQuery, qbSubjectFilter) {
+        unifiedSnap.starterTemplates.filter { tpl ->
+            val matchSubj = when (qbSubjectFilter) {
+                "All" -> true
+                "Chapters" -> tpl.isChapter
+                else -> tpl.subject.equals(qbSubjectFilter, ignoreCase = true)
+            }
+            val matchQuery = searchQuery.isBlank() ||
+                tpl.title.contains(searchQuery, ignoreCase = true) ||
+                tpl.note.contains(searchQuery, ignoreCase = true) ||
+                tpl.subject.contains(searchQuery, ignoreCase = true)
+            matchSubj && matchQuery
+        }
+    }
     val context = LocalContext.current
     Scaffold(
         topBar = {
@@ -233,6 +257,49 @@ fun SelectFromTemplates(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                if (unifiedSnap.linked && unifiedSnap.starterTemplates.isNotEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "QUESTBLOCK OFFLINE TEMPLATES (${filteredQbTemplates.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(listOf("All", "Chapters", "Physics", "Chemistry", "Maths", "Boards", "General")) { subj ->
+                                    FilterChip(
+                                        selected = qbSubjectFilter == subj,
+                                        onClick = { qbSubjectFilter = subj },
+                                        label = { Text(subj) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    items(filteredQbTemplates, key = { it.id }) { tpl ->
+                        QuestBlockTemplateCard(
+                            template = tpl,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            onAdd = {
+                                QuestLinkHooks.addTemplateQuest(
+                                    title = tpl.title,
+                                    note = tpl.note,
+                                    subject = tpl.subject,
+                                    difficulty = tpl.difficulty,
+                                )
+                                Toast.makeText(context, "Added & synced: ${tpl.title}", Toast.LENGTH_SHORT).show()
+                            }
                         )
                     }
                 }
@@ -470,3 +537,60 @@ private fun ActivityCard(
     }
 }
 
+
+
+@Composable
+private fun QuestBlockTemplateCard(
+    template: UnifiedQuestTemplate,
+    modifier: Modifier = Modifier,
+    onAdd: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = if (template.isChapter) "NCERT CHAPTER · ${template.subject.uppercase()}" else template.subject.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary
+                )
+                Text(
+                    text = template.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = template.note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            FilledTonalButton(
+                onClick = onAdd,
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Add", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}

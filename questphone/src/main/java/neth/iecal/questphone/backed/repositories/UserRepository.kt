@@ -401,6 +401,89 @@ class UserRepository @Inject constructor(
         }
     }
 
+    fun applyFullSyncFromQuestBlock(
+        coins: Int,
+        streak: Int,
+        xp: Int,
+        level: Int,
+        name: String,
+        goal: String,
+        dob: String,
+        blockedPackages: Set<String>,
+        studyPackages: Set<String>,
+        xpBoostUntil: Long,
+        coinMultUntil: Long,
+    ) {
+        var changed = false
+        QuestLinkHooks.isSyncingFromQuestBlock = true
+        try {
+            if (userInfo.coins != coins) {
+                userInfo.coins = coins
+                coinsState.value = coins
+                changed = true
+            }
+            if (userInfo.streak.currentStreak != streak) {
+                userInfo.streak.currentStreak = streak
+                if (streak > userInfo.streak.longestStreak) {
+                    userInfo.streak.longestStreak = streak
+                }
+                currentStreakState.value = streak
+                changed = true
+            }
+            if (xp > 0 && userInfo.xp != xp) {
+                userInfo.xp = xp
+                changed = true
+            }
+            if (level >= 1 && userInfo.level != level) {
+                userInfo.level = level
+                changed = true
+            }
+            if (name.isNotBlank() && userInfo.full_name != name) {
+                userInfo.full_name = name
+                if (userInfo.username.isBlank()) userInfo.username = name
+                changed = true
+            }
+            if (goal.isNotBlank() && userInfo.profileClass != goal) {
+                userInfo.profileClass = goal
+                changed = true
+            }
+            if (dob.isNotBlank() && userInfo.profileDob != dob) {
+                userInfo.profileDob = dob
+                changed = true
+            }
+            if (blockedPackages.isNotEmpty() && userInfo.blockedAndroidPackages != blockedPackages) {
+                userInfo.blockedAndroidPackages = blockedPackages
+                changed = true
+            }
+            if (studyPackages.isNotEmpty() && userInfo.studyApps != studyPackages) {
+                userInfo.studyApps = studyPackages
+                changed = true
+            }
+            val now = System.currentTimeMillis()
+            if (xpBoostUntil > now) {
+                val mins = ((xpBoostUntil - now) / 60_000L).coerceAtLeast(1L)
+                val ts = java.time.LocalDateTime.now().plusMinutes(mins)
+                    .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-dd-MM-HH-mm"))
+                if (userInfo.active_boosts[InventoryItem.XP_BOOSTER] != ts) {
+                    userInfo.active_boosts[InventoryItem.XP_BOOSTER] = ts
+                    changed = true
+                }
+            }
+            if (coinMultUntil > now) {
+                val mins = ((coinMultUntil - now) / 60_000L).coerceAtLeast(1L)
+                val ts = java.time.LocalDateTime.now().plusMinutes(mins)
+                    .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-dd-MM-HH-mm"))
+                if (userInfo.active_boosts[InventoryItem.COIN_MULTIPLIER] != ts) {
+                    userInfo.active_boosts[InventoryItem.COIN_MULTIPLIER] = ts
+                    changed = true
+                }
+            }
+            if (changed) saveUserInfoSilent()
+        } finally {
+            QuestLinkHooks.isSyncingFromQuestBlock = false
+        }
+    }
+
     fun addCoins(addedCoins: Int, reason: String = "Quest reward"): Int {
         // Daily Coin Cap (Plugin Store spec §3): 150 GC/day max across all faucets
         val today = getCurrentDate()

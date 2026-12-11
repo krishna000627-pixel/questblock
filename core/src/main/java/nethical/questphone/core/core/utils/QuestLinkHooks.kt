@@ -85,17 +85,58 @@ data class UnifiedRules(
     val cultivationOn: Boolean = false,
 )
 
+data class UnifiedAllowedApp(
+    val packageName: String,
+    val label: String,
+)
+
+data class UnifiedQuestTemplate(
+    val id: String,
+    val title: String,
+    val note: String,
+    val subject: String,
+    val difficulty: Int,
+    val isChapter: Boolean = false,
+)
+
+data class UnifiedShopItem(
+    val id: String,
+    val name: String,
+    val description: String,
+    val price: Int,
+    val category: String,
+    val owned: Boolean,
+    val equipped: Boolean,
+    val isConsumable: Boolean,
+)
+
 data class UnifiedSnapshot(
     val linked: Boolean = false,
     val coins: Int = 0,
     val xp: Int = 0,
+    val level: Int = 1,
     val streak: Int = 0,
+    val playerName: String = "",
+    val playerGoal: String = "",
+    val playerDob: String = "",
+    val xpBoostUntil: Long = 0L,
+    val coinMultUntil: Long = 0L,
+    val streakShieldUntil: Long = 0L,
+    val equippedFrame: String = "",
+    val equippedTheme: String = "default",
+    val equippedBadge: String = "",
     val focusMinToday: Int = 0,
     val focusTotalMin: Int = 0,
     val focusActiveRemainingMin: Int = 0,
+    val focusModeUntil: Long = 0L,
+    val focusDurationMs: Long = 0L,
+    val focusBonusCoins: Int = 0,
+    val focusAllowedApps: List<UnifiedAllowedApp> = emptyList(),
     val qbQuestsOpen: Int = 0,
     val qbQuestsDoneToday: Int = 0,
     val openQuestItems: List<UnifiedQuestItem> = emptyList(),
+    val starterTemplates: List<UnifiedQuestTemplate> = emptyList(),
+    val qbShopItems: List<UnifiedShopItem> = emptyList(),
     val vaultLockedCount: Int = 0,
     val vaultStudyCount: Int = 0,
     val unlockedApps: List<UnifiedUnlockedApp> = emptyList(),
@@ -164,6 +205,27 @@ object QuestLinkHooks {
 
     @Volatile
     var onStartFocus: ((minutes: Int) -> Unit)? = null
+
+    @Volatile
+    var onStartFocusWithApps: ((durationMs: Long, allowedPkgs: Set<String>, strict: Boolean) -> Unit)? = null
+
+    @Volatile
+    var onAbandonFocus: (() -> Unit)? = null
+
+    @Volatile
+    var onSetFocusAllowedApps: ((allowedPkgs: Set<String>) -> Unit)? = null
+
+    @Volatile
+    var onAddTemplateQuest: ((title: String, note: String, subject: String, difficulty: Int) -> Unit)? = null
+
+    @Volatile
+    var onBuyQbShopItem: ((itemId: String, onResult: (Boolean) -> Unit) -> Unit)? = null
+
+    @Volatile
+    var onEquipQbShopItem: ((itemId: String, onResult: (Boolean) -> Unit) -> Unit)? = null
+
+    @Volatile
+    var onUpdateProfile: ((name: String, goal: String, dob: String) -> Unit)? = null
 
     @Volatile
     var onRelockApp: ((pkg: String) -> Unit)? = null
@@ -238,6 +300,34 @@ object QuestLinkHooks {
 
     fun startFocus(minutes: Int) {
         onStartFocus?.invoke(minutes)
+    }
+
+    fun startFocusWithApps(durationMs: Long, allowedPkgs: Set<String>, strict: Boolean = true) {
+        onStartFocusWithApps?.invoke(durationMs, allowedPkgs, strict)
+    }
+
+    fun abandonFocus() {
+        onAbandonFocus?.invoke()
+    }
+
+    fun setFocusAllowedApps(allowedPkgs: Set<String>) {
+        onSetFocusAllowedApps?.invoke(allowedPkgs)
+    }
+
+    fun addTemplateQuest(title: String, note: String, subject: String, difficulty: Int = 1) {
+        onAddTemplateQuest?.invoke(title, note, subject, difficulty)
+    }
+
+    fun buyQbShopItem(itemId: String, onResult: (Boolean) -> Unit = {}) {
+        onBuyQbShopItem?.invoke(itemId, onResult)
+    }
+
+    fun equipQbShopItem(itemId: String, onResult: (Boolean) -> Unit = {}) {
+        onEquipQbShopItem?.invoke(itemId, onResult)
+    }
+
+    fun updateProfile(name: String, goal: String, dob: String) {
+        onUpdateProfile?.invoke(name, goal, dob)
     }
 
     fun relockApp(pkg: String) {

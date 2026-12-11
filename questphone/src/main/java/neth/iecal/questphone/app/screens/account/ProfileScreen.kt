@@ -39,6 +39,10 @@ import neth.iecal.questphone.app.screens.game.InventoryBox
 import neth.iecal.questphone.app.screens.launcher.CultivationCard
 import neth.iecal.questphone.app.theme.LocalCustomTheme
 import neth.iecal.questphone.backed.repositories.UserRepository
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import nethical.questphone.core.core.utils.QuestLinkHooks
 import nethical.questphone.data.xpToLevelUp
 import javax.inject.Inject
 
@@ -66,7 +70,7 @@ class ProfileViewModel @Inject constructor(
     fun saveUserInfo() = userRepository.saveUserInfo()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(navController: NavController, viewModel: ProfileViewModel = hiltViewModel()) {
     val context = LocalContext.current
@@ -85,6 +89,9 @@ fun ProfileScreen(navController: NavController, viewModel: ProfileViewModel = hi
     val avatarPrefs = remember { context.getSharedPreferences("qp_profile_avatar", Context.MODE_PRIVATE) }
     var selectedAvatarId by remember { mutableIntStateOf(avatarPrefs.getInt("avatar_id", 0).coerceIn(0, MEDIEVAL_AVATARS.lastIndex)) }
     var showAvatarPicker by remember { mutableStateOf(false) }
+    val unifiedSnap by QuestLinkHooks.unifiedState.collectAsState()
+    var showEditUnifiedProfile by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { QuestLinkHooks.refreshUnified() }
 
     val activeAvatar = MEDIEVAL_AVATARS[selectedAvatarId]
     val nextLevelXp = remember(userInfo.level) { xpToLevelUp(userInfo.level + 1).coerceAtLeast(1) }
@@ -297,6 +304,117 @@ fun ProfileScreen(navController: NavController, viewModel: ProfileViewModel = hi
                 streak = streak
             )
 
+            // Unified QuestBlock Profile, Boosters & Badges
+            if (unifiedSnap.linked) {
+                val nowMs = System.currentTimeMillis()
+                val unlockedBadges = unifiedSnap.badges.filter { it.unlocked }
+                val activeBoosts = buildList {
+                    if (unifiedSnap.xpBoostUntil > nowMs) {
+                        add("XP 2x (${((unifiedSnap.xpBoostUntil - nowMs) / 60_000L).coerceAtLeast(1)}m)")
+                    }
+                    if (unifiedSnap.coinMultUntil > nowMs) {
+                        add("Coins 1.5x (${((unifiedSnap.coinMultUntil - nowMs) / 60_000L).coerceAtLeast(1)}m)")
+                    }
+                    if (unifiedSnap.streakShieldUntil > nowMs) {
+                        add("Streak Shield (${((unifiedSnap.streakShieldUntil - nowMs) / 3_600_000L).coerceAtLeast(1)}h)")
+                    }
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = scheme.surface,
+                    border = BorderStroke(1.dp, scheme.outline.copy(alpha = 0.2f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "UNIFIED PROFILE & BADGES",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.primary,
+                                letterSpacing = 1.sp
+                            )
+                            TextButton(
+                                onClick = { showEditUnifiedProfile = true },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Text("Edit Synced Profile", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        Text(
+                            text = buildString {
+                                append(unifiedSnap.playerName.ifBlank { userInfo.full_name.ifBlank { "Student" } })
+                                val goal = unifiedSnap.playerGoal.ifBlank { userInfo.profileClass }
+                                if (goal.isNotBlank()) append(" · $goal")
+                                val dob = unifiedSnap.playerDob.ifBlank { userInfo.profileDob }
+                                if (dob.isNotBlank()) append(" · DOB $dob")
+                            },
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.onSurface
+                        )
+
+                        if (activeBoosts.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                activeBoosts.forEach { b ->
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = scheme.primary.copy(alpha = 0.14f)
+                                    ) {
+                                        Text(
+                                            text = b,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = scheme.primary,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Badges Unlocked: ${unlockedBadges.size}/${unifiedSnap.badges.size}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurfaceVariant
+                        )
+                        if (unlockedBadges.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                unlockedBadges.forEach { badge ->
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = scheme.surfaceVariant.copy(alpha = 0.7f)
+                                    ) {
+                                        Text(
+                                            text = badge.title,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = scheme.onSurface,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Inventory
             InventoryBox(navController = navController)
 
@@ -376,6 +494,58 @@ fun ProfileScreen(navController: NavController, viewModel: ProfileViewModel = hi
             confirmButton = {
                 TextButton(onClick = { showAvatarPicker = false }) {
                     Text("Done", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+    }
+    if (showEditUnifiedProfile) {
+        var nameInput by remember { mutableStateOf(unifiedSnap.playerName.ifBlank { userInfo.full_name }) }
+        var goalInput by remember { mutableStateOf(unifiedSnap.playerGoal.ifBlank { userInfo.profileClass }) }
+        var dobInput by remember { mutableStateOf(unifiedSnap.playerDob.ifBlank { userInfo.profileDob }) }
+        AlertDialog(
+            onDismissRequest = { showEditUnifiedProfile = false },
+            containerColor = scheme.surface,
+            title = { Text("Edit Unified Profile", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = { nameInput = it },
+                        label = { Text("Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = goalInput,
+                        onValueChange = { goalInput = it },
+                        label = { Text("Goal / Class") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = dobInput,
+                        onValueChange = { dobInput = it },
+                        label = { Text("Date of Birth") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    userInfo.full_name = nameInput.trim()
+                    userInfo.profileClass = goalInput.trim()
+                    userInfo.profileDob = dobInput.trim()
+                    viewModel.saveUserInfo()
+                    QuestLinkHooks.updateProfile(nameInput.trim(), goalInput.trim(), dobInput.trim())
+                    showEditUnifiedProfile = false
+                }) {
+                    Text("Save & Sync")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditUnifiedProfile = false }) {
+                    Text("Cancel")
                 }
             }
         )
