@@ -270,7 +270,7 @@ object AutoMirrorEngine {
         tasksWithSteps.forEach { (t, steps) ->
             // Include all active tasks + tasks completed today so completion state mirrors 1:1
             val doneToday = (t.done && t.lastDoneDay == today) || t.lastDoneDay == today
-            if (t.done && !doneToday) return@forEach
+            if (t.done && !doneToday && t.questType == "onetime") return@forEach
             val key = normKey(t.title)
             if (key.isBlank() || !emittedKeys.add(key)) return@forEach
             val stepsArr = JSONArray()
@@ -487,7 +487,20 @@ object AutoMirrorEngine {
                             List(stepsArr.length()) { idx -> stepsArr.optString(idx) }.filter { it.isNotBlank() }
                         } else emptyList()
 
-                        if (localEntry == null || remoteUpdatedAt > localUpdatedAt || (doneToday && localEntry.first.lastDoneDay != today)) {
+                        val typeOrConfigDrifted = localEntry != null && (
+                            localEntry.first.questType != questType ||
+                                localEntry.first.difficulty != difficulty ||
+                                localEntry.first.daysMask != daysMask ||
+                                localEntry.first.challengeDays != challengeDays ||
+                                localEntry.first.isTimerQuest != isFocus ||
+                                (questType == "routine" && localEntry.second.map { it.title } != steps)
+                            )
+                        val shouldApply = localEntry == null ||
+                            remoteUpdatedAt > localUpdatedAt ||
+                            (doneToday && localEntry.first.lastDoneDay != today) ||
+                            (typeOrConfigDrifted && remoteUpdatedAt >= localUpdatedAt)
+
+                        if (shouldApply) {
                             repo.mirrorQuestFromRemote(
                                 existing = localEntry?.first,
                                 title = title,
@@ -503,7 +516,7 @@ object AutoMirrorEngine {
                                 doneToday = doneToday,
                                 todayDay = today,
                             )
-                            recordQuestUpdated(ctx, key, maxOf(remoteUpdatedAt, System.currentTimeMillis()))
+                            recordQuestUpdated(ctx, key, if (remoteUpdatedAt > 0L) remoteUpdatedAt else System.currentTimeMillis())
                             if (doneToday && questType == "routine") {
                                 UnifiedRulesStore.markRoutineDoneToday(ctx, today)
                             }

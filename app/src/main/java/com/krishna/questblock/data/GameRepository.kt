@@ -375,21 +375,32 @@ class GameRepository @Inject constructor(
         doneToday: Boolean,
         todayDay: Long,
     ) {
+        val normType = questType.lowercase().ifBlank { if (isTimerQuest) "focus" else "daily" }
+        val recurring = normType != "onetime"
+        val recurKind = when (normType) {
+            "weekly" -> "weekly"
+            "onetime" -> ""
+            else -> "daily"
+        }
+        val normChallengeDays = if (normType == "challenge") challengeDays.coerceAtLeast(7) else 0
+        val normTimer = isTimerQuest || normType == "focus"
+        val normDurationMs = if (normTimer) timerDurationMs.coerceAtLeast(5 * 60_000L) else 0L
+
         val id = if (existing == null) {
             taskDao.insert(
                 TaskEntity(
                     title = title,
                     notes = notes,
-                    difficulty = difficulty,
+                    difficulty = difficulty.coerceIn(1, 3),
                     category = category,
-                    isRecurring = questType == "daily" || questType == "weekly",
-                    recurType = if (questType == "weekly") "weekly" else if (questType == "daily") "daily" else "",
-                    isTimerQuest = isTimerQuest,
-                    timerDurationMs = timerDurationMs,
+                    isRecurring = recurring,
+                    recurType = recurKind,
+                    isTimerQuest = normTimer,
+                    timerDurationMs = normDurationMs,
                     daysMask = daysMask,
-                    questType = questType,
-                    challengeDays = challengeDays,
-                    done = doneToday && questType == "onetime",
+                    questType = normType,
+                    challengeDays = normChallengeDays,
+                    done = doneToday && normType == "onetime",
                     lastDoneDay = if (doneToday) todayDay else 0L,
                     completedAt = if (doneToday) System.currentTimeMillis() else null,
                 )
@@ -398,25 +409,34 @@ class GameRepository @Inject constructor(
             val updated = existing.copy(
                 title = title,
                 notes = notes,
-                difficulty = difficulty,
+                difficulty = difficulty.coerceIn(1, 3),
                 category = category,
-                isRecurring = questType == "daily" || questType == "weekly",
-                recurType = if (questType == "weekly") "weekly" else if (questType == "daily") "daily" else "",
-                isTimerQuest = isTimerQuest,
-                timerDurationMs = timerDurationMs,
+                isRecurring = recurring,
+                recurType = recurKind,
+                isTimerQuest = normTimer,
+                timerDurationMs = normDurationMs,
                 daysMask = daysMask,
-                questType = questType,
-                challengeDays = challengeDays,
-                done = if (doneToday && questType == "onetime") true else existing.done,
+                questType = normType,
+                challengeDays = normChallengeDays,
+                done = if (doneToday && normType == "onetime") true else if (normType != "onetime") false else existing.done,
                 lastDoneDay = if (doneToday) todayDay else existing.lastDoneDay,
                 completedAt = if (doneToday && existing.completedAt == null) System.currentTimeMillis() else existing.completedAt,
             )
             taskDao.update(updated)
             existing.id
         }
-        if (questType == "routine" && steps.isNotEmpty()) {
+        if (normType == "routine") {
+            val prevSteps = subTaskDao.getAll(id)
             subTaskDao.deleteAll(id)
-            steps.forEach { s -> subTaskDao.insert(SubTask(taskId = id, title = s, done = doneToday)) }
+            steps.forEach { step ->
+                val clean = step.trim()
+                if (clean.isNotEmpty()) {
+                    val wasDone = doneToday || prevSteps.any { it.title.equals(clean, ignoreCase = true) && it.done }
+                    subTaskDao.insert(SubTask(taskId = id, title = clean, done = wasDone))
+                }
+            }
+        } else if (existing?.questType == "routine") {
+            subTaskDao.deleteAll(id)
         }
     }
 
