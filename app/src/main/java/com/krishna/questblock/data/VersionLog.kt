@@ -3,6 +3,10 @@ package com.krishna.questblock.data
 data class VersionEntry(val version: String, val headline: String, val items: List<String>)
 
 val VERSION_LOG: List<VersionEntry> = listOf(
+    VersionEntry("327.0.0", "Fix activeTasks compile reference in GameRepository",
+        listOf(
+            "Added activeTasks Flow property on GameRepository filtering incomplete quests for QuestPhone sync",
+        )),
     VersionEntry("326.0.0", "Mutual launcher auto-yield with QuestPhone & compile fix",
         listOf(
             "Fixed missing Compose sp unit import in SettingsScreen.kt for clean CI builds",

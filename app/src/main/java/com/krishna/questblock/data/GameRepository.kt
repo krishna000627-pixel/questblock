@@ -99,6 +99,7 @@ class GameRepository @Inject constructor(
     @ApplicationContext private val ctx: Context,
 ) {
     val tasks: Flow<List<TaskEntity>> = taskDao.observeAll()
+    val activeTasks: Flow<List<TaskEntity>> = tasks.map { list -> list.filter { !it.done } }
     val blockedApps: Flow<List<BlockedApp>> = appDao.observeAll()
     val recentUnlocks: Flow<List<UnlockEvent>> = unlockEventDao.observeRecent()
     val totalCoinsSpent: Flow<Int?> = unlockEventDao.observeTotalSpent()
