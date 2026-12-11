@@ -40,7 +40,7 @@ class AttendanceViewModel @Inject constructor(private val repo: GameRepository) 
 private const val SCHOOL_COINS = 5
 private const val COACHING_COINS = 3
 private fun rewardFor(what: String) = if (what == "s") SCHOOL_COINS else COACHING_COINS
-private fun labelFor(what: String) = when (what) { "s" -> "School"; "c1" -> "Coaching 1"; else -> "Coaching 2" }
+private fun labelFor(what: String) = when (what) { "s" -> "School"; else -> "Coaching" }
 
 /** School (once a day) and coaching (two classes a day) attendance. Saved on the phone as att_<yyyymmdd>_<s|c1|c2> = P or A. */
 @Composable
@@ -76,13 +76,15 @@ fun AttendanceScreen(onBack: () -> Unit, vm: AttendanceViewModel = hiltViewModel
             vm.coins(reward - given, (if (reward > given) "Present: " else "Changed: ") + labelFor(what) + " " + day.substring(6, 8) + "/" + day.substring(4, 6))
             if (reward == 0) e.remove("attcoin_${day}_$what") else e.putInt("attcoin_${day}_$what", reward)
         }
-        e.apply(); tick++
+        e.apply()
+        com.krishna.questblock.data.AutoMirrorEngine.recordStudyUpdated(ctx)
+        com.krishna.questblock.data.AutoMirrorEngine.notifyLocalChange(ctx); tick++
     }
 
     // coins for today's slots that were marked Present before attendance coins existed (once per slot)
     LaunchedEffect(Unit) {
         val e = sp.edit(); var changed = false
-        listOf("s", "c1", "c2").forEach { what ->
+        listOf("s", "c1").forEach { what ->
             if (get(todayKey, what) == "P" && sp.getInt("attcoin_${todayKey}_$what", 0) == 0 && !sp.getBoolean("attdone_${todayKey}_$what", false)) {
                 vm.coins(rewardFor(what), "Present: " + labelFor(what) + " " + todayKey.substring(6, 8) + "/" + todayKey.substring(4, 6))
                 e.putInt("attcoin_${todayKey}_$what", rewardFor(what)); e.putBoolean("attdone_${todayKey}_$what", true); changed = true
@@ -104,7 +106,7 @@ fun AttendanceScreen(onBack: () -> Unit, vm: AttendanceViewModel = hiltViewModel
         if (day < startDay) return@forEach
         val inMonth = day.startsWith(monthPrefix)
         if (what == "s") { if (v == "P") { sP++; if (inMonth) msP++ } else if (v == "A") { sA++; if (inMonth) msA++ } }
-        else if (what == "c1" || what == "c2") { if (v == "P") { cP++; if (inMonth) mcP++ } else if (v == "A") { cA++; if (inMonth) mcA++ } }
+        else if (what == "c1") { if (v == "P") { cP++; if (inMonth) mcP++ } else if (v == "A") { cA++; if (inMonth) mcA++ } }
     }
     fun pct(p: Int, a: Int) = if (p + a == 0) "-" else "${p * 100 / (p + a)}%"
     val unused = refresh
@@ -143,10 +145,10 @@ fun AttendanceScreen(onBack: () -> Unit, vm: AttendanceViewModel = hiltViewModel
                 Text(SimpleDateFormat("EEE, d MMM yyyy", Locale.getDefault()).format(selCal.time),
                     color = ColorText, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 if (selected == todayKey) TextButton(onClick = {
-                    set(selected, "s", "P"); set(selected, "c1", "P"); set(selected, "c2", "P")
+                    set(selected, "s", "P"); set(selected, "c1", "P")
                 }) { Text("All present") }
             }
-            listOf("s" to "\uD83C\uDFEB School", "c1" to "\uD83D\uDCDA Coaching 1", "c2" to "\uD83D\uDCDA Coaching 2").forEach { (what, label) ->
+            listOf("s" to "\uD83C\uDFEB School", "c1" to "\uD83D\uDCDA Coaching").forEach { (what, label) ->
                 val cur = eff(selected, what)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(label, color = ColorText, modifier = Modifier.weight(1f))
@@ -175,7 +177,7 @@ fun AttendanceScreen(onBack: () -> Unit, vm: AttendanceViewModel = hiltViewModel
             if (selected >= todayKey) Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = {
-                    set(selected, "s", "L"); set(selected, "c1", "L"); set(selected, "c2", "L")
+                    set(selected, "s", "L"); set(selected, "c1", "L")
                 }) { Text("All leave", color = ColorMuted) }
             }
         }
@@ -203,7 +205,7 @@ fun AttendanceScreen(onBack: () -> Unit, vm: AttendanceViewModel = hiltViewModel
                     week.forEach { d ->
                         if (d == 0) { Spacer(Modifier.weight(1f)) } else {
                             val key = monthPrefix + String.format(Locale.US, "%02d", d)
-                            val vals = listOf(eff(key, "s"), get(key, "c1"), get(key, "c2"))
+                            val vals = listOf(eff(key, "s"), get(key, "c1"))
                             val counted = vals.filter { it != "L" }
                             val pN = vals.count { it == "P" }
                             val aN = vals.count { it == "A" }
