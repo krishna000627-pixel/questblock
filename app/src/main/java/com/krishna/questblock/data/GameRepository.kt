@@ -162,6 +162,8 @@ class GameRepository @Inject constructor(
                 currentXp = p?.xp ?: 0,
                 currentStreak = p?.streak ?: 0,
             )
+            AutoMirrorEngine.recordCoinsUpdated(ctx)
+            AutoMirrorEngine.notifyLocalChange(ctx)
         }
     }
 
@@ -311,8 +313,8 @@ class GameRepository @Inject constructor(
         return true
     }
 
-    /** Adopts an active Focus Pomodoro started on QuestPhone so both apps enforce the same end time. */
-    suspend fun applyRemoteFocusState(untilMs: Long, title: String, strict: Boolean) {
+    /** Adopts a Focus Pomodoro state (start or stop) mirrored from QuestPhone. */
+    suspend fun applyRemoteFocusState(untilMs: Long, title: String, strict: Boolean, allowClear: Boolean = false) {
         UnifiedRulesStore.saveSharedFocus(ctx, untilMs, title, strict)
         val p = playerDao.get() ?: Player()
         val now = System.currentTimeMillis()
@@ -320,7 +322,108 @@ class GameRepository @Inject constructor(
             playerDao.upsert(p.copy(focusModeUntil = untilMs))
             prefs.focusUntilCache = untilMs
             if (strict) prefs.focusStrict = true
+        } else if (allowClear && untilMs <= now && p.focusModeUntil > now) {
+            playerDao.upsert(p.copy(focusModeUntil = 0L, focusQuestId = -1L))
+            prefs.focusUntilCache = 0L
         }
+    }
+
+    suspend fun getAllTasksWithSteps(): List<Pair<TaskEntity, List<SubTask>>> {
+        val all = tasks.first()
+        return all.map { t -> t to subTaskDao.getAll(t.id) }
+    }
+
+    suspend fun getBlockedPackagesSet(): Set<String> =
+        blockedApps.first().filter { !it.isStudyApp }.map { it.packageName }.toSet()
+
+    suspend fun syncPlayerProgress(remoteXp: Int, remoteStreak: Int, remoteLastDay: Long): Boolean {
+        val p = playerDao.get() ?: Player()
+        val nextXp = maxOf(p.xp, remoteXp)
+        val nextStreak = maxOf(p.streak, remoteStreak)
+        val nextDay = maxOf(p.lastCompletionDay, remoteLastDay)
+        if (nextXp == p.xp && nextStreak == p.streak && nextDay == p.lastCompletionDay) return false
+        playerDao.upsert(p.copy(xp = nextXp, streak = nextStreak, lastCompletionDay = nextDay))
+        return true
+    }
+
+    suspend fun mirrorBlockedPackages(packages: Set<String>) {
+        val current = blockedApps.first().filter { !it.isStudyApp }.map { it.packageName }.toSet()
+        val pm = ctx.packageManager
+        for (pkg in packages - current) {
+            val label = runCatching {
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            }.getOrDefault(pkg)
+            appDao.upsert(BlockedApp(packageName = pkg, label = label))
+        }
+        for (pkg in current - packages) {
+            appDao.delete(pkg)
+        }
+    }
+
+    suspend fun mirrorQuestFromRemote(
+        existing: TaskEntity?,
+        title: String,
+        notes: String,
+        category: String,
+        difficulty: Int,
+        questType: String,
+        isTimerQuest: Boolean,
+        timerDurationMs: Long,
+        daysMask: Int,
+        challengeDays: Int,
+        steps: List<String>,
+        doneToday: Boolean,
+        todayDay: Long,
+    ) {
+        val id = if (existing == null) {
+            taskDao.insert(
+                TaskEntity(
+                    title = title,
+                    notes = notes,
+                    difficulty = difficulty,
+                    category = category,
+                    isRecurring = questType == "daily" || questType == "weekly",
+                    recurType = if (questType == "weekly") "weekly" else if (questType == "daily") "daily" else "",
+                    isTimerQuest = isTimerQuest,
+                    timerDurationMs = timerDurationMs,
+                    daysMask = daysMask,
+                    questType = questType,
+                    challengeDays = challengeDays,
+                    done = doneToday && questType == "onetime",
+                    lastDoneDay = if (doneToday) todayDay else 0L,
+                    completedAt = if (doneToday) System.currentTimeMillis() else null,
+                )
+            )
+        } else {
+            val updated = existing.copy(
+                title = title,
+                notes = notes,
+                difficulty = difficulty,
+                category = category,
+                isRecurring = questType == "daily" || questType == "weekly",
+                recurType = if (questType == "weekly") "weekly" else if (questType == "daily") "daily" else "",
+                isTimerQuest = isTimerQuest,
+                timerDurationMs = timerDurationMs,
+                daysMask = daysMask,
+                questType = questType,
+                challengeDays = challengeDays,
+                done = if (doneToday && questType == "onetime") true else existing.done,
+                lastDoneDay = if (doneToday) todayDay else existing.lastDoneDay,
+                completedAt = if (doneToday && existing.completedAt == null) System.currentTimeMillis() else existing.completedAt,
+            )
+            taskDao.update(updated)
+            existing.id
+        }
+        if (questType == "routine" && steps.isNotEmpty()) {
+            subTaskDao.deleteAll(id)
+            steps.forEach { s -> subTaskDao.insert(SubTask(taskId = id, title = s, done = doneToday)) }
+        }
+    }
+
+    suspend fun deleteQuestFromRemote(task: TaskEntity) {
+        cancelReminder(task.id)
+        subTaskDao.deleteAll(task.id)
+        taskDao.delete(task)
     }
 
     suspend fun pushQuestsToQuestPhone(): Int {
@@ -361,6 +464,8 @@ class GameRepository @Inject constructor(
             d.steps.map { it.trim() }.filter { it.isNotEmpty() }.forEach { subTaskDao.insert(SubTask(taskId = id, title = it)) }
         taskDao.get(id)?.let { scheduleReminder(it) }
         com.krishna.questblock.ui.chapterQuestAdded(ctx, d.title)
+        AutoMirrorEngine.recordQuestUpdated(ctx, d.title)
+        AutoMirrorEngine.notifyLocalChange(ctx)
         return id
     }
 
@@ -385,6 +490,8 @@ class GameRepository @Inject constructor(
         }
         cancelReminder(id)
         scheduleReminder(updated)
+        AutoMirrorEngine.recordQuestUpdated(ctx, updated.title)
+        AutoMirrorEngine.notifyLocalChange(ctx)
     }
 
     // ── Reminders ─────────────────────────────────────────────────────────
@@ -510,6 +617,8 @@ class GameRepository @Inject constructor(
         subTaskDao.deleteAll(task.id)
         taskDao.delete(task)
         if (!task.done) com.krishna.questblock.ui.chapterQuestEnded(ctx, task.title, false)
+        AutoMirrorEngine.recordQuestDeleted(ctx, task.title)
+        AutoMirrorEngine.notifyLocalChange(ctx)
     }
 
     suspend fun completeTask(task: TaskEntity) {
@@ -605,6 +714,9 @@ class GameRepository @Inject constructor(
             if (soundLevelUp) com.krishna.questblock.util.SystemEvents.levelUp(newLevel)
             com.krishna.questblock.util.SystemEvents.questDone(qdCoins, qdXp)
             com.krishna.questblock.ui.chapterQuestEnded(ctx, task.title, true)
+            QuestPhoneBridge.broadcastCompletion(ctx, task.questType, task.title)
+            AutoMirrorEngine.recordQuestUpdated(ctx, task.title)
+            AutoMirrorEngine.notifyLocalChange(ctx)
         }
     }
 
@@ -685,7 +797,11 @@ class GameRepository @Inject constructor(
         prefs.focusStrict = true
         prefs.focusIsTest = isTest
         prefs.focusUntilCache = end
-        if (!isTest) QuestPhoneBridge.broadcastFocusState(ctx, end, task?.title ?: "Focus Pomodoro", prefs.focusStrict)
+        if (!isTest) {
+            QuestPhoneBridge.broadcastFocusState(ctx, end, task?.title ?: "Focus Pomodoro", prefs.focusStrict)
+            AutoMirrorEngine.recordFocusUpdated(ctx)
+            AutoMirrorEngine.notifyLocalChange(ctx)
+        }
         if (prefs.focusLastStudyPkg !in prefs.focusSuitcaseList()) prefs.focusLastStudyPkg = ""
         com.krishna.questblock.util.MusicLog.stopMediaForFocus()
         playerDao.upsert(p.copy(focusModeUntil = end, focusQuestId = task?.id ?: -1L, focusTotalMs = durationMs))
@@ -703,6 +819,9 @@ class GameRepository @Inject constructor(
         prefs.focusStrict = false
         prefs.focusIsTest = false
         prefs.focusUntilCache = 0L
+        QuestPhoneBridge.broadcastFocusState(ctx, 0L, "", false)
+        AutoMirrorEngine.recordFocusUpdated(ctx)
+        AutoMirrorEngine.notifyLocalChange(ctx)
         var questId = -1L
         var end = 0L
         var total = 0L
@@ -799,7 +918,7 @@ class GameRepository @Inject constructor(
     suspend fun setBlocked(pkg: String, label: String, blocked: Boolean): Boolean {
         if (blocked) appDao.upsert((appDao.get(pkg) ?: BlockedApp(packageName = pkg, label = label)).copy(isStudyApp = false))
         else appDao.delete(pkg)
-        return true
+        AutoMirrorEngine.recordBlockedUpdated(ctx); AutoMirrorEngine.notifyLocalChange(ctx); return true
     }
     /** One-time starter Vault (v102): locks games and time-sink apps, marks PW as a study app. Skips apps already in the Vault. */
     suspend fun seedStarterVault(labels: Map<String, String>) {

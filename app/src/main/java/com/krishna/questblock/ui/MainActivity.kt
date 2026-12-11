@@ -45,6 +45,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppName.inForeground = true
+        com.krishna.questblock.data.AutoMirrorEngine.init(this)
+        com.krishna.questblock.data.AutoMirrorEngine.triggerSync(this, debounceMs = 150L)
     }
 
     override fun onStop() {

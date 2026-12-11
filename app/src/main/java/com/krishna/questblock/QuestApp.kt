@@ -69,7 +69,9 @@ class QuestApp : Application() {
                     }
                     mig.edit().putBoolean("starter_chalk_v291", true).apply()
                 }
-                // v325: flush pending coin sync outbox and refresh QuestPhone peer status on startup
+                // v330: start zero-touch live Auto-Mirror observer & immediate crash-proof sync
+                com.krishna.questblock.data.AutoMirrorEngine.init(this@QuestApp)
+                com.krishna.questblock.data.AutoMirrorEngine.triggerSync(this@QuestApp, debounceMs = 300L)
                 repo.syncWithQuestPhone()
             }
         }

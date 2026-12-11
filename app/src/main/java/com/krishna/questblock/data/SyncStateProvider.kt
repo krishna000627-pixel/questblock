@@ -5,16 +5,19 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Force-kill-proof sync ContentProvider for QuestBlock.
+ * Force-kill-proof & crash-proof sync ContentProvider for QuestBlock.
  *
- * Even if QuestPhone missed broadcasts while force-stopped, calling `get_state` on
- * `content://com.krishna.questblock.syncprovider` lets QuestPhone pull QuestBlock's
- * authoritative snapshot (coins, pending outbox events, unified rules, active Focus session,
- * and yield state) and call `ack_events` to drain acknowledged outbox items.
+ * Supports atomic bidirectional `mirror_exchange`: even if QuestBlock was completely
+ * dead or crashed, Android wakes this provider on demand, merges QuestPhone's full
+ * canonical state into QuestBlock, and returns QuestBlock's freshly merged snapshot
+ * in the exact same IPC call.
  */
 class SyncStateProvider : ContentProvider() {
 
@@ -22,6 +25,7 @@ class SyncStateProvider : ContentProvider() {
         const val AUTHORITY = "com.krishna.questblock.syncprovider"
         const val METHOD_GET_STATE = "get_state"
         const val METHOD_ACK_EVENTS = "ack_events"
+        const val METHOD_MIRROR_EXCHANGE = AutoMirrorEngine.METHOD_MIRROR_EXCHANGE
         const val KEY_STATE_JSON = "state_json"
         const val KEY_ACK_IDS_JSON = "ack_ids_json"
     }
@@ -31,6 +35,18 @@ class SyncStateProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         val ctx = context?.applicationContext ?: return null
         return when (method) {
+            METHOD_MIRROR_EXCHANGE -> {
+                val incoming = extras?.getString(AutoMirrorEngine.KEY_SNAPSHOT_JSON) ?: arg.orEmpty()
+                val replyJson = runCatching {
+                    runBlocking(Dispatchers.IO) {
+                        withTimeoutOrNull(8_000L) {
+                            AutoMirrorEngine.handleIncomingMirrorCall(ctx, incoming)
+                        }
+                    }
+                }.getOrNull().orEmpty()
+                Bundle().apply { putString(AutoMirrorEngine.KEY_REPLY_JSON, replyJson) }
+            }
+
             METHOD_GET_STATE -> {
                 val outbox = QuestPhoneBridge.getOutbox(ctx)
                 val outArr = JSONArray()

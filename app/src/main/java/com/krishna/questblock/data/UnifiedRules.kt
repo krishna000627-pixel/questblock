@@ -205,6 +205,7 @@ object UnifiedRulesStore {
         _profile.value = stamped
         if (broadcast) {
             QuestPhoneBridge.broadcastRules(ctx, stamped)
+            AutoMirrorEngine.notifyLocalChange(ctx)
         }
         return stamped
     }
