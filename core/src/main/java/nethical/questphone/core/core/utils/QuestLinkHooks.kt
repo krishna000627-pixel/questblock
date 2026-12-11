@@ -32,6 +32,57 @@ data class UnifiedSubjectProgress(
     val taught: Int,
     val copyDone: Int,
     val total: Int,
+    val studiedNumbers: Set<Int> = emptySet(),
+)
+
+data class UnifiedQuestItem(
+    val id: Long,
+    val title: String,
+    val category: String,
+    val rewardCoins: Int,
+    val priority: Int,
+)
+
+data class UnifiedUnlockedApp(
+    val packageName: String,
+    val label: String,
+    val remainingMin: Int,
+)
+
+data class UnifiedVaultApp(
+    val packageName: String,
+    val label: String,
+    val isStudyApp: Boolean,
+    val unlockedRemainingMin: Int,
+    val ratePer5: Int,
+)
+
+data class UnifiedCoinEntry(
+    val amount: Int,
+    val source: String,
+    val detail: String,
+    val timestamp: Long,
+)
+
+data class UnifiedBadge(
+    val id: String,
+    val title: String,
+    val description: String,
+    val unlocked: Boolean,
+)
+
+data class UnifiedIdea(
+    val text: String,
+    val tag: String,
+    val done: Boolean,
+)
+
+data class UnifiedRules(
+    val funLimitMin: Int = 0,
+    val studyMinPerCoin: Int = 3,
+    val ratePer5: Int = 5,
+    val strictMode: Boolean = false,
+    val cultivationOn: Boolean = false,
 )
 
 data class UnifiedSnapshot(
@@ -44,12 +95,25 @@ data class UnifiedSnapshot(
     val focusActiveRemainingMin: Int = 0,
     val qbQuestsOpen: Int = 0,
     val qbQuestsDoneToday: Int = 0,
+    val openQuestItems: List<UnifiedQuestItem> = emptyList(),
     val vaultLockedCount: Int = 0,
     val vaultStudyCount: Int = 0,
+    val unlockedApps: List<UnifiedUnlockedApp> = emptyList(),
+    val vaultApps: List<UnifiedVaultApp> = emptyList(),
+    val blockedSites: List<String> = emptyList(),
+    val coinLog: List<UnifiedCoinEntry> = emptyList(),
+    val badges: List<UnifiedBadge> = emptyList(),
+    val ideas: List<UnifiedIdea> = emptyList(),
+    val rules: UnifiedRules = UnifiedRules(),
     val ytShortsMinToday: Int = 0,
     val ytShortsSwipesToday: Int = 0,
     val igReelsMinToday: Int = 0,
     val igReelsSwipesToday: Int = 0,
+    val ytGateOn: Boolean = false,
+    val ytShortsBlocked: Boolean = false,
+    val igReelsBlocked: Boolean = false,
+    val focusStrictOn: Boolean = false,
+    val cultivationOn: Boolean = false,
     val attendance: UnifiedAttendance = UnifiedAttendance(),
     val homework: List<UnifiedHwItem> = emptyList(),
     val homeworkStreak: Int = 0,
@@ -81,7 +145,46 @@ object QuestLinkHooks {
     var onAddHomework: ((subj: String, text: String) -> Unit)? = null
 
     @Volatile
+    var onToggleChapterStudied: ((subjId: String, chapterNum: Int) -> Unit)? = null
+
+    @Volatile
+    var onCompleteQbQuest: ((questId: Long) -> Unit)? = null
+
+    @Volatile
+    var onToggleYtGate: ((enabled: Boolean) -> Unit)? = null
+
+    @Volatile
+    var onToggleShortsBlock: ((kind: String, enabled: Boolean) -> Unit)? = null
+
+    @Volatile
+    var onToggleFocusStrict: ((enabled: Boolean) -> Unit)? = null
+
+    @Volatile
+    var onBuyFunExtension: ((onResult: (Boolean) -> Unit) -> Unit)? = null
+
+    @Volatile
     var onStartFocus: ((minutes: Int) -> Unit)? = null
+
+    @Volatile
+    var onRelockApp: ((pkg: String) -> Unit)? = null
+
+    @Volatile
+    var onRemoveFromVault: ((pkg: String, label: String) -> Unit)? = null
+
+    @Volatile
+    var onToggleStudyApp: ((pkg: String, label: String, isStudy: Boolean) -> Unit)? = null
+
+    @Volatile
+    var onAddBlockedSite: ((domain: String) -> Unit)? = null
+
+    @Volatile
+    var onRemoveBlockedSite: ((domain: String) -> Unit)? = null
+
+    @Volatile
+    var onUpdateRules: ((funLimitMin: Int?, studyMinPerCoin: Int?, ratePer5: Int?, strictMode: Boolean?, cultivationOn: Boolean?) -> Unit)? = null
+
+    @Volatile
+    var onAddIdea: ((text: String, tag: String) -> Unit)? = null
 
     @Volatile
     var onRefreshUnified: (() -> Unit)? = null
@@ -109,8 +212,66 @@ object QuestLinkHooks {
         onAddHomework?.invoke(subj, text)
     }
 
+    fun toggleChapterStudied(subjId: String, chapterNum: Int) {
+        onToggleChapterStudied?.invoke(subjId, chapterNum)
+    }
+
+    fun completeQbQuest(questId: Long) {
+        onCompleteQbQuest?.invoke(questId)
+    }
+
+    fun toggleYtGate(enabled: Boolean) {
+        onToggleYtGate?.invoke(enabled)
+    }
+
+    fun toggleShortsBlock(kind: String, enabled: Boolean) {
+        onToggleShortsBlock?.invoke(kind, enabled)
+    }
+
+    fun toggleFocusStrict(enabled: Boolean) {
+        onToggleFocusStrict?.invoke(enabled)
+    }
+
+    fun buyFunExtension(onResult: (Boolean) -> Unit = {}) {
+        onBuyFunExtension?.invoke(onResult)
+    }
+
     fun startFocus(minutes: Int) {
         onStartFocus?.invoke(minutes)
+    }
+
+    fun relockApp(pkg: String) {
+        onRelockApp?.invoke(pkg)
+    }
+
+    fun removeFromVault(pkg: String, label: String) {
+        onRemoveFromVault?.invoke(pkg, label)
+    }
+
+    fun toggleStudyApp(pkg: String, label: String, isStudy: Boolean) {
+        onToggleStudyApp?.invoke(pkg, label, isStudy)
+    }
+
+    fun addBlockedSite(domain: String) {
+        onAddBlockedSite?.invoke(domain)
+    }
+
+    fun removeBlockedSite(domain: String) {
+        onRemoveBlockedSite?.invoke(domain)
+    }
+
+    fun updateRules(
+        funLimitMin: Int? = null,
+        studyMinPerCoin: Int? = null,
+        ratePer5: Int? = null,
+        strictMode: Boolean? = null,
+        cultivationOn: Boolean? = null,
+    ) {
+        onUpdateRules?.invoke(funLimitMin, studyMinPerCoin, ratePer5, strictMode, cultivationOn)
+    }
+
+    fun addIdea(text: String, tag: String = "idea") {
+        onAddIdea?.invoke(text, tag)
     }
 
     fun refreshUnified() {

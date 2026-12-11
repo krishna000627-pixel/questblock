@@ -7,8 +7,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
@@ -29,6 +32,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,6 +65,7 @@ private val UniCyan = Color(0xFF38BDF8)
 @Composable
 fun AscensionRealmUnifiedPulse() {
     val snap by QuestLinkHooks.unifiedState.collectAsState()
+    val ctx = LocalContext.current
     LaunchedEffect(Unit) { QuestLinkHooks.refreshUnified() }
     if (!snap.linked) return
 
@@ -73,44 +78,125 @@ fun AscensionRealmUnifiedPulse() {
         "C2:" + att.todayC2.ifEmpty { "-" },
     ).joinToString("  ")
 
-    SettingsSectionCard {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SettingsSectionCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = "UNIFIED COMMAND PULSE",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = UniEmerald,
-                    letterSpacing = 1.2.sp,
-                )
-                Text(
-                    text = "${snap.vaultLockedCount} locked · ${snap.syllabusStudiedPct}% syllabus",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "UNIFIED COMMAND PULSE",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = UniEmerald,
+                        letterSpacing = 1.2.sp,
+                    )
+                    Text(
+                        text = "${snap.vaultLockedCount} locked · ${snap.syllabusStudiedPct}% syllabus",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                UnifiedKpiTile("Focus Today", "${snap.focusMinToday}m", UniCyan, Modifier.weight(1f))
-                UnifiedKpiTile("Open HW", "$openHw", if (openHw > 0) UniAmber else UniEmerald, Modifier.weight(1f))
-                UnifiedKpiTile("Attendance", attSummary, UniEmerald, Modifier.weight(1.3f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    UnifiedKpiTile("Focus Today", "${snap.focusMinToday}m", UniCyan, Modifier.weight(1f))
+                    UnifiedKpiTile("Open HW", "$openHw", if (openHw > 0) UniAmber else UniEmerald, Modifier.weight(1f))
+                    UnifiedKpiTile("Attendance", attSummary, UniEmerald, Modifier.weight(1.3f))
+                }
+            }
+        }
+
+        // Live QuestBlock Quests Mirror (Complete natively inside Ascension Hall)
+        if (snap.openQuestItems.isNotEmpty()) {
+            SettingsSectionCard {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "QUESTBLOCK QUESTS (${snap.qbQuestsOpen})",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = UniCyan,
+                            letterSpacing = 1.1.sp,
+                        )
+                        Text(
+                            text = "All Quests",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = UniEmerald,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { QuestLinkHooks.openQuestBlock(ctx, "quests") },
+                        )
+                    }
+                    snap.openQuestItems.take(5).forEach { q ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(cs.surfaceVariant.copy(alpha = 0.35f))
+                                .clickable {
+                                    QuestLinkHooks.completeQbQuest(q.id)
+                                    Toast.makeText(ctx, "Completed: ${q.title}", Toast.LENGTH_SHORT).show()
+                                }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .border(1.5.dp, UniEmerald, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = "Complete",
+                                    tint = UniEmerald.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(13.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = q.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${q.category} · +${q.rewardCoins} coins",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AscensionStudyUnifiedBlocks() {
     val snap by QuestLinkHooks.unifiedState.collectAsState()
@@ -122,6 +208,7 @@ fun AscensionStudyUnifiedBlocks() {
     var showAddHw by remember { mutableStateOf(false) }
     var hwSubj by remember { mutableStateOf("P") }
     var hwText by remember { mutableStateOf("") }
+    var expandedSubjId by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // 1. Live Attendance Tracker
@@ -144,12 +231,20 @@ fun AscensionStudyUnifiedBlocks() {
                         color = cs.onSurface,
                     )
                     Text(
-                        text = "School ${snap.attendance.monthSchoolPct}% · Coaching ${snap.attendance.monthCoachingPct}%",
+                        text = "Calendar",
                         style = MaterialTheme.typography.labelSmall,
-                        color = UniEmerald,
+                        color = UniCyan,
                         fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { QuestLinkHooks.openQuestBlock(ctx, "attendance") },
                     )
                 }
+
+                Text(
+                    text = "School ${snap.attendance.monthSchoolPct}% · Coaching ${snap.attendance.monthCoachingPct}% this month",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = UniEmerald,
+                    fontWeight = FontWeight.SemiBold,
+                )
 
                 AttendanceSlotRow("School (+5)", snap.attendance.todaySchool) { v ->
                     QuestLinkHooks.markAttendance("s", v)
@@ -223,7 +318,7 @@ fun AscensionStudyUnifiedBlocks() {
             }
         }
 
-        // 3. Board Syllabus / Chapters Progress
+        // 3. Interactive Board Syllabus / Chapters Mastery (Tap subject to tick chapters +10 coins)
         SettingsSectionCard {
             Column(
                 modifier = Modifier
@@ -242,20 +337,38 @@ fun AscensionStudyUnifiedBlocks() {
                         fontWeight = FontWeight.Bold,
                         color = cs.onSurface,
                     )
-                    Text(
-                        text = "${snap.syllabusStudiedPct}% studied",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = UniCyan,
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "${snap.syllabusStudiedPct}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = UniCyan,
+                        )
+                        Text(
+                            text = "Marks",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = UniEmerald,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { QuestLinkHooks.openQuestBlock(ctx, "marks") },
+                        )
+                    }
                 }
 
                 snap.subjects.forEach { subj ->
                     val frac = if (subj.total == 0) 0f else (subj.studied.toFloat() / subj.total.toFloat()).coerceIn(0f, 1f)
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    val expanded = expandedSubjId == subj.id
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { expandedSubjId = if (expanded) null else subj.id }
+                            .padding(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 text = subj.name,
@@ -263,11 +376,22 @@ fun AscensionStudyUnifiedBlocks() {
                                 fontWeight = FontWeight.SemiBold,
                                 color = cs.onSurface,
                             )
-                            Text(
-                                text = "${subj.studied}/${subj.total} studied · ${subj.copyDone}/${subj.taught} copy",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "${subj.studied}/${subj.total} studied · ${subj.copyDone}/${subj.taught} copy",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                                Icon(
+                                    imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
                         LinearProgressIndicator(
                             progress = { frac },
@@ -279,6 +403,39 @@ fun AscensionStudyUnifiedBlocks() {
                             trackColor = cs.surfaceVariant,
                             strokeCap = StrokeCap.Round,
                         )
+                        if (expanded) {
+                            Text(
+                                text = "Tap chapter numbers to mark Studied (+10 coins once per chapter):",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                            ) {
+                                for (num in 1..subj.total) {
+                                    val done = num in subj.studiedNumbers
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (done) UniEmerald.copy(alpha = 0.24f) else cs.surfaceVariant.copy(alpha = 0.45f))
+                                            .border(1.dp, if (done) UniEmerald else cs.outlineVariant, RoundedCornerShape(8.dp))
+                                            .clickable { QuestLinkHooks.toggleChapterStudied(subj.id, num) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = "$num",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (done) UniEmerald else cs.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -329,6 +486,7 @@ fun AscensionStudyUnifiedBlocks() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AscensionStatsUnifiedBlocks() {
     val snap by QuestLinkHooks.unifiedState.collectAsState()
@@ -337,11 +495,15 @@ fun AscensionStatsUnifiedBlocks() {
     if (!snap.linked) return
 
     val cs = MaterialTheme.colorScheme
+    var activeNativeTool by remember { mutableStateOf<String?>(null) }
+    val nativeToolIds = remember {
+        setOf("vault", "unlock_timers", "hub_sites", "hub_rules", "coins", "hub_badges", "ideas", "reliability")
+    }
     val totalFocusHrs = snap.focusTotalMin / 60
     val totalFocusRemMin = snap.focusTotalMin % 60
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Unified Core Metrics
+        // 1. Unified Core Metrics
         SettingsSectionCard {
             Column(
                 modifier = Modifier
@@ -369,7 +531,7 @@ fun AscensionStatsUnifiedBlocks() {
             }
         }
 
-        // Shorts & Reels Shield Telemetry
+        // 2. Live Blocker, YouTube Gate, Shorts/Reels & Focus Controls
         SettingsSectionCard {
             Column(
                 modifier = Modifier
@@ -383,12 +545,13 @@ fun AscensionStatsUnifiedBlocks() {
                 ) {
                     Icon(Icons.Rounded.Shield, contentDescription = null, tint = UniAmber, modifier = Modifier.size(18.dp))
                     Text(
-                        text = "Shorts, Reels & Vault Shield",
+                        text = "Live Blocker & Shield Controls",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = cs.onSurface,
                     )
                 }
+
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     UnifiedKpiTile(
                         "YT Shorts Today",
@@ -403,23 +566,54 @@ fun AscensionStatsUnifiedBlocks() {
                         Modifier.weight(1f),
                     )
                 }
+
+                UnifiedSwitchRow(
+                    title = "YouTube Study-Only Gate",
+                    subtitle = "Studied chapters free; fun videos require coins",
+                    checked = snap.ytGateOn,
+                    onCheckedChange = { QuestLinkHooks.toggleYtGate(it) },
+                )
+                UnifiedSwitchRow(
+                    title = "Block YouTube Shorts",
+                    subtitle = "Locks Shorts feed via BlockerAccessibilityService",
+                    checked = snap.ytShortsBlocked,
+                    onCheckedChange = { QuestLinkHooks.toggleShortsBlock("yt", it) },
+                )
+                UnifiedSwitchRow(
+                    title = "Block Instagram Reels",
+                    subtitle = "Locks Reels feed via BlockerAccessibilityService",
+                    checked = snap.igReelsBlocked,
+                    onCheckedChange = { QuestLinkHooks.toggleShortsBlock("ig", it) },
+                )
+                UnifiedSwitchRow(
+                    title = "Strict Focus Mode",
+                    subtitle = "Blocks distractions strictly during Focus",
+                    checked = snap.focusStrictOn,
+                    onCheckedChange = { QuestLinkHooks.toggleFocusStrict(it) },
+                )
+
+                if (snap.unlockedApps.isNotEmpty()) {
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                    Text(
+                        text = "Unlocked now: " + snap.unlockedApps.joinToString(", ") { "${it.label} (${it.remainingMin}m)" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = UniAmber,
+                    )
+                }
+
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "${snap.vaultLockedCount} locked · ${snap.vaultStudyCount} study apps",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
                     OutlinedButton(
                         onClick = {
                             QuestLinkHooks.startFocus(25)
                             Toast.makeText(ctx, "25m Focus Mode started", Toast.LENGTH_SHORT).show()
                         },
                         shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
                         Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(
@@ -427,9 +621,118 @@ fun AscensionStatsUnifiedBlocks() {
                             fontSize = 12.sp,
                         )
                     }
+                    OutlinedButton(
+                        onClick = {
+                            QuestLinkHooks.buyFunExtension { ok ->
+                                Toast.makeText(ctx, if (ok) "+5m Fun time added" else "Not enough coins", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("+5m Fun", fontSize = 12.sp)
+                    }
                 }
             }
         }
+
+        // 3. Complete QuestBlock Command Suite (1-Tap Access to Every QuestBlock Screen)
+        SettingsSectionCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "COMPLETE COMMAND SUITE (ALL TOOLS)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = UniCyan,
+                    letterSpacing = 1.1.sp,
+                )
+                val allTools = listOf(
+                    "Vault" to "vault",
+                    "Unlock Timers" to "unlock_timers",
+                    "Sites Blocker" to "hub_sites",
+                    "Fun & Rules" to "hub_rules",
+                    "App Categories" to "categories",
+                    "App Usage" to "usage",
+                    "Focus Mode" to "focus",
+                    "Power Suite" to "power_suite",
+                    "Full Chapters" to "chapters",
+                    "Attendance" to "attendance",
+                    "Homework" to "homework",
+                    "Marks" to "marks",
+                    "Quests" to "quests",
+                    "Player Hub" to "hub",
+                    "Goals" to "hub_goals",
+                    "Badges" to "hub_badges",
+                    "Companion" to "adopt",
+                    "Ideas" to "ideas",
+                    "Shop & Items" to "shop",
+                    "Coin Log" to "coins",
+                    "Streak Cal" to "streak",
+                    "Weekly Review" to "weekly",
+                    "Reliability" to "reliability",
+                    "Self-Test" to "selftest",
+                    "Debug Log" to "debuglog",
+                    "Experiments" to "hub_experiments",
+                    "QB Settings" to "settings",
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    allTools.forEach { (label, route) ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(cs.surfaceVariant.copy(alpha = 0.5f))
+                                .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(9.dp))
+                                .clickable { if (route in nativeToolIds) activeNativeTool = route else QuestLinkHooks.openQuestBlock(ctx, route) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = cs.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    activeNativeTool?.let { toolId ->
+        UnifiedNativeToolDialog(
+            toolId = toolId,
+            onDismiss = { activeNativeTool = null },
+        )
+    }
+}
+
+@Composable
+private fun UnifiedSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

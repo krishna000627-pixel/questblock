@@ -101,3 +101,7 @@
 -dontwarn coil.**
 -dontwarn org.slf4j.**
 -dontwarn java.lang.invoke.**
+-dontwarn com.google.j2objc.annotations.**
+-dontwarn org.checkerframework.**
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
