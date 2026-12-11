@@ -3,6 +3,11 @@ package com.krishna.questblock.data
 data class VersionEntry(val version: String, val headline: String, val items: List<String>)
 
 val VERSION_LOG: List<VersionEntry> = listOf(
+    VersionEntry("329.0.0", "Fix startFocus sync compile error & declutter Settings sync card",
+        listOf(
+            "Fixed misplaced broadcastFocusState call in GameRepository.kt so QuestBlock compiles cleanly on CI",
+            "Removed redundant inline sync toggles from SettingsScreen now that the dedicated Ecosystem Sync Hub page handles all sync controls",
+        )),
     VersionEntry("328.0.0", "Dedicated Sync Hub, Unified 4-Tier Hardness, Nano Banana Quest Art & Force-Kill-Proof Provider",
         listOf(
             "Added dedicated Ecosystem Sync Hub page with categorized controls for Coins & Quests, Unified Hardness, Launcher Auto-Yield, and Force-Kill-Proof ContentProvider pull",

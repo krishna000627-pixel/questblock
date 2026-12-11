@@ -129,7 +129,6 @@ class GameRepository @Inject constructor(
         val end = p.focusModeUntil + deltaMs
         playerDao.upsert(p.copy(focusModeUntil = end))
         prefs.focusUntilCache = end
-        if (!isTest) QuestPhoneBridge.broadcastFocusState(ctx, end, task?.title ?: "Focus Pomodoro", prefs.focusStrict)
     }
     fun focusStrict(): Boolean = prefs.focusStrict
     fun setFocusStrict(v: Boolean) { prefs.focusStrict = v }
@@ -686,6 +685,7 @@ class GameRepository @Inject constructor(
         prefs.focusStrict = true
         prefs.focusIsTest = isTest
         prefs.focusUntilCache = end
+        if (!isTest) QuestPhoneBridge.broadcastFocusState(ctx, end, task?.title ?: "Focus Pomodoro", prefs.focusStrict)
         if (prefs.focusLastStudyPkg !in prefs.focusSuitcaseList()) prefs.focusLastStudyPkg = ""
         com.krishna.questblock.util.MusicLog.stopMediaForFocus()
         playerDao.upsert(p.copy(focusModeUntil = end, focusQuestId = task?.id ?: -1L, focusTotalMs = durationMs))
