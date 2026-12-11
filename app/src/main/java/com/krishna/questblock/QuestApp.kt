@@ -1,12 +1,36 @@
 package com.krishna.questblock
 
 import android.app.Application
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import androidx.hilt.work.HiltWorkerFactory
+import androidx.work.Configuration
+import com.krishna.questblock.data.LauncherStore
+import com.krishna.questblock.ui.EXTRA_OPEN_ROUTE
+import com.krishna.questblock.ui.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import neth.iecal.questphone.backed.repositories.QuestRepository
+import neth.iecal.questphone.backed.repositories.UserRepository
+import neth.iecal.questphone.backed.sync.SyncTrigger
+import nethical.questphone.core.core.utils.QuestLinkHooks
+import nethical.questphone.core.core.utils.VibrationHelper
 import com.krishna.questblock.service.Reminders
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
-class QuestApp : Application() {
+class QuestApp : Application(), Configuration.Provider {
+    @javax.inject.Inject lateinit var qpUserRepository: UserRepository
+    @javax.inject.Inject lateinit var qpQuestRepository: QuestRepository
+    @javax.inject.Inject lateinit var hiltWorkerFactory: HiltWorkerFactory
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setWorkerFactory(hiltWorkerFactory)
+            .build()
     @javax.inject.Inject lateinit var prefs: com.krishna.questblock.data.Prefs
     @javax.inject.Inject lateinit var repo: com.krishna.questblock.data.GameRepository
 
@@ -19,6 +43,32 @@ class QuestApp : Application() {
         com.krishna.questblock.util.ScreenLog.start(this)
         com.krishna.questblock.util.MusicLog.start(this, prefs)
         com.krishna.questblock.service.WidgetFeed.start(this, repo)
+        // Initialize embedded QuestPhone launcher & bidirectional QuestLink bridge
+        runCatching { VibrationHelper.init(this) }
+        QuestLinkHooks.onOpenQuestBlock = { ctx, route ->
+            val i = Intent(ctx, MainActivity::class.java).apply {
+                putExtra(EXTRA_OPEN_ROUTE, route)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            ctx.startActivity(i)
+        }
+        QuestLinkHooks.onQuestPhoneCoinsDelta = { delta, reason ->
+            if (LauncherStore.isSyncEnabled(this)) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    runCatching { repo.applyExternalCoinDelta(delta, reason) }
+                }
+            }
+        }
+        CoroutineScope(Dispatchers.IO).launch {
+            repo.player.collectLatest { p ->
+                if (LauncherStore.isSyncEnabled(this@QuestApp)) {
+                    runCatching { qpUserRepository.applySyncedFromQuestBlock(p.coins, p.streak) }
+                }
+            }
+        }
+        Handler(Looper.getMainLooper()).postDelayed({
+            runCatching { SyncTrigger.init(this, qpUserRepository, qpQuestRepository) }
+        }, 1500L)
         val sp = getSharedPreferences("questblock", MODE_PRIVATE)
         val mig = getSharedPreferences("qb_migrations", MODE_PRIVATE)   // survives the reset below
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {

@@ -25,14 +25,14 @@ val hasReleaseKey = ksPath != null && ksPass != null && ksAlias != null && ksKey
 
 android {
     namespace = "com.krishna.questblock"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.krishna.questblock"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 317
-        versionName = "317.0.0"
+        targetSdk = 36
+        versionCode = 318
+        versionName = "318.0.0"
     }
 
     signingConfigs {
@@ -46,10 +46,18 @@ android {
         }
     }
 
+    packaging {
+        resources.pickFirsts += listOf(
+            "META-INF/LICENSE.md",
+            "META-INF/LICENSE-notice.md",
+            "META-INF/DEPENDENCIES"
+        )
+        jniLibs.pickFirsts += listOf("lib/**/libc++_shared.so")
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
-            // v280: standard R8 rules file (keeps what Android needs, adds optimisation) so release builds are tighter and faster
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (hasReleaseKey) signingConfigs.getByName("release")
             else signingConfigs.getByName("debug")
@@ -69,22 +77,29 @@ android {
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2024.09.03"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.activity:activity-compose:1.9.2")
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
-    implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
-    implementation("androidx.navigation:navigation-compose:2.8.3")
+    implementation(project(":questphone"))
+    implementation(project(":core"))
+    implementation(project(":data"))
+    implementation(project(":backend"))
 
-    implementation("com.google.dagger:hilt-android:2.52")
-    ksp("com.google.dagger:hilt-android-compiler:2.52")
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.material.icons.extended)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
 
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    implementation("androidx.compose.material:material-icons-extended")
-    ksp("androidx.room:room-compiler:2.6.1")
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.android.compiler)
+
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
 }

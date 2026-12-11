@@ -269,6 +269,16 @@ class GameRepository @Inject constructor(
     }
 
     // ── v73: +5 min of fun time, and undo for a finished quest ──
+    suspend fun applyExternalCoinDelta(delta: Int, reason: String) = db.withTransaction {
+        if (delta == 0) return@withTransaction
+        val p = playerDao.get() ?: Player()
+        val nextCoins = (p.coins + delta).coerceAtLeast(0)
+        if (nextCoins != p.coins) {
+            playerDao.upsert(p.copy(coins = nextCoins))
+            logCoin(delta, "QuestPhone", reason)
+        }
+    }
+
     suspend fun spendCoins(amount: Int, reason: String, detail: String = ""): Boolean = db.withTransaction {
         if (amount <= 0) return@withTransaction true
         val p = playerDao.get() ?: Player()
