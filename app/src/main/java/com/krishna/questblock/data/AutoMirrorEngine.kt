@@ -55,6 +55,7 @@ object AutoMirrorEngine {
     private const val META_PREFS = "qb_mirror_meta"
     private const val KEY_COINS_TS = "coins_updated_at"
     private const val KEY_BLOCKED_TS = "blocked_updated_at"
+    private const val KEY_LIMITS_TS = "blocker_limits_updated_at"
     private const val KEY_FOCUS_TS = "focus_updated_at"
     private const val KEY_QUEST_TS_MAP = "quest_updated_map"
     private const val KEY_TOMBSTONES = "quest_tombstones_map"
@@ -141,6 +142,12 @@ object AutoMirrorEngine {
     }
 
     fun blockedUpdatedAt(ctx: Context): Long = meta(ctx).getLong(KEY_BLOCKED_TS, 0L)
+
+    fun recordBlockerLimitsUpdated(ctx: Context, ts: Long = System.currentTimeMillis()) {
+        meta(ctx).edit().putLong(KEY_LIMITS_TS, ts).apply()
+    }
+
+    fun blockerLimitsUpdatedAt(ctx: Context): Long = meta(ctx).getLong(KEY_LIMITS_TS, 0L)
 
     fun recordFocusUpdated(ctx: Context, ts: Long = System.currentTimeMillis()) {
         meta(ctx).edit().putLong(KEY_FOCUS_TS, ts).apply()
@@ -359,9 +366,31 @@ object AutoMirrorEngine {
                 put("updatedAt", focusUpdatedAt(ctx))
             })
             put("quests", questsArr)
+            val limitsObj = JSONObject()
+            repo.blockedApps.first().forEach { b ->
+                if (b.dailyLimitMin > 0) limitsObj.put(b.packageName, b.dailyLimitMin)
+            }
+            val sitesArr = JSONArray()
+            prefs.blockedSites().forEach { sitesArr.put(it) }
             put("blockedApps", JSONObject().apply {
                 put("packages", blockedArr)
+                put("limits", limitsObj)
                 put("updatedAt", blockedUpdatedAt(ctx))
+            })
+            put("blockerLimits", JSONObject().apply {
+                put("funLimitMin", prefs.funLimitMin)
+                put("examMode", prefs.examMode)
+                put("quietEnabled", prefs.quietEnabled)
+                put("quietStartHour", (prefs.quietStartMin / 60).coerceIn(0, 23))
+                put("quietEndHour", (prefs.quietEndMin / 60).coerceIn(0, 23))
+                put("studyHoursEnabled", prefs.studyBlockEnabled)
+                put("studyStartHour", (prefs.studyStartMin / 60).coerceIn(0, 23))
+                put("studyEndHour", (prefs.studyEndMin / 60).coerceIn(0, 23))
+                put("blockShortsReels", prefs.shortsBlockOn)
+                put("pauseMediaAtLimit", prefs.pauseMusicAtLimit)
+                put("autoBedtime", prefs.optBedtime)
+                put("blockedSites", sitesArr)
+                put("updatedAt", blockerLimitsUpdatedAt(ctx))
             })
             put("yielded", QuestPhoneBridge.shouldYieldToQuestPhone(ctx, forceRefresh = true))
             put("defaultLauncher", QuestPhoneBridge.defaultLauncherPackage(ctx, forceRefresh = true))
@@ -570,6 +599,44 @@ object AutoMirrorEngine {
                         recordBlockedUpdated(ctx, remoteBlockedTs)
                         changes++
                     }
+                    b.optJSONObject("limits")?.let { limObj ->
+                        val limMap = mutableMapOf<String, Int>()
+                        val keys = limObj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            limMap[k] = limObj.optInt(k, 0)
+                        }
+                        if (limMap.isNotEmpty()) {
+                            repo.mirrorVaultLimits(limMap)
+                            changes++
+                        }
+                    }
+                }
+            }
+
+            // 9. Fun Limit, Lock Windows, Shorts & Website Blocker LWW merge
+            o.optJSONObject("blockerLimits")?.let { bl ->
+                val remoteLimTs = bl.optLong("updatedAt", 0L)
+                if (remoteLimTs > blockerLimitsUpdatedAt(ctx)) {
+                    prefs.funLimitMin = bl.optInt("funLimitMin", prefs.funLimitMin)
+                    prefs.examMode = bl.optBoolean("examMode", prefs.examMode)
+                    prefs.quietEnabled = bl.optBoolean("quietEnabled", prefs.quietEnabled)
+                    prefs.quietStartMin = bl.optInt("quietStartHour", prefs.quietStartMin / 60).coerceIn(0, 23) * 60
+                    prefs.quietEndMin = bl.optInt("quietEndHour", prefs.quietEndMin / 60).coerceIn(0, 23) * 60
+                    prefs.studyBlockEnabled = bl.optBoolean("studyHoursEnabled", prefs.studyBlockEnabled)
+                    prefs.studyStartMin = bl.optInt("studyStartHour", prefs.studyStartMin / 60).coerceIn(0, 23) * 60
+                    prefs.studyEndMin = bl.optInt("studyEndHour", prefs.studyEndMin / 60).coerceIn(0, 23) * 60
+                    prefs.changeShortsBlock(bl.optBoolean("blockShortsReels", prefs.shortsBlockOn))
+                    prefs.changePauseMusic(bl.optBoolean("pauseMediaAtLimit", prefs.pauseMusicAtLimit))
+                    prefs.optBedtime = bl.optBoolean("autoBedtime", prefs.optBedtime)
+                    bl.optJSONArray("blockedSites")?.let { sArr ->
+                        for (i in 0 until sArr.length()) {
+                            val d = sArr.optString(i).trim()
+                            if (d.isNotBlank()) prefs.addSite(d)
+                        }
+                    }
+                    recordBlockerLimitsUpdated(ctx, remoteLimTs)
+                    changes++
                 }
             }
 

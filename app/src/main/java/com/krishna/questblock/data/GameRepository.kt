@@ -360,6 +360,26 @@ class GameRepository @Inject constructor(
         }
     }
 
+
+    suspend fun mirrorVaultLimits(limits: Map<String, Int>) {
+        if (limits.isEmpty()) return
+        val existing = blockedDao.all().first().associateBy { it.packageName }
+        limits.forEach { (pkg, mins) ->
+            val cleanMin = mins.coerceAtLeast(0)
+            val cur = existing[pkg]
+            if (cur != null) {
+                if (cur.dailyLimitMin != cleanMin) {
+                    blockedDao.upsert(cur.copy(dailyLimitMin = cleanMin))
+                }
+            } else if (cleanMin > 0) {
+                val label = runCatching {
+                    val pm = ctx.packageManager
+                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                }.getOrDefault(pkg.substringAfterLast('.'))
+                blockedDao.upsert(BlockedApp(packageName = pkg, label = label, dailyLimitMin = cleanMin))
+            }
+        }
+    }
     suspend fun mirrorQuestFromRemote(
         existing: TaskEntity?,
         title: String,
@@ -562,7 +582,7 @@ class GameRepository @Inject constructor(
         if (!sub.done) { taskDao.get(sub.taskId)?.let { completeStep(it, sub); return } }
         subTaskDao.update(sub.copy(done = !sub.done))
         taskDao.get(sub.taskId)?.let { parent ->
-            val today = dayIndex()
+            val today = dayNumber(System.currentTimeMillis())
             if (parent.lastDoneDay == today) {
                 taskDao.update(parent.copy(lastDoneDay = 0L))
             }
@@ -587,7 +607,7 @@ class GameRepository @Inject constructor(
             logCoin(earned, "Routine step", sub.title)
             com.krishna.questblock.util.Sounds.questDone(earned > 0, (p.xp + xp) / 100 > p.xp / 100)
         }
-        val today = dayIndex()
+        val today = dayNumber(System.currentTimeMillis())
         val allDone = allSteps.isNotEmpty() && allSteps.all { it.done }
         if (allDone && task.lastDoneDay != today) {
             val freshTask = taskDao.get(task.id) ?: task
