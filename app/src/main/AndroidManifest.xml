@@ -60,6 +60,22 @@
             android:name=".ui.MainActivity"
             android:exported="true" />
 
+        <activity
+            android:name=".ui.QuestHomeActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:clearTaskOnLaunch="true"
+            android:stateNotNeeded="true"
+            android:label="Quest Home">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+
         <!-- v212: the two launcher entries. One is switched on (AppName.applyAll): "QuestBlock", or "Terminal" with the Termux theme. -->
         <activity-alias
             android:name=".ui.AliasQuestBlock"

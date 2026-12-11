@@ -90,7 +90,7 @@ class SettingsViewModel @Inject constructor(
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCategories: () -> Unit, onOpenUsage: () -> Unit, onOpenDebug: () -> Unit = {}, onOpenVersions: () -> Unit = {}, onOpenWeekly: () -> Unit = {}, onOpenSelfTest: () -> Unit = {}, onOpenIdeas: () -> Unit = {}, onOpenAbout: () -> Unit = {}, onOpenThemePreview: () -> Unit = {}, vm: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCategories: () -> Unit, onOpenUsage: () -> Unit, onOpenDebug: () -> Unit = {}, onOpenVersions: () -> Unit = {}, onOpenWeekly: () -> Unit = {}, onOpenSelfTest: () -> Unit = {}, onOpenIdeas: () -> Unit = {}, onOpenAbout: () -> Unit = {}, onOpenThemePreview: () -> Unit = {}, onOpenQuestHome: () -> Unit = {}, vm: SettingsViewModel = hiltViewModel()) {
     val ctx = LocalContext.current
     val prefs = vm.prefs
     val player by vm.player.collectAsStateWithLifecycle()
@@ -225,6 +225,14 @@ fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCate
             }, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) { Text("Copy my apps list (names + packages)") }
             Text("\uD83C\uDFAE The fun time limit and the other fun rules now live in Hub \u2192 Rules.",
                 style = MaterialTheme.typography.bodySmall, color = ColorMuted)
+        }
+
+        // ── Quest Home Launcher ──────────────────────────────────────────
+        Section("Quest Home Launcher") {
+            Text("Use QuestBlock as your OLED home launcher with live quests, 60-tick daily goal dial, and quick-app rail.",
+                style = MaterialTheme.typography.bodySmall, color = ColorMuted)
+            OutlinedButton(onClick = onOpenQuestHome, shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()) { Text("Open Quest Home Settings") }
         }
 
         // ── Reliability ──────────────────────────────────────────────────

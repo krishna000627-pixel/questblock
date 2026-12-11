@@ -266,9 +266,11 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                     onOpenSelfTest = { navController.openPage("selftest") },
                     onOpenAbout = { navController.openPage("about") },
                     onOpenThemePreview = { navController.openPage("theme_preview") },
+                    onOpenQuestHome = { navController.openPage("quest_home_settings") },
                 )
             }
             composable("theme_preview") { ThemeFxFlagsPage(onBack = { navController.popBackStack() }) }
+            composable("quest_home_settings") { QuestHomeSettings(onBack = { navController.popBackStack() }) }
             composable("versions") { VersionScreen(onBack = { navController.popBackStack() }) }
             composable("selftest") { SelfTestScreen(onBack = { navController.popBackStack() }) }
             composable("attendance") { AttendanceScreen(onBack = { navController.popBackStack() }) }
