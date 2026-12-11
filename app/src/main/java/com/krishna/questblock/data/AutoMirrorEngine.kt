@@ -176,7 +176,7 @@ object AutoMirrorEngine {
         val app = ctx.applicationContext
         appCtxRef = app
         runCatching { app.contentResolver.notifyChange(LOCAL_STATE_URI, null) }
-        triggerSync(app, debounceMs = 250L)
+        triggerSync(app, debounceMs = 100L)
     }
 
     /** Schedules an automatic debounced full-state mirror exchange with QuestPhone. */
@@ -519,9 +519,10 @@ object AutoMirrorEngine {
                                 remoteQStreak > localEntry.first.streak ||
                                 (questType == "routine" && (localEntry.second.map { it.title } != steps || !localChecked.containsAll(remoteChecked)))
                             )
+                        val effectiveDoneToday = doneToday || (questType == "routine" && steps.isNotEmpty() && remoteChecked.size >= steps.size)
                         val shouldApply = localEntry == null ||
                             remoteUpdatedAt > localUpdatedAt ||
-                            (doneToday && localEntry.first.lastDoneDay != today) ||
+                            (effectiveDoneToday && localEntry.first.lastDoneDay != today) ||
                             (typeOrConfigDrifted && remoteUpdatedAt >= localUpdatedAt) ||
                             (questType == "routine" && !localChecked.containsAll(remoteChecked))
 
@@ -540,11 +541,11 @@ object AutoMirrorEngine {
                                 steps = steps,
                                 checkedSteps = remoteChecked,
                                 remoteStreak = remoteQStreak,
-                                doneToday = doneToday,
+                                doneToday = effectiveDoneToday,
                                 todayDay = today,
                             )
                             recordQuestUpdated(ctx, key, if (remoteUpdatedAt > 0L) remoteUpdatedAt else System.currentTimeMillis())
-                            if (doneToday && questType == "routine") {
+                            if (effectiveDoneToday && questType == "routine") {
                                 UnifiedRulesStore.markRoutineDoneToday(ctx, today)
                             }
                             changes++

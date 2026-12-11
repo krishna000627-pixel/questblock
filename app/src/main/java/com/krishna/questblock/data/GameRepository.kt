@@ -387,6 +387,7 @@ class GameRepository @Inject constructor(
         val normChallengeDays = if (normType == "challenge") challengeDays.coerceAtLeast(7) else 0
         val normTimer = isTimerQuest || normType == "focus"
         val normDurationMs = if (normTimer) timerDurationMs.coerceAtLeast(5 * 60_000L) else 0L
+        val effectiveDoneToday = doneToday || (normType == "routine" && steps.isNotEmpty() && checkedSteps.size >= steps.size)
 
         val id = if (existing == null) {
             taskDao.insert(
@@ -402,10 +403,10 @@ class GameRepository @Inject constructor(
                     daysMask = daysMask,
                     questType = normType,
                     challengeDays = normChallengeDays,
-                    done = doneToday && normType == "onetime",
-                    streak = remoteStreak.coerceAtLeast(if (doneToday) 1 else 0),
-                    lastDoneDay = if (doneToday) todayDay else 0L,
-                    completedAt = if (doneToday) System.currentTimeMillis() else null,
+                    done = effectiveDoneToday && normType == "onetime",
+                    streak = remoteStreak.coerceAtLeast(if (effectiveDoneToday) 1 else 0),
+                    lastDoneDay = if (effectiveDoneToday) todayDay else 0L,
+                    completedAt = if (effectiveDoneToday) System.currentTimeMillis() else null,
                 )
             )
         } else {
@@ -421,10 +422,10 @@ class GameRepository @Inject constructor(
                 daysMask = daysMask,
                 questType = normType,
                 challengeDays = normChallengeDays,
-                done = if (doneToday && normType == "onetime") true else if (normType != "onetime") false else existing.done,
-                streak = maxOf(existing.streak, remoteStreak),
-                lastDoneDay = if (doneToday) todayDay else existing.lastDoneDay,
-                completedAt = if (doneToday && existing.completedAt == null) System.currentTimeMillis() else existing.completedAt,
+                done = if (effectiveDoneToday && normType == "onetime") true else if (normType != "onetime") false else existing.done,
+                streak = maxOf(existing.streak, remoteStreak, if (effectiveDoneToday) 1 else 0),
+                lastDoneDay = if (effectiveDoneToday) todayDay else existing.lastDoneDay,
+                completedAt = if (effectiveDoneToday && existing.completedAt == null) System.currentTimeMillis() else existing.completedAt,
             )
             taskDao.update(updated)
             existing.id
@@ -435,7 +436,7 @@ class GameRepository @Inject constructor(
             steps.forEachIndexed { idx, step ->
                 val clean = step.trim()
                 if (clean.isNotEmpty()) {
-                    val wasDone = doneToday || idx in checkedSteps || prevSteps.any { it.title.equals(clean, ignoreCase = true) && it.done }
+                    val wasDone = effectiveDoneToday || idx in checkedSteps || prevSteps.any { it.title.equals(clean, ignoreCase = true) && it.done }
                     subTaskDao.insert(SubTask(taskId = id, title = clean, done = wasDone))
                 }
             }
@@ -560,26 +561,46 @@ class GameRepository @Inject constructor(
     suspend fun toggleSubTask(sub: SubTask) {
         if (!sub.done) { taskDao.get(sub.taskId)?.let { completeStep(it, sub); return } }
         subTaskDao.update(sub.copy(done = !sub.done))
-        taskDao.get(sub.taskId)?.let {
-            AutoMirrorEngine.recordQuestUpdated(ctx, it.title)
+        taskDao.get(sub.taskId)?.let { parent ->
+            val today = dayIndex()
+            if (parent.lastDoneDay == today) {
+                taskDao.update(parent.copy(lastDoneDay = 0L))
+            }
+            AutoMirrorEngine.recordQuestUpdated(ctx, parent.title)
             AutoMirrorEngine.notifyLocalChange(ctx)
         }
     }
 
-    /** Ticks one routine step. Each step is worth an equal share of the routine's reward (paid once per step). */
+    /** Ticks one routine step. Pays its share once, and marks the parent Routine quest completed today when all steps are done. */
     suspend fun completeStep(task: TaskEntity, sub: SubTask) {
         if (sub.done) return
         subTaskDao.update(sub.copy(done = true))
-        if (prefs.stepPaid(sub.id)) return
-        prefs.markStepPaid(sub.id)
-        val n = subTaskDao.getAll(task.id).size.coerceAtLeast(1)
-        val share = maxOf(1, (baseReward(task.difficulty) + n - 1) / n)
-        val p = playerDao.get() ?: Player()
-        val earned = (share * (if (p.hasCoinMultiplier()) 1.5 else 1.0)).roundToInt()
-        val xp = (share * (if (p.hasXpBoost()) 2.0 else 1.0)).roundToInt()
-        playerDao.upsert(p.copy(coins = p.coins + earned, xp = p.xp + xp))
-        logCoin(earned, "Routine step", sub.title)
-        com.krishna.questblock.util.Sounds.questDone(earned > 0, (p.xp + xp) / 100 > p.xp / 100)
+        val allSteps = subTaskDao.getAll(task.id)
+        if (!prefs.stepPaid(sub.id)) {
+            prefs.markStepPaid(sub.id)
+            val n = allSteps.size.coerceAtLeast(1)
+            val share = maxOf(1, (baseReward(task.difficulty) + n - 1) / n)
+            val p = playerDao.get() ?: Player()
+            val earned = (share * (if (p.hasCoinMultiplier()) 1.5 else 1.0)).roundToInt()
+            val xp = (share * (if (p.hasXpBoost()) 2.0 else 1.0)).roundToInt()
+            playerDao.upsert(p.copy(coins = p.coins + earned, xp = p.xp + xp))
+            logCoin(earned, "Routine step", sub.title)
+            com.krishna.questblock.util.Sounds.questDone(earned > 0, (p.xp + xp) / 100 > p.xp / 100)
+        }
+        val today = dayIndex()
+        val allDone = allSteps.isNotEmpty() && allSteps.all { it.done }
+        if (allDone && task.lastDoneDay != today) {
+            val freshTask = taskDao.get(task.id) ?: task
+            val nextStreak = if (freshTask.lastDoneDay == today - 1L) freshTask.streak + 1 else maxOf(1, freshTask.streak)
+            taskDao.update(
+                freshTask.copy(
+                    lastDoneDay = today,
+                    streak = nextStreak,
+                    completedAt = System.currentTimeMillis(),
+                )
+            )
+            UnifiedRulesStore.markRoutineDoneToday(ctx, today)
+        }
         AutoMirrorEngine.recordQuestUpdated(ctx, task.title)
         AutoMirrorEngine.notifyLocalChange(ctx)
     }
