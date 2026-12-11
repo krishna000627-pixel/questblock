@@ -363,20 +363,20 @@ class GameRepository @Inject constructor(
 
     suspend fun mirrorVaultLimits(limits: Map<String, Int>) {
         if (limits.isEmpty()) return
-        val existing = blockedDao.all().first().associateBy { it.packageName }
+        val existing = blockedApps.first().associateBy { it.packageName }
         limits.forEach { (pkg, mins) ->
             val cleanMin = mins.coerceAtLeast(0)
             val cur = existing[pkg]
             if (cur != null) {
                 if (cur.dailyLimitMin != cleanMin) {
-                    blockedDao.upsert(cur.copy(dailyLimitMin = cleanMin))
+                    appDao.upsert(cur.copy(dailyLimitMin = cleanMin))
                 }
             } else if (cleanMin > 0) {
                 val label = runCatching {
                     val pm = ctx.packageManager
                     pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
                 }.getOrDefault(pkg.substringAfterLast('.'))
-                blockedDao.upsert(BlockedApp(packageName = pkg, label = label, dailyLimitMin = cleanMin))
+                appDao.upsert(BlockedApp(packageName = pkg, label = label, dailyLimitMin = cleanMin))
             }
         }
     }
