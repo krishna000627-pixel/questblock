@@ -395,6 +395,7 @@ private fun RealmTab(s: AscensionState, vm: AscensionHallViewModel, navControlle
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp)
     ) {
+        item { AscensionRealmUnifiedPulse() }
         item {
             SettingsSectionCard {
                 Row(
@@ -608,6 +609,7 @@ private fun StudyTab(s: AscensionState, vm: AscensionHallViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp)
     ) {
+        item { AscensionStudyUnifiedBlocks() }
         item {
             val frac = (s.studyHoursToday / s.studyGoalHours.coerceAtLeast(0.5f)).coerceIn(0f, 1f)
             SettingsSectionCard {
@@ -1171,6 +1173,7 @@ private fun StatsTab(navController: NavController) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp)
     ) {
+        item { AscensionStatsUnifiedBlocks() }
         items(entries) { (iconRes, label, route) ->
             AHCard(onClick = { navController.navigate(route) }) {
                 Row(

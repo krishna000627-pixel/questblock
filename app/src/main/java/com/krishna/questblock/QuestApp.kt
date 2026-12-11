@@ -7,6 +7,7 @@ import android.os.Looper
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.krishna.questblock.data.LauncherStore
+import com.krishna.questblock.data.UnifiedBridgeManager
 import com.krishna.questblock.ui.EXTRA_OPEN_ROUTE
 import com.krishna.questblock.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +46,7 @@ class QuestApp : Application(), Configuration.Provider {
         com.krishna.questblock.service.WidgetFeed.start(this, repo)
         // Initialize embedded QuestPhone launcher & bidirectional QuestLink bridge
         runCatching { VibrationHelper.init(this) }
+        UnifiedBridgeManager.start(this, repo)
         QuestLinkHooks.onOpenQuestBlock = { ctx, route ->
             val i = Intent(ctx, MainActivity::class.java).apply {
                 putExtra(EXTRA_OPEN_ROUTE, route)
