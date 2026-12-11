@@ -110,8 +110,21 @@ data class UnifiedShopItem(
     val isConsumable: Boolean,
 )
 
+data class UnifiedThemePalette(
+    val themeId: String = "default",
+    val isLight: Boolean = false,
+    val bgArgb: Int = 0,
+    val surfaceArgb: Int = 0,
+    val surfaceHighArgb: Int = 0,
+    val cardArgb: Int = 0,
+    val primaryArgb: Int = 0,
+    val textArgb: Int = 0,
+    val mutedArgb: Int = 0,
+)
+
 data class UnifiedSnapshot(
     val linked: Boolean = false,
+    val theme: UnifiedThemePalette = UnifiedThemePalette(),
     val coins: Int = 0,
     val xp: Int = 0,
     val level: Int = 1,
@@ -174,7 +187,7 @@ object QuestLinkHooks {
     var onQuestPhoneCoinsDelta: ((delta: Int, reason: String) -> Unit)? = null
 
     @Volatile
-    var onOpenQuestBlock: ((ctx: Context, route: String) -> Unit)? = null
+    var onOpenQuestBlock: ((ctx: Context, route: String, singlePage: Boolean) -> Unit)? = null
 
     @Volatile
     var onMarkAttendance: ((slot: String, value: String) -> Unit)? = null
@@ -258,8 +271,8 @@ object QuestLinkHooks {
         _unifiedState.value = snapshot
     }
 
-    fun openQuestBlock(ctx: Context, route: String = "home") {
-        onOpenQuestBlock?.invoke(ctx, route)
+    fun openQuestBlock(ctx: Context, route: String = "home", singlePage: Boolean = (route != "home")) {
+        onOpenQuestBlock?.invoke(ctx, route, singlePage)
     }
 
     fun markAttendance(slot: String, value: String) {

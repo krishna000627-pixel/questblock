@@ -75,17 +75,42 @@ private fun NavHostController.goTab(route: String) = navigate(route) {
 private fun NavHostController.openPage(route: String) = navigate(route) { launchSingleTop = true }
 
 @Composable
-fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
+fun MainScreen(
+    openRoute: String? = null,
+    onRouteHandled: () -> Unit = {},
+    singlePageMode: Boolean = false,
+    onExitSinglePage: () -> Unit = {},
+) {
     val navController = rememberNavController()
     // v206: read the strict Focus state at once (not after a delay), so a strict session opens straight on the Focus tab with no Home flash
     val strictSp = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("questblock", android.content.Context.MODE_PRIVATE)
     fun strictNow() = strictSp.getLong("focus_until_cache", 0L) > System.currentTimeMillis()
-    val startDest = remember { if (strictNow()) "focus" else "home" }
-    // A notification asked for a page: tabs open on their main page, other pages open on top of Home
-    LaunchedEffect(openRoute) {
+    val startDest = remember(singlePageMode, openRoute) {
+        when {
+            strictNow() -> "focus"
+            singlePageMode && !openRoute.isNullOrBlank() -> openRoute
+            else -> "home"
+        }
+    }
+    fun goBack() {
+        if (!navController.popBackStack() && singlePageMode) {
+            onExitSinglePage()
+        }
+    }
+    // A notification or QuestPhone asked for a page
+    LaunchedEffect(openRoute, singlePageMode) {
         val r = openRoute ?: return@LaunchedEffect
         if (strictNow()) { onRouteHandled(); return@LaunchedEffect }   // v206: strict Focus ignores notification pages
-        if (r in TAB_ROUTES) navController.goTab(r) else { navController.goTab("home"); navController.openPage(r) }
+        if (singlePageMode) {
+            if (navController.currentDestination?.route != r) {
+                navController.navigate(r) {
+                    popUpTo(0) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+        } else {
+            if (r in TAB_ROUTES) navController.goTab(r) else { navController.goTab("home"); navController.openPage(r) }
+        }
         onRouteHandled()
     }
     val backStack by navController.currentBackStackEntryAsState()
@@ -114,6 +139,11 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     }
     LaunchedEffect(strict, route) { if (strict && route != null && route != "focus") navController.goTab("focus") }
     androidx.activity.compose.BackHandler(enabled = strict) { }
+    androidx.activity.compose.BackHandler(
+        enabled = singlePageMode && !strict && navController.previousBackStackEntry == null
+    ) {
+        onExitSinglePage()
+    }
     val snack = remember { SnackbarHostState() }
     val playerNow by undoVm.player.collectAsState(initial = com.krishna.questblock.data.Player())
     val isHabitica = false
@@ -130,6 +160,31 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
         Scaffold(
             containerColor = ColorBg,
             topBar = { androidx.compose.foundation.layout.Column {
+                if (singlePageMode && !strict && route in setOf("focus", "vault", "quests", "profile")) {
+                    @OptIn(ExperimentalMaterial3Api::class)
+                    TopAppBar(
+                        title = {
+                            val label = when (route) {
+                                "focus" -> "Focus"
+                                "vault" -> "Vault"
+                                "quests" -> "Quests"
+                                "profile" -> "Profile"
+                                else -> "QuestBlock"
+                            }
+                            Text(label, color = ColorText)
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = { goBack() }) {
+                                Icon(
+                                    Icons.Default.ArrowBack,
+                                    contentDescription = "Back to QuestPhone",
+                                    tint = ColorText,
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = ColorBg),
+                    )
+                }
                 if (FxOn) {
                     FxBar()
                     if (SystemOn) SystemHost(strict) { navController.goTab("quests") }
@@ -145,7 +200,7 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             } },
             snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
-                if (!strict) NavigationBar(
+                if (!strict && !singlePageMode) NavigationBar(
                     containerColor = if (com.krishna.questblock.data.Flags.get("theme_ux_v2") && !isHabitica) ColorCard else ColorSurface,
                     tonalElevation = if (com.krishna.questblock.data.Flags.get("theme_ux_v2")) 4.dp else 0.dp,
                     modifier = if (com.krishna.questblock.data.Flags.get("theme_ux_v2") && (FxOn || Fx2X.on)) {
@@ -240,7 +295,7 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             }
             composable("quest_types") {
                 QuestTypesScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { goBack() },
                     // v267: the picker stays under the form, so Back from the form returns to the picker (Save leaves both)
                     onPick = { type -> navController.openPage("create_quest?taskId=-1&type=$type") },
                 )
@@ -251,12 +306,12 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                     navArgument("taskId") { type = NavType.LongType; defaultValue = -1L },
                     navArgument("type") { type = NavType.StringType; defaultValue = "" },
                 ),
-            ) { QuestCreatorScreen(onBack = { navController.popBackStack() },
+            ) { QuestCreatorScreen(onBack = { goBack() },
                 onSaved = { if (!navController.popBackStack("quest_types", true)) navController.popBackStack() }) }
-            composable("stats")    { StatsScreen(onBack = { navController.popBackStack() }, onOpenUsage = { navController.openPage("usage") }) }
+            composable("stats")    { StatsScreen(onBack = { goBack() }, onOpenUsage = { navController.openPage("usage") }) }
             composable("settings") {
                 SettingsScreen(
-                    onBack = { navController.popBackStack() },
+                    onBack = { goBack() },
                     onOpenReliability = { navController.openPage("reliability") },
                     onOpenCategories = { navController.openPage("categories") },
                     onOpenUsage = { navController.openPage("usage") },
@@ -269,16 +324,16 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                     onOpenQuestHome = { navController.openPage("quest_home_settings") },
                 )
             }
-            composable("theme_preview") { ThemeFxFlagsPage(onBack = { navController.popBackStack() }) }
-            composable("quest_home_settings") { QuestHomeSettings(onBack = { navController.popBackStack() }) }
-            composable("versions") { VersionScreen(onBack = { navController.popBackStack() }) }
-            composable("selftest") { SelfTestScreen(onBack = { navController.popBackStack() }) }
-            composable("attendance") { AttendanceScreen(onBack = { navController.popBackStack() }) }
+            composable("theme_preview") { ThemeFxFlagsPage(onBack = { goBack() }) }
+            composable("quest_home_settings") { QuestHomeSettings(onBack = { goBack() }) }
+            composable("versions") { VersionScreen(onBack = { goBack() }) }
+            composable("selftest") { SelfTestScreen(onBack = { goBack() }) }
+            composable("attendance") { AttendanceScreen(onBack = { goBack() }) }
             if (com.krishna.questblock.data.Flags.HOMEWORK_ENABLED) {
-                composable("homework") { HomeworkScreen(onBack = { navController.popBackStack() }, onGoFocus = { navController.goTab("focus") }) }
-                composable("homework_add") { HomeworkScreen(onBack = { navController.popBackStack() }, onGoFocus = { navController.goTab("focus") }) }
+                composable("homework") { HomeworkScreen(onBack = { goBack() }, onGoFocus = { navController.goTab("focus") }) }
+                composable("homework_add") { HomeworkScreen(onBack = { goBack() }, onGoFocus = { navController.goTab("focus") }) }
             }
-            composable("chapters") { ChaptersScreen(onBack = { navController.popBackStack() },
+            composable("chapters") { ChaptersScreen(onBack = { goBack() },
                 onOpenSubject = { id, school -> navController.openPage("chapter_subject/$id/$school") },
                 onOpenMarks = { navController.openPage("marks") }) }
             composable(
@@ -291,37 +346,37 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                 ChapterSubjectScreen(
                     subjectId = e.arguments?.getString("id") ?: "",
                     startSchool = e.arguments?.getBoolean("school") ?: false,
-                    onBack = { navController.popBackStack() },
+                    onBack = { goBack() },
                 )
             }
-            composable("marks") { MarksScreen(onBack = { navController.popBackStack() }) }
-            composable("weekly") { WeeklyReviewScreen(onBack = { navController.popBackStack() }) }
-            composable("debuglog") { DebugLogScreen(onBack = { navController.popBackStack() }) }
-            composable("unlock_timers") { UnlockTimersScreen(onBack = { navController.popBackStack() }) }
-            composable("usage") { UsageScreen(onBack = { navController.popBackStack() }, onOpenCategories = { navController.openPage("categories") }) }
-            composable("categories") { CategoriesScreen(onBack = { navController.popBackStack() }) }
-            composable("reliability") { ReliabilityScreen(onBack = { navController.popBackStack() }) }
-            composable("coins")        { CoinLogScreen(onBack = { navController.popBackStack() }) }
-            composable("streak")       { StreakScreen(onBack = { navController.popBackStack() }) }
-            composable("about")        { AboutMeScreen(onBack = { navController.popBackStack() },
+            composable("marks") { MarksScreen(onBack = { goBack() }) }
+            composable("weekly") { WeeklyReviewScreen(onBack = { goBack() }) }
+            composable("debuglog") { DebugLogScreen(onBack = { goBack() }) }
+            composable("unlock_timers") { UnlockTimersScreen(onBack = { goBack() }) }
+            composable("usage") { UsageScreen(onBack = { goBack() }, onOpenCategories = { navController.openPage("categories") }) }
+            composable("categories") { CategoriesScreen(onBack = { goBack() }) }
+            composable("reliability") { ReliabilityScreen(onBack = { goBack() }) }
+            composable("coins")        { CoinLogScreen(onBack = { goBack() }) }
+            composable("streak")       { StreakScreen(onBack = { goBack() }) }
+            composable("about")        { AboutMeScreen(onBack = { goBack() },
                 onOpenVersions = { navController.openPage("versions") }, onOpenFeatures = { navController.openPage("features") }) }
-            composable("features")     { FeaturesScreen(onBack = { navController.popBackStack() }) }
-            composable("shop")         { InventoryScreen(onBack = { navController.popBackStack() }) }
-            composable("adopt")        { AdoptScreen(onBack = { navController.popBackStack() }) }
-            composable("power_suite")  { PowerSuiteScreen(onBack = { navController.popBackStack() }) }
+            composable("features")     { FeaturesScreen(onBack = { goBack() }) }
+            composable("shop")         { InventoryScreen(onBack = { goBack() }) }
+            composable("adopt")        { AdoptScreen(onBack = { goBack() }) }
+            composable("power_suite")  { PowerSuiteScreen(onBack = { goBack() }) }
             composable("hub")          { PlayerHubScreen(
-                onBack = { navController.popBackStack() },
+                onBack = { goBack() },
                 onOpenGoals = { navController.openPage("hub_goals") },
                 onOpenReports = { navController.openPage("weekly") },
                 onOpenBadges = { navController.openPage("hub_badges") },
                 onOpenRules = { navController.openPage("hub_rules") },
                 onOpenExperiments = { navController.openPage("hub_experiments") },
             ) }
-            composable("hub_goals")    { GoalsScreen(onBack = { navController.popBackStack() }) }
-            composable("hub_badges")   { BadgesScreen(onBack = { navController.popBackStack() }) }
-            composable("hub_rules")    { RulesScreen(onBack = { navController.popBackStack() }, onOpenSites = { navController.openPage("hub_sites") }) }
-            composable("hub_experiments") { ExperimentsScreen(onBack = { navController.popBackStack() }) }
-            composable("hub_sites")    { SitesScreen(onBack = { navController.popBackStack() }) }
+            composable("hub_goals")    { GoalsScreen(onBack = { goBack() }) }
+            composable("hub_badges")   { BadgesScreen(onBack = { goBack() }) }
+            composable("hub_rules")    { RulesScreen(onBack = { goBack() }, onOpenSites = { navController.openPage("hub_sites") }) }
+            composable("hub_experiments") { ExperimentsScreen(onBack = { goBack() }) }
+            composable("hub_sites")    { SitesScreen(onBack = { goBack() }) }
         }
     }
     }

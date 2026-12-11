@@ -86,6 +86,12 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import kotlinx.coroutines.launch
 import neth.iecal.questphone.BuildConfig
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Surface
 import nethical.questphone.core.core.utils.QuestLinkHooks
 import neth.iecal.questphone.R
 import neth.iecal.questphone.app.navigation.LauncherDialogRoutes
@@ -131,17 +137,18 @@ fun HomeScreen(
     val streak by viewModel.currentStreak.collectAsState()
     val homeQuestCount by viewModel.homeQuestCount.collectAsState()
     var isAppSelectorVisible by remember { mutableStateOf(false) }
+    var isMergedPagesVisible by remember { mutableStateOf(false) }
 
     val allSidePanelItems = remember {
         listOf(
-            SidePanelItem(R.drawable.ic_qp_customize, { navController?.navigate(RootRoute.Customize.route) { launchSingleTop = true } }, "Customize"),
-            SidePanelItem(R.drawable.ic_qp_ascension, { navController?.navigate(RootRoute.AscensionHall.route) { launchSingleTop = true } }, "Ascension Hall"),
+            SidePanelItem(R.drawable.ic_qp_ascension, { isMergedPagesVisible = true }, "Merged Pages"),
+            SidePanelItem(R.drawable.ic_qp_focus, { QuestLinkHooks.openQuestBlock(context, "focus", singlePage = true) }, "Focus"),
             SidePanelItem(R.drawable.ic_qp_store, { navController?.navigate(RootRoute.Store.route) { launchSingleTop = true } }, "Store"),
             SidePanelItem(R.drawable.ic_qp_add_quest, { navController?.navigate(RootRoute.AddNewQuest.route) { launchSingleTop = true } }, "Add Quest"),
             SidePanelItem(R.drawable.ic_qp_profile, { navController?.navigate(RootRoute.Profile.route) { launchSingleTop = true } }, "Profile"),
             SidePanelItem(R.drawable.ic_qp_analytics, { navController?.navigate(RootRoute.ListAllQuest.route) { launchSingleTop = true } }, "Quest Analytics"),
-            SidePanelItem(R.drawable.ic_qp_focus, { navController?.navigate(RootRoute.FocusTimer.route) { launchSingleTop = true } }, "Focus Timer"),
-            SidePanelItem(R.drawable.ic_qp_focus, { QuestLinkHooks.openQuestBlock(context, "home") }, "QuestBlock"),
+            SidePanelItem(R.drawable.ic_qp_customize, { navController?.navigate(RootRoute.Customize.route) { launchSingleTop = true } }, "Customize"),
+            SidePanelItem(R.drawable.ic_qp_focus, { navController?.navigate(RootRoute.FocusTimer.route) { launchSingleTop = true } }, "DeepFocus"),
             SidePanelItem(R.drawable.ic_qp_settings, { navController?.navigate(RootRoute.LauncherSettings.route) { launchSingleTop = true } }, "Settings")
         )
     }
@@ -159,7 +166,7 @@ fun HomeScreen(
         }
         val visible = ordered.filter { it.contentDesc !in hidden }
         if (savedOrder.isEmpty() && hidden.isEmpty()) {
-            val quickFive = setOf("QuestBlock", "Profile", "Store", "Add Quest", "Settings")
+            val quickFive = setOf("Merged Pages", "Focus", "Store", "Add Quest", "Profile")
             visible.filter { it.contentDesc in quickFive }
         } else {
             visible.take(5)
@@ -587,4 +594,185 @@ fun HomeScreen(
             }
         }
     }
+
+    if (isMergedPagesVisible) {
+        MergedQuestBlockPagesDialog(
+            onDismiss = { isMergedPagesVisible = false },
+            onOpenPage = { route, singlePage ->
+                isMergedPagesVisible = false
+                QuestLinkHooks.openQuestBlock(context, route, singlePage = singlePage)
+            },
+            onOpenDeepFocus = {
+                isMergedPagesVisible = false
+                navController?.navigate(RootRoute.FocusTimer.route) { launchSingleTop = true }
+            },
+            onOpenQpSettings = {
+                isMergedPagesVisible = false
+                navController?.navigate(RootRoute.LauncherSettings.route) { launchSingleTop = true }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MergedQuestBlockPagesDialog(
+    onDismiss: () -> Unit,
+    onOpenPage: (route: String, singlePage: Boolean) -> Unit,
+    onOpenDeepFocus: () -> Unit,
+    onOpenQpSettings: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val groups = remember {
+        listOf(
+            "Focus & Blocker" to listOf(
+                "Focus" to "focus",
+                "Vault" to "vault",
+                "Unlock Timers" to "unlock_timers",
+                "Sites Blocker" to "hub_sites",
+                "Fun & Rules" to "hub_rules",
+                "Usage" to "usage",
+                "Categories" to "categories",
+                "Power Suite" to "power_suite",
+            ),
+            "Study & School" to listOf(
+                "Attendance" to "attendance",
+                "Homework" to "homework",
+                "Chapters" to "chapters",
+                "Marks" to "marks",
+                "Quests" to "quests",
+            ),
+            "Progress & RPG" to listOf(
+                "Player Hub" to "hub",
+                "Shop & Themes" to "shop",
+                "Coin Log" to "coins",
+                "Streak" to "streak",
+                "Badges" to "hub_badges",
+                "Companion" to "adopt",
+                "Weekly Review" to "weekly",
+            ),
+            "System" to listOf(
+                "Reliability" to "reliability",
+                "Self-Test" to "selftest",
+                "Experiments" to "hub_experiments",
+                "QB Settings" to "settings",
+            ),
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = cs.surface,
+        title = {
+            Column {
+                Text(
+                    text = "Merged Screens",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurface
+                )
+                Text(
+                    text = "Opens standalone without bottom bar. Back returns straight to QuestPhone.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Quick QuestPhone-native actions
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        onClick = onOpenDeepFocus,
+                        shape = RoundedCornerShape(10.dp),
+                        color = cs.primary.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 9.dp, horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "DeepFocus Lock",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.primary
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onOpenQpSettings,
+                        shape = RoundedCornerShape(10.dp),
+                        color = cs.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 9.dp, horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "QP Settings",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurface
+                            )
+                        }
+                    }
+                }
+
+                groups.forEach { (groupTitle, items) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = groupTitle.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.primary,
+                            letterSpacing = 0.8.sp
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items.forEach { (label, route) ->
+                                Surface(
+                                    onClick = { onOpenPage(route, true) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = cs.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f))
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = cs.onSurface,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onOpenPage("home", false) }) {
+                Text("Full QuestBlock", fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
 }

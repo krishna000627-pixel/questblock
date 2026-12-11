@@ -20,6 +20,7 @@ import javax.inject.Inject
 
 /** Extra on the intent of a notification: the page (route) to open. */
 const val EXTRA_OPEN_ROUTE = "open_route"
+const val EXTRA_SINGLE_PAGE = "open_single_page"
 
 /** PendingIntent for a notification that opens QuestBlock on one page. Own request code per page, so the pages never share one intent. */
 fun openRoutePending(ctx: Context, route: String): PendingIntent = PendingIntent.getActivity(
@@ -35,11 +36,13 @@ class MainActivity : ComponentActivity() {
     // Reactive state — changing this triggers recompose without restart
     private var onboardingDone by mutableStateOf(false)
     private var openRoute by mutableStateOf<String?>(null)
+    private var singlePageMode by mutableStateOf(false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         openRoute = intent.getStringExtra(EXTRA_OPEN_ROUTE)
+        singlePageMode = intent.getBooleanExtra(EXTRA_SINGLE_PAGE, false)
     }
 
     override fun onStart() {
@@ -60,6 +63,7 @@ class MainActivity : ComponentActivity() {
         AppName.inForeground = true   // v251: the launcher icon swap waits until the app is in the background
         onboardingDone = prefs.onboardingDone
         openRoute = intent?.getStringExtra(EXTRA_OPEN_ROUTE)
+        singlePageMode = intent?.getBooleanExtra(EXTRA_SINGLE_PAGE, false) == true
         if (onboardingDone) KeepAlive.start(this)
         ColorPrimary = ComposeColor(prefs.accentArgb)
         ShopTheme = getSharedPreferences("questblock", MODE_PRIVATE).getString("shop_theme", "default") ?: "default"
@@ -78,7 +82,12 @@ class MainActivity : ComponentActivity() {
                     // v207: every page is a command in one terminal; notifications open it with the command typed in
                     TermuxShell(initialRoute = openRoute, onRouteHandled = { openRoute = null; intent?.removeExtra(EXTRA_OPEN_ROUTE) })
                 } else if (onboardingDone) {
-                    MainScreen(openRoute = openRoute, onRouteHandled = { openRoute = null; intent?.removeExtra(EXTRA_OPEN_ROUTE) })
+                    MainScreen(
+                        openRoute = openRoute,
+                        onRouteHandled = { openRoute = null; intent?.removeExtra(EXTRA_OPEN_ROUTE) },
+                        singlePageMode = singlePageMode,
+                        onExitSinglePage = { finish() },
+                    )
                 } else {
                     OnboardingScreen(onDone = {
                         onboardingDone = true   // triggers recompose → MainScreen instantly

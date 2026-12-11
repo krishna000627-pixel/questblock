@@ -22,7 +22,19 @@ import nethical.questphone.core.core.utils.UnifiedQuestItem
 import nethical.questphone.core.core.utils.UnifiedQuestTemplate
 import nethical.questphone.core.core.utils.UnifiedRules
 import nethical.questphone.core.core.utils.UnifiedShopItem
+import androidx.compose.ui.graphics.toArgb
+import com.krishna.questblock.ui.ColorBg
+import com.krishna.questblock.ui.ColorCard
+import com.krishna.questblock.ui.ColorMuted
+import com.krishna.questblock.ui.ColorPrimary
+import com.krishna.questblock.ui.ColorSurface
+import com.krishna.questblock.ui.ColorSurfaceHigh
+import com.krishna.questblock.ui.ColorText
+import com.krishna.questblock.ui.LightMode
+import com.krishna.questblock.ui.ShopTheme
+import com.krishna.questblock.ui.loadThemeMode
 import nethical.questphone.core.core.utils.UnifiedSnapshot
+import nethical.questphone.core.core.utils.UnifiedThemePalette
 import nethical.questphone.core.core.utils.UnifiedSubjectProgress
 import nethical.questphone.core.core.utils.UnifiedUnlockedApp
 import nethical.questphone.core.core.utils.UnifiedVaultApp
@@ -734,8 +746,29 @@ object UnifiedBridgeManager {
         val (subjects, syllabusPct) = readChapters(ctx)
         val starterTemplates = buildStarterTemplates(subjects)
 
+        val themePalette = runCatching {
+            val sp = ctx.getSharedPreferences("questblock", Context.MODE_PRIVATE)
+            val activeTheme = player.equippedTheme.ifBlank { sp.getString("shop_theme", "default") ?: "default" }
+            if (ShopTheme != activeTheme) {
+                sp.edit().putString("shop_theme", activeTheme).apply()
+            }
+            loadThemeMode(ctx)
+            UnifiedThemePalette(
+                themeId = ShopTheme,
+                isLight = LightMode,
+                bgArgb = ColorBg.toArgb(),
+                surfaceArgb = ColorSurface.toArgb(),
+                surfaceHighArgb = ColorSurfaceHigh.toArgb(),
+                cardArgb = ColorCard.toArgb(),
+                primaryArgb = ColorPrimary.toArgb(),
+                textArgb = ColorText.toArgb(),
+                mutedArgb = ColorMuted.toArgb(),
+            )
+        }.getOrDefault(UnifiedThemePalette())
+
         return UnifiedSnapshot(
             linked = true,
+            theme = themePalette,
             coins = player.coins,
             xp = player.xp,
             level = player.level(),
