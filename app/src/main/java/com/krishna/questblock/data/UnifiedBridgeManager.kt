@@ -694,7 +694,7 @@ object UnifiedBridgeManager {
         val badges = ACHIEVEMENTS_CATALOG.map {
             UnifiedBadge(
                 id = it.id,
-                title = it.title,
+                title = it.name,
                 description = it.description,
                 unlocked = it.id in unlockedIds,
             )
