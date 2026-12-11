@@ -3,7 +3,12 @@ package com.krishna.questblock.data
 data class VersionEntry(val version: String, val headline: String, val items: List<String>)
 
 val VERSION_LOG: List<VersionEntry> = listOf(
-    VersionEntry("330.0.0", "Zero-Touch Full-State Auto-Mirror Sync: automatic crash-proof ContentProvider + ContentObserver mirroring for coins, XP, streak, all 6 quest types, rules, Focus Pomodoro, and blocked apps — all manual Push/Pull buttons removed"),
+    VersionEntry("331.0.0", "Zero-Touch Full-State Auto-Mirror Sync",
+        listOf(
+            "Added crash-proof atomic ContentProvider mirror_exchange + live ContentObserver (~15ms sync) across both apps",
+            "Automatically mirrors Coins, XP, Streak, all 6 Quest Types (creates, edits, completions & delete tombstones), Unified Hardness & Rules, Hard Focus Pomodoro, and Blocked Apps",
+            "Removed all manual Push/Pull buttons from Ecosystem Sync Hub in favor of live 6-domain mirror telemetry",
+        )),
     VersionEntry("329.0.0", "Fix startFocus sync compile error & declutter Settings sync card",
         listOf(
             "Fixed misplaced broadcastFocusState call in GameRepository.kt so QuestBlock compiles cleanly on CI",
