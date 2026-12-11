@@ -21,6 +21,7 @@ import com.krishna.questblock.data.dayNumber
 import com.krishna.questblock.data.enforcedAt
 import com.krishna.questblock.data.GameRepository
 import com.krishna.questblock.data.Prefs
+import com.krishna.questblock.data.QuestPhoneBridge
 import com.krishna.questblock.data.StudySession
 import com.krishna.questblock.data.AppCategorizer
 import com.krishna.questblock.data.FunLimit
@@ -124,6 +125,12 @@ class BlockerAccessibilityService : AccessibilityService() {
         event ?: return
         val t = SystemClock.elapsedRealtime()
         if (t - lastBeat > 30_000L) { lastBeat = t; prefs.lastActiveAt = System.currentTimeMillis() }
+        // Auto-yield: turn QuestBlock blocking off when QuestPhone is the active default launcher,
+        // and automatically resume blocking as soon as any other launcher is set as default.
+        if (QuestPhoneBridge.shouldYieldToQuestPhone(this)) {
+            if (shortsJob != null) stopShortTimer() else CounterBubble.hide(this)
+            return
+        }
         val et = event.eventType
         // v316: Only scan interactive windows on actual window changes (never on scroll/click/content spam) to eliminate lag
         if (focusStrictActive() && (et == AccessibilityEvent.TYPE_WINDOWS_CHANGED || et == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)) {

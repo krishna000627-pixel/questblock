@@ -90,7 +90,7 @@ class SettingsViewModel @Inject constructor(
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCategories: () -> Unit, onOpenUsage: () -> Unit, onOpenDebug: () -> Unit = {}, onOpenVersions: () -> Unit = {}, onOpenWeekly: () -> Unit = {}, onOpenSelfTest: () -> Unit = {}, onOpenIdeas: () -> Unit = {}, onOpenAbout: () -> Unit = {}, onOpenThemePreview: () -> Unit = {}, onOpenQuestHome: () -> Unit = {}, vm: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCategories: () -> Unit, onOpenUsage: () -> Unit, onOpenDebug: () -> Unit = {}, onOpenVersions: () -> Unit = {}, onOpenWeekly: () -> Unit = {}, onOpenSelfTest: () -> Unit = {}, onOpenIdeas: () -> Unit = {}, onOpenAbout: () -> Unit = {}, onOpenThemePreview: () -> Unit = {}, vm: SettingsViewModel = hiltViewModel()) {
     val ctx = LocalContext.current
     val prefs = vm.prefs
     val player by vm.player.collectAsStateWithLifecycle()
@@ -227,12 +227,69 @@ fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCate
                 style = MaterialTheme.typography.bodySmall, color = ColorMuted)
         }
 
-        // ── Quest Home Launcher ──────────────────────────────────────────
-        Section("Quest Home Launcher") {
-            Text("Use QuestBlock as your OLED home launcher with live quests, 60-tick daily goal dial, and quick-app rail.",
-                style = MaterialTheme.typography.bodySmall, color = ColorMuted)
-            OutlinedButton(onClick = onOpenQuestHome, shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()) { Text("Open Quest Home Settings") }
+        // ── QuestPhone Companion Link ────────────────────────────────────
+        Section("QuestPhone Link") {
+            var autoYield by remember { mutableStateOf(com.krishna.questblock.data.QuestPhoneBridge.isAutoYieldEnabled(ctx)) }
+            var coinSync by remember { mutableStateOf(com.krishna.questblock.data.QuestPhoneBridge.isCoinSyncEnabled(ctx)) }
+            val currentHome = remember(autoYield) {
+                com.krishna.questblock.data.QuestPhoneBridge.defaultLauncherPackage(ctx, forceRefresh = true)
+            }
+            val yieldedNow = remember(autoYield) {
+                com.krishna.questblock.data.QuestPhoneBridge.shouldYieldToQuestPhone(ctx, forceRefresh = true)
+            }
+            Text(
+                text = if (yieldedNow) "Status: Paused (QuestPhone is default launcher)"
+                else "Status: Active (QuestBlock blocking enabled)",
+                color = if (yieldedNow) ColorWarning else ColorPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (currentHome.isNotBlank()) {
+                Text("Default launcher: $currentHome", color = ColorMuted, fontSize = 11.sp)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Auto-pause on QuestPhone launcher", color = ColorText, fontSize = 14.sp)
+                    Text("Turns QuestBlock off when QuestPhone is default home, and back on for any other launcher", color = ColorMuted, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = autoYield,
+                    onCheckedChange = {
+                        autoYield = it
+                        com.krishna.questblock.data.QuestPhoneBridge.setAutoYieldEnabled(ctx, it)
+                    },
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Cross-app Coin Sync", color = ColorText, fontSize = 14.sp)
+                    Text("Exchanges coin deltas with standalone QuestPhone via broadcast IPC", color = ColorMuted, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = coinSync,
+                    onCheckedChange = {
+                        coinSync = it
+                        com.krishna.questblock.data.QuestPhoneBridge.setCoinSyncEnabled(ctx, it)
+                    },
+                )
+            }
+            OutlinedButton(
+                onClick = {
+                    runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_HOME_SETTINGS)) }
+                },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Switch Default Home Launcher")
+            }
         }
 
         // ── Reliability ──────────────────────────────────────────────────
