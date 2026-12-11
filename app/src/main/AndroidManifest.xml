@@ -295,7 +295,15 @@
                 <action android:name="com.krishna.questblock.ACTION_REQUEST_STATUS" />
                 <action android:name="com.krishna.questblock.ACTION_BALANCE_RECONCILE" />
                 <action android:name="com.krishna.questblock.ACTION_QUEST_SYNC" />
+                <action android:name="com.krishna.questblock.ACTION_RULES_SYNC" />
+                <action android:name="com.krishna.questblock.ACTION_FOCUS_STATE" />
+                <action android:name="com.krishna.questblock.ACTION_COMPLETION_EVENT" />
             </intent-filter>
         </receiver>
+
+        <provider
+            android:name=".data.SyncStateProvider"
+            android:authorities="com.krishna.questblock.syncprovider"
+            android:exported="true" />
     </application>
 </manifest>

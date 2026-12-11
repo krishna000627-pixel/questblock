@@ -3,6 +3,13 @@ package com.krishna.questblock.data
 data class VersionEntry(val version: String, val headline: String, val items: List<String>)
 
 val VERSION_LOG: List<VersionEntry> = listOf(
+    VersionEntry("328.0.0", "Dedicated Sync Hub, Unified 4-Tier Hardness, Nano Banana Quest Art & Force-Kill-Proof Provider",
+        listOf(
+            "Added dedicated Ecosystem Sync Hub page with categorized controls for Coins & Quests, Unified Hardness, Launcher Auto-Yield, and Force-Kill-Proof ContentProvider pull",
+            "Upgraded all 6 Quest Types with custom Nano Banana RPG emblem artworks matching QuestPhone 1:1",
+            "Added 4-tier Unified Hardness selector (Casual / Balanced / Strict / Exam) and shared Hard Focus Pomodoro state sync across both apps",
+            "Added SyncStateProvider ContentProvider so neither app loses coin deltas, rules, or Focus locks even after a force-kill",
+        )),
     VersionEntry("327.0.0", "Fix activeTasks compile reference in GameRepository",
         listOf(
             "Added activeTasks Flow property on GameRepository filtering incomplete quests for QuestPhone sync",

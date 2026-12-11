@@ -3,6 +3,8 @@ package com.krishna.questblock.data
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
 import android.os.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +36,9 @@ object QuestPhoneBridge {
     const val ACTION_REQUEST_STATUS = "com.krishna.questblock.ACTION_REQUEST_STATUS"
     const val ACTION_BALANCE_RECONCILE = "com.krishna.questblock.ACTION_BALANCE_RECONCILE"
     const val ACTION_QUEST_SYNC = "com.krishna.questblock.ACTION_QUEST_SYNC"
+    const val ACTION_RULES_SYNC = "com.krishna.questblock.ACTION_RULES_SYNC"
+    const val ACTION_FOCUS_STATE = "com.krishna.questblock.ACTION_FOCUS_STATE"
+    const val ACTION_COMPLETION_EVENT = "com.krishna.questblock.ACTION_COMPLETION_EVENT"
 
     // Outbound actions sent by QuestBlock to QuestPhone
     const val QP_ACTION_SYNC_EVENTS = "neth.iecal.questphone.ACTION_SYNC_EVENTS"
@@ -42,6 +47,10 @@ object QuestPhoneBridge {
     const val QP_ACTION_REQUEST_STATUS = "neth.iecal.questphone.ACTION_REQUEST_STATUS"
     const val QP_ACTION_BALANCE_RECONCILE = "neth.iecal.questphone.ACTION_BALANCE_RECONCILE"
     const val QP_ACTION_QUEST_SYNC = "neth.iecal.questphone.ACTION_QUEST_SYNC"
+    const val QP_ACTION_RULES_SYNC = "neth.iecal.questphone.ACTION_RULES_SYNC"
+    const val QP_ACTION_FOCUS_STATE = "neth.iecal.questphone.ACTION_FOCUS_STATE"
+    const val QP_ACTION_COMPLETION_EVENT = "neth.iecal.questphone.ACTION_COMPLETION_EVENT"
+    const val QP_PROVIDER_AUTHORITY = "neth.iecal.questphone.syncprovider"
     const val ACTION_STATUS_REPLY = "com.krishna.questblock.ACTION_STATUS_REPLY"
 
     // Shared extras
@@ -62,6 +71,12 @@ object QuestPhoneBridge {
     const val EXTRA_DEFAULT_LAUNCHER = "default_launcher"
     const val EXTRA_REPLY_PACKAGE = "reply_package"
     const val EXTRA_TIMESTAMP = "timestamp"
+    const val EXTRA_RULES_JSON = "rules_json"
+    const val EXTRA_FOCUS_UNTIL = "focus_until"
+    const val EXTRA_FOCUS_TITLE = "focus_title"
+    const val EXTRA_FOCUS_STRICT = "focus_strict"
+    const val EXTRA_COMPLETION_TYPE = "completion_type"
+    const val EXTRA_COMPLETION_TITLE = "completion_title"
 
     private const val PREFS_NAME = "questblock_qp_bridge"
     private const val KEY_AUTO_YIELD = "auto_yield_when_qp_launcher"
@@ -76,6 +91,9 @@ object QuestPhoneBridge {
     private const val KEY_PEER_YIELDED = "peer_yielded"
     private const val KEY_PEER_LAST_SEEN = "peer_last_seen"
     private const val KEY_LAST_SUMMARY = "last_sync_summary"
+    private const val KEY_LOCAL_COINS = "local_coins_cache"
+    private const val KEY_PEER_FOCUS_UNTIL = "peer_focus_until"
+    private const val KEY_PEER_FOCUS_TITLE = "peer_focus_title"
 
     private const val MAX_OUTBOX = 200
     private const val MAX_APPLIED_IDS = 500
@@ -94,6 +112,8 @@ object QuestPhoneBridge {
         val peerStreak: Int = 0,
         val peerActiveQuests: Int = 0,
         val peerYielded: Boolean = false,
+        val peerFocusUntil: Long = 0L,
+        val peerFocusTitle: String = "",
         val peerLastSeenAt: Long = 0L,
         val pendingCount: Int = 0,
         val lastSummary: String = "",
@@ -147,6 +167,8 @@ object QuestPhoneBridge {
             peerStreak = prefs.getInt(KEY_PEER_STREAK, 0),
             peerActiveQuests = prefs.getInt(KEY_PEER_QUESTS, 0),
             peerYielded = prefs.getBoolean(KEY_PEER_YIELDED, false),
+            peerFocusUntil = prefs.getLong(KEY_PEER_FOCUS_UNTIL, 0L),
+            peerFocusTitle = prefs.getString(KEY_PEER_FOCUS_TITLE, "").orEmpty(),
             peerLastSeenAt = prefs.getLong(KEY_PEER_LAST_SEEN, 0L),
             pendingCount = getOutbox(ctx).size,
             lastSummary = prefs.getString(KEY_LAST_SUMMARY, "").orEmpty(),
@@ -502,6 +524,102 @@ object QuestPhoneBridge {
                 putExtra(EXTRA_DEFAULT_LAUNCHER, defaultLauncherPackage(ctx, forceRefresh = true))
             }
             ctx.applicationContext.sendBroadcast(intent)
+        }
+    }
+
+    fun setLastLocalCoins(ctx: Context, coins: Int) {
+        if (coins >= 0) sp(ctx).edit().putInt(KEY_LOCAL_COINS, coins).apply()
+    }
+
+    fun lastLocalCoins(ctx: Context): Int = sp(ctx).getInt(KEY_LOCAL_COINS, -1)
+
+    fun recordPeerFocus(ctx: Context, untilMs: Long, title: String) {
+        sp(ctx).edit()
+            .putLong(KEY_PEER_FOCUS_UNTIL, untilMs)
+            .putString(KEY_PEER_FOCUS_TITLE, title)
+            .apply()
+        refreshStatus(ctx)
+    }
+
+    fun broadcastRules(ctx: Context, profile: UnifiedRuleProfile) {
+        if (!isQuestPhoneInstalled(ctx)) return
+        runCatching {
+            val intent = makePeerIntent(QP_ACTION_RULES_SYNC).apply {
+                putExtra(EXTRA_RULES_JSON, profile.toJson())
+                putExtra(EXTRA_COINS, lastLocalCoins(ctx))
+                putExtra(EXTRA_YIELDED, shouldYieldToQuestPhone(ctx))
+            }
+            ctx.applicationContext.sendBroadcast(intent)
+        }
+    }
+
+    fun broadcastFocusState(ctx: Context, untilMs: Long, title: String, strict: Boolean) {
+        UnifiedRulesStore.saveSharedFocus(ctx, untilMs, title, strict)
+        if (!isQuestPhoneInstalled(ctx)) return
+        runCatching {
+            val intent = makePeerIntent(QP_ACTION_FOCUS_STATE).apply {
+                putExtra(EXTRA_FOCUS_UNTIL, untilMs)
+                putExtra(EXTRA_FOCUS_TITLE, title)
+                putExtra(EXTRA_FOCUS_STRICT, strict)
+                putExtra(EXTRA_FOCUS_ACTIVE, untilMs > System.currentTimeMillis())
+                putExtra(EXTRA_COINS, lastLocalCoins(ctx))
+                putExtra(EXTRA_YIELDED, shouldYieldToQuestPhone(ctx))
+            }
+            ctx.applicationContext.sendBroadcast(intent)
+        }
+    }
+
+    fun broadcastCompletion(ctx: Context, questType: String, title: String) {
+        if (!isQuestPhoneInstalled(ctx)) return
+        runCatching {
+            val intent = makePeerIntent(QP_ACTION_COMPLETION_EVENT).apply {
+                putExtra(EXTRA_COMPLETION_TYPE, questType)
+                putExtra(EXTRA_COMPLETION_TITLE, title)
+                putExtra(EXTRA_COINS, lastLocalCoins(ctx))
+                putExtra(EXTRA_YIELDED, shouldYieldToQuestPhone(ctx))
+            }
+            ctx.applicationContext.sendBroadcast(intent)
+        }
+    }
+
+    data class PeerProviderSnapshot(
+        val coins: Int,
+        val yielded: Boolean,
+        val focusUntil: Long,
+        val focusTitle: String,
+        val focusStrict: Boolean,
+        val rulesJson: String,
+        val outboxJson: String,
+    )
+
+    /** Force-kill-proof pull from QuestPhone's ContentProvider. */
+    fun pullPeerProviderState(ctx: Context): PeerProviderSnapshot? {
+        if (!isQuestPhoneInstalled(ctx)) return null
+        return runCatching {
+            val uri = Uri.parse("content://$QP_PROVIDER_AUTHORITY")
+            val res = ctx.contentResolver.call(uri, "get_state", null, null) ?: return null
+            val raw = res.getString("state_json") ?: return null
+            val o = JSONObject(raw)
+            PeerProviderSnapshot(
+                coins = o.optInt("coins", -1),
+                yielded = o.optBoolean("yielded", false),
+                focusUntil = o.optLong("focusUntil", 0L),
+                focusTitle = o.optString("focusTitle", ""),
+                focusStrict = o.optBoolean("focusStrict", false),
+                rulesJson = o.optString("rulesJson", ""),
+                outboxJson = o.optString("outboxJson", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun ackPeerProviderEvents(ctx: Context, ackIds: List<String>) {
+        if (ackIds.isEmpty() || !isQuestPhoneInstalled(ctx)) return
+        runCatching {
+            val arr = JSONArray()
+            ackIds.forEach { arr.put(it) }
+            val uri = Uri.parse("content://$QP_PROVIDER_AUTHORITY")
+            val extras = Bundle().apply { putString("ack_ids_json", arr.toString()) }
+            ctx.contentResolver.call(uri, "ack_events", null, extras)
         }
     }
 }

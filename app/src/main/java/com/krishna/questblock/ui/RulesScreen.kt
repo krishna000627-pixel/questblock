@@ -17,12 +17,21 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import com.krishna.questblock.data.EXAM_FUN_LIMIT_MIN
+import android.content.Context
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import com.krishna.questblock.data.HardnessTier
 import com.krishna.questblock.data.Prefs
+import com.krishna.questblock.data.UnifiedRulesStore
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
 @HiltViewModel
-class RulesViewModel @Inject constructor(private val prefs: Prefs) : ViewModel() {
+class RulesViewModel @Inject constructor(private val prefs: Prefs, @ApplicationContext private val ctx: Context) : ViewModel() {
+    var hardnessId by mutableStateOf(UnifiedRulesStore.load(ctx).hardnessId); private set
     var autoVerifyOn by mutableStateOf(prefs.autoVerify); private set
     var examOn by mutableStateOf(prefs.pendingFlag("exam") ?: prefs.examMode); private set
     var funMin by mutableIntStateOf(prefs.pendingInt("limit") ?: prefs.funLimitMin); private set
@@ -39,7 +48,23 @@ class RulesViewModel @Inject constructor(private val prefs: Prefs) : ViewModel()
     var studyUntil by mutableIntStateOf(prefs.studyEndMin); private set
 
     fun updateAutoVerify(v: Boolean) { prefs.autoVerify = v; autoVerifyOn = v }
-    private fun refreshNote() { pendingNote = prefs.pendingSummary() }
+    private fun refreshNote() {
+        pendingNote = prefs.pendingSummary()
+        UnifiedRulesStore.captureFromPrefs(ctx, prefs, broadcast = true)
+    }
+
+    fun selectHardness(tier: HardnessTier) {
+        val applied = UnifiedRulesStore.applyTier(ctx, tier, prefs, broadcast = true)
+        hardnessId = applied.hardnessId
+        examOn = prefs.examMode
+        funMin = prefs.funLimitMin
+        weekendMin = prefs.weekendFunLimitMin
+        routineFirstOn = prefs.routineFirst
+        penaltyCoins = prefs.focusExitPenalty
+        quietEnabledOn = prefs.quietEnabled
+        studyEnabledOn = prefs.studyBlockEnabled
+        pendingNote = prefs.pendingSummary()
+    }
     fun updateRoutineFirst(v: Boolean) { prefs.routineFirst = v; routineFirstOn = v }
     fun updatePauseMusic(v: Boolean) { prefs.changePauseMusic(v); pauseMusicOn = prefs.pendingFlag("music") ?: prefs.pauseMusicAtLimit; refreshNote() }
     fun updateExam(v: Boolean) { prefs.examMode = v; examOn = prefs.pendingFlag("exam") ?: prefs.examMode; refreshNote() }
@@ -75,6 +100,32 @@ fun RulesScreen(onBack: () -> Unit, onOpenSites: () -> Unit, vm: RulesViewModel 
                 Text("Fun rules: making them tighter applies now. Loosening one (raising a limit, switching a rule off) applies at midnight.",
                     style = MaterialTheme.typography.bodySmall, color = ColorMuted)
                 if (vm.pendingNote.isNotEmpty()) Text(vm.pendingNote, style = MaterialTheme.typography.bodySmall, color = ColorWarning, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        item {
+            HubCard {
+                Text("Unified Hardness (Synced with QuestPhone)", fontWeight = FontWeight.Bold, color = ColorPrimary, style = MaterialTheme.typography.titleSmall)
+                Text("Applies the same strictness preset across both QuestBlock and QuestPhone.", style = MaterialTheme.typography.bodySmall, color = ColorMuted)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HardnessTier.entries.forEach { tier ->
+                        val selected = vm.hardnessId == tier.id
+                        Surface(
+                            color = if (selected) ColorPrimary.copy(alpha = 0.18f) else ColorBg,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, if (selected) ColorPrimary else ColorMuted.copy(alpha = 0.3f)),
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { vm.selectHardness(tier) },
+                        ) {
+                            Text(
+                                text = tier.label.substringBefore(" "),
+                                color = if (selected) ColorPrimary else ColorText,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
         item {

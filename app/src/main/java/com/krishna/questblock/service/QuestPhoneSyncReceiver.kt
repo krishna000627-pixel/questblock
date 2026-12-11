@@ -4,6 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.krishna.questblock.data.GameRepository
+import com.krishna.questblock.data.Prefs
+import com.krishna.questblock.data.UnifiedRuleProfile
+import com.krishna.questblock.data.UnifiedRulesStore
+import com.krishna.questblock.data.dayNumber
 import com.krishna.questblock.data.QuestPhoneBridge
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +30,7 @@ import javax.inject.Inject
 class QuestPhoneSyncReceiver : BroadcastReceiver() {
 
     @Inject lateinit var repo: GameRepository
+    @Inject lateinit var prefs: Prefs
 
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
@@ -233,6 +238,48 @@ class QuestPhoneSyncReceiver : BroadcastReceiver() {
                                 activeQuests = activeCount,
                                 focusActive = player.focusModeUntil > System.currentTimeMillis(),
                                 targetPackage = replyPkg,
+                            )
+                        }
+                    }
+
+                    QuestPhoneBridge.ACTION_RULES_SYNC -> {
+                        val rawRules = intent.getStringExtra(QuestPhoneBridge.EXTRA_RULES_JSON)
+                        val parsed = UnifiedRuleProfile.fromJson(rawRules)
+                        if (parsed != null) {
+                            val applied = UnifiedRulesStore.applyRemote(appCtx, parsed, prefs)
+                            if (peerCoins >= 0) {
+                                QuestPhoneBridge.recordPeerSnapshot(
+                                    appCtx, peerCoins, peerXp, peerStreak, peerQuests,
+                                    if (applied) "Rules synced (${parsed.tier.label})" else "Rules up to date",
+                                    peerYielded,
+                                )
+                            }
+                        }
+                    }
+
+                    QuestPhoneBridge.ACTION_FOCUS_STATE -> {
+                        val untilMs = intent.getLongExtra(QuestPhoneBridge.EXTRA_FOCUS_UNTIL, 0L)
+                        val title = intent.getStringExtra(QuestPhoneBridge.EXTRA_FOCUS_TITLE).orEmpty()
+                        val strict = intent.getBooleanExtra(QuestPhoneBridge.EXTRA_FOCUS_STRICT, false)
+                        QuestPhoneBridge.recordPeerFocus(appCtx, untilMs, title)
+                        repo.applyRemoteFocusState(untilMs, title, strict)
+                        if (peerCoins >= 0) {
+                            val summary = if (untilMs > System.currentTimeMillis()) "Focus active: ${title.ifBlank { "Pomodoro" }}" else "Focus ended"
+                            QuestPhoneBridge.recordPeerSnapshot(appCtx, peerCoins, peerXp, peerStreak, peerQuests, summary, peerYielded)
+                        }
+                    }
+
+                    QuestPhoneBridge.ACTION_COMPLETION_EVENT -> {
+                        val qType = intent.getStringExtra(QuestPhoneBridge.EXTRA_COMPLETION_TYPE).orEmpty()
+                        val title = intent.getStringExtra(QuestPhoneBridge.EXTRA_COMPLETION_TITLE).orEmpty()
+                        if (qType.equals("routine", ignoreCase = true)) {
+                            UnifiedRulesStore.markRoutineDoneToday(appCtx, dayNumber(System.currentTimeMillis()))
+                        }
+                        if (peerCoins >= 0) {
+                            QuestPhoneBridge.recordPeerSnapshot(
+                                appCtx, peerCoins, peerXp, peerStreak, peerQuests,
+                                "Completed on QuestPhone: ${title.ifBlank { qType }}",
+                                peerYielded,
                             )
                         }
                     }

@@ -129,6 +129,7 @@ class GameRepository @Inject constructor(
         val end = p.focusModeUntil + deltaMs
         playerDao.upsert(p.copy(focusModeUntil = end))
         prefs.focusUntilCache = end
+        if (!isTest) QuestPhoneBridge.broadcastFocusState(ctx, end, task?.title ?: "Focus Pomodoro", prefs.focusStrict)
     }
     fun focusStrict(): Boolean = prefs.focusStrict
     fun setFocusStrict(v: Boolean) { prefs.focusStrict = v }
@@ -153,6 +154,7 @@ class GameRepository @Inject constructor(
         if (amount != 0 && !QuestPhoneBridge.isApplyingExternal) {
             val reason = if (detail.isBlank()) source else "$source: $detail"
             val p = playerDao.get()
+            p?.let { QuestPhoneBridge.setLastLocalCoins(ctx, it.coins) }
             QuestPhoneBridge.broadcastCoinDelta(
                 ctx = ctx,
                 delta = amount,
@@ -263,6 +265,63 @@ class GameRepository @Inject constructor(
         if (snap.peerCoins < 0) return false
         reconcileExternalCoins(snap.peerCoins, "Pulled balance from QuestPhone")
         return true
+    }
+
+
+    /** Force-kill-proof pull from QuestPhone's ContentProvider: drains outbox, syncs rules & Focus. */
+    suspend fun pullFromQuestPhoneProvider(): Boolean {
+        val snap = QuestPhoneBridge.pullPeerProviderState(ctx) ?: return false
+        val ackIds = mutableListOf<String>()
+        if (snap.outboxJson.isNotBlank() && QuestPhoneBridge.isCoinSyncEnabled(ctx)) {
+            runCatching {
+                val arr = org.json.JSONArray(snap.outboxJson)
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id")
+                    val delta = o.optInt("delta", 0)
+                    val reason = o.optString("reason", "QuestPhone Sync").ifBlank { "QuestPhone Sync" }
+                    if (id.isNotBlank()) ackIds += id
+                    if (delta != 0 && !QuestPhoneBridge.isEventApplied(ctx, id)) {
+                        applyExternalCoinDelta(delta, reason)
+                        if (id.isNotBlank()) QuestPhoneBridge.markEventsApplied(ctx, listOf(id))
+                    }
+                }
+            }
+        }
+        if (ackIds.isNotEmpty()) {
+            QuestPhoneBridge.ackPeerProviderEvents(ctx, ackIds)
+        }
+        UnifiedRuleProfile.fromJson(snap.rulesJson)?.let { remote ->
+            UnifiedRulesStore.applyRemote(ctx, remote, prefs)
+        }
+        QuestPhoneBridge.recordPeerFocus(ctx, snap.focusUntil, snap.focusTitle)
+        if (snap.focusUntil > System.currentTimeMillis()) {
+            applyRemoteFocusState(snap.focusUntil, snap.focusTitle, snap.focusStrict)
+        }
+        if (snap.coins >= 0) {
+            QuestPhoneBridge.recordPeerSnapshot(
+                ctx = ctx,
+                coins = snap.coins,
+                xp = 0,
+                streak = 0,
+                activeQuests = 0,
+                summary = if (ackIds.isNotEmpty()) "Provider pulled ${ackIds.size} event(s)" else "Provider sync OK",
+                peerYielded = snap.yielded,
+            )
+        }
+        return true
+    }
+
+    /** Adopts an active Focus Pomodoro started on QuestPhone so both apps enforce the same end time. */
+    suspend fun applyRemoteFocusState(untilMs: Long, title: String, strict: Boolean) {
+        UnifiedRulesStore.saveSharedFocus(ctx, untilMs, title, strict)
+        val p = playerDao.get() ?: Player()
+        val now = System.currentTimeMillis()
+        if (untilMs > now && untilMs > p.focusModeUntil) {
+            playerDao.upsert(p.copy(focusModeUntil = untilMs))
+            prefs.focusUntilCache = untilMs
+            if (strict) prefs.focusStrict = true
+        }
     }
 
     suspend fun pushQuestsToQuestPhone(): Int {

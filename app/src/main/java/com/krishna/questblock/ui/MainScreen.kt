@@ -266,8 +266,10 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                     onOpenSelfTest = { navController.openPage("selftest") },
                     onOpenAbout = { navController.openPage("about") },
                     onOpenThemePreview = { navController.openPage("theme_preview") },
+                    onOpenSyncHub = { navController.openPage("sync_hub") },
                 )
             }
+            composable("sync_hub") { SyncHubScreen(onBack = { navController.popBackStack() }) }
             composable("theme_preview") { ThemeFxFlagsPage(onBack = { navController.popBackStack() }) }
             composable("versions") { VersionScreen(onBack = { navController.popBackStack() }) }
             composable("selftest") { SelfTestScreen(onBack = { navController.popBackStack() }) }

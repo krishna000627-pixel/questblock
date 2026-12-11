@@ -111,7 +111,7 @@ class SettingsViewModel @Inject constructor(
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCategories: () -> Unit, onOpenUsage: () -> Unit, onOpenDebug: () -> Unit = {}, onOpenVersions: () -> Unit = {}, onOpenWeekly: () -> Unit = {}, onOpenSelfTest: () -> Unit = {}, onOpenIdeas: () -> Unit = {}, onOpenAbout: () -> Unit = {}, onOpenThemePreview: () -> Unit = {}, vm: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCategories: () -> Unit, onOpenUsage: () -> Unit, onOpenDebug: () -> Unit = {}, onOpenVersions: () -> Unit = {}, onOpenWeekly: () -> Unit = {}, onOpenSelfTest: () -> Unit = {}, onOpenIdeas: () -> Unit = {}, onOpenAbout: () -> Unit = {}, onOpenThemePreview: () -> Unit = {}, onOpenSyncHub: () -> Unit = {}, vm: SettingsViewModel = hiltViewModel()) {
     val ctx = LocalContext.current
     val prefs = vm.prefs
     val player by vm.player.collectAsStateWithLifecycle()
@@ -250,6 +250,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCate
 
         // ── QuestPhone Companion Link ────────────────────────────────────
         Section("QuestPhone Link") {
+            Button(onClick = onOpenSyncHub, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) { Text("Open Ecosystem Sync Hub") }
             var autoYield by remember { mutableStateOf(com.krishna.questblock.data.QuestPhoneBridge.isAutoYieldEnabled(ctx)) }
             var coinSync by remember { mutableStateOf(com.krishna.questblock.data.QuestPhoneBridge.isCoinSyncEnabled(ctx)) }
             var questSync by remember { mutableStateOf(com.krishna.questblock.data.QuestPhoneBridge.isQuestSyncEnabled(ctx)) }

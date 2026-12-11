@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.krishna.questblock.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +13,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,8 +30,14 @@ fun QuestTypesScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets(0),
-                title = { Text("What kind of quest?", fontWeight = FontWeight.Bold, color = ColorText,
-                    style = MaterialTheme.typography.titleLarge) },
+                title = {
+                    Text(
+                        "What kind of quest?",
+                        fontWeight = FontWeight.Bold,
+                        color = ColorText,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = ColorText) }
                 },
@@ -46,12 +56,24 @@ fun QuestTypesScreen(onBack: () -> Unit, onPick: (String) -> Unit) {
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().clickable { onPick(t.id) },
                 ) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text(t.emoji, fontSize = 30.sp)
+                    Row(
+                        Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Image(
+                            painter = painterResource(t.iconRes),
+                            contentDescription = t.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)),
+                        )
                         Column(Modifier.weight(1f)) {
-                            Text(t.name, style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold, color = ColorText)
+                            Text(
+                                t.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = ColorText,
+                            )
                             Text(t.blurb, style = MaterialTheme.typography.bodySmall, color = ColorMuted)
                         }
                         Text("›", color = ColorMuted, fontSize = 22.sp)
