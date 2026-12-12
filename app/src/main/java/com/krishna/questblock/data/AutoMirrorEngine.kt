@@ -348,8 +348,8 @@ object AutoMirrorEngine {
 
         val rules = UnifiedRulesStore.load(ctx)
         val focusUntil = maxOf(p.focusModeUntil, UnifiedRulesStore.sharedFocusUntil(ctx))
-        val focusTitle = UnifiedRulesStore.sharedFocusTitle(ctx)
-        val focusStrict = prefs.focusStrict || UnifiedRulesStore.sharedFocusStrict(ctx)
+        val focusTitle = if (prefs.focusIsTest) "TEST FOCUS" else UnifiedRulesStore.sharedFocusTitle(ctx)
+        val focusStrict = if (prefs.focusIsTest) false else (prefs.focusStrict || UnifiedRulesStore.sharedFocusStrict(ctx))
 
         QuestPhoneBridge.setLastLocalCoins(ctx, p.coins)
 
