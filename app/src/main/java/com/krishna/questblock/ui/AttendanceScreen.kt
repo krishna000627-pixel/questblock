@@ -48,6 +48,9 @@ fun AttendanceScreen(onBack: () -> Unit, vm: AttendanceViewModel = hiltViewModel
     val ctx = LocalContext.current
     val sp = remember { ctx.getSharedPreferences("questblock", Context.MODE_PRIVATE) }
     var tick by remember { mutableIntStateOf(0) }
+    val mirrorTel by com.krishna.questblock.data.AutoMirrorEngine.telemetry.collectAsState()
+    LaunchedEffect(Unit) { com.krishna.questblock.data.AutoMirrorEngine.triggerSync(ctx, debounceMs = 0L) }
+    LaunchedEffect(mirrorTel.lastMirrorAt) { if (mirrorTel.lastMirrorAt > 0L) tick++ }
     var monthOffset by remember { mutableIntStateOf(0) }
     val todayKey = dayKey(Calendar.getInstance())
     var selected by remember { mutableStateOf(todayKey) }

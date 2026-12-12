@@ -413,6 +413,9 @@ fun ChapterSubjectScreen(subjectId: String, startSchool: Boolean, onBack: () -> 
     remember { rolloverWeek(sp) }
     var school by rememberSaveable { mutableStateOf(startSchool) }
     var tick by remember { mutableIntStateOf(0) }
+    val mirrorTel by com.krishna.questblock.data.AutoMirrorEngine.telemetry.collectAsState()
+    LaunchedEffect(Unit) { com.krishna.questblock.data.AutoMirrorEngine.triggerSync(ctx, debounceMs = 0L) }
+    LaunchedEffect(mirrorTel.lastMirrorAt) { if (mirrorTel.lastMirrorAt > 0L) tick++ }
     val doneSet = remember(tick) { readSet(sp, "done", s) }
     val revWk = remember(tick) { revisedWeek(sp, s) }
     val taught = remember(tick) { taughtSet(sp, s) }

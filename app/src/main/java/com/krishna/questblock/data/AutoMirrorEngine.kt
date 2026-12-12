@@ -671,12 +671,22 @@ object AutoMirrorEngine {
                 if (remoteStudyTs > studyUpdatedAt(ctx)) {
                     if (kv != null) {
                         val ed = spStudy.edit()
+                        val incomingKeys = HashSet<String>()
                         val keys = kv.keys()
                         while (keys.hasNext()) {
                             val k = keys.next()
                             if (k.startsWith("chap_") || k.startsWith("att_") || k.startsWith("marks_")) {
+                                incomingKeys.add(k)
                                 val v = kv.optString(k, "")
                                 if (v.isEmpty()) ed.remove(k) else ed.putString(k, v)
+                            }
+                        }
+                        spStudy.all.keys.forEach { existing ->
+                            if (existing != "att_start" &&
+                                (existing.startsWith("chap_") || existing.startsWith("att_") || existing.startsWith("marks_")) &&
+                                existing !in incomingKeys
+                            ) {
+                                ed.remove(existing)
                             }
                         }
                         ed.apply()

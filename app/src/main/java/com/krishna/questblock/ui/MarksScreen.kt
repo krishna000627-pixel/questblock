@@ -67,6 +67,9 @@ fun MarksScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val sp = remember { ctx.getSharedPreferences("questblock", Context.MODE_PRIVATE) }
     var tick by remember { mutableIntStateOf(0) }
+    val mirrorTel by com.krishna.questblock.data.AutoMirrorEngine.telemetry.collectAsState()
+    LaunchedEffect(Unit) { com.krishna.questblock.data.AutoMirrorEngine.triggerSync(ctx, debounceMs = 0L) }
+    LaunchedEffect(mirrorTel.lastMirrorAt) { if (mirrorTel.lastMirrorAt > 0L) tick++ }
     var editing by remember { mutableStateOf<Pair<MarkTest, Pair<String, String>>?>(null) }
 
     val data: Map<String, Map<String, Mark>> = remember(tick) {
