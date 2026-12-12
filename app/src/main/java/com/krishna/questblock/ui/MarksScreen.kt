@@ -102,14 +102,14 @@ fun MarksScreen(onBack: () -> Unit) {
             },
             confirmButton = {
                 TextButton(enabled = valid, onClick = {
-                    sp.edit().putString("marks_${test.id}_${subj.first}", "${fmt(g!!)}|${fmt(m)}").apply()
+                    sp.edit().putString("marks_${test.id}_${subj.first}", "${fmt(g!!)}|${fmt(m)}").apply(); com.krishna.questblock.data.AutoMirrorEngine.recordStudyUpdated(ctx); com.krishna.questblock.data.AutoMirrorEngine.notifyLocalChange(ctx)
                     tick++; editing = null
                 }) { Text("Save", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 Row {
                     if (cur != null) TextButton(onClick = {
-                        sp.edit().remove("marks_${test.id}_${subj.first}").apply(); tick++; editing = null
+                        sp.edit().remove("marks_${test.id}_${subj.first}").apply(); com.krishna.questblock.data.AutoMirrorEngine.recordStudyUpdated(ctx); com.krishna.questblock.data.AutoMirrorEngine.notifyLocalChange(ctx); tick++; editing = null
                     }) { Text("Clear", color = ColorDanger) }
                     TextButton(onClick = { editing = null }) { Text("Cancel", color = ColorMuted) }
                 }

@@ -434,12 +434,16 @@ fun ChapterSubjectScreen(subjectId: String, startSchool: Boolean, onBack: () -> 
                 Toast.makeText(ctx, "+$CHAPTER_COINS coins", Toast.LENGTH_SHORT).show()
             }
         }
+        com.krishna.questblock.data.AutoMirrorEngine.recordStudyUpdated(ctx)
+        com.krishna.questblock.data.AutoMirrorEngine.notifyLocalChange(ctx)
         tick++
     }
     fun toggleRevise(n: Int) {
         if (n !in doneSet) { Toast.makeText(ctx, "Mark it studied first", Toast.LENGTH_SHORT).show(); return }
         val cur = readSet(sp, "wrev", s)
         saveSet(sp, "wrev", s, if (n in cur) cur - n else cur + n)
+        com.krishna.questblock.data.AutoMirrorEngine.recordStudyUpdated(ctx)
+        com.krishna.questblock.data.AutoMirrorEngine.notifyLocalChange(ctx)
         tick++
     }
     fun toggleTaught(n: Int) {
@@ -447,11 +451,15 @@ fun ChapterSubjectScreen(subjectId: String, startSchool: Boolean, onBack: () -> 
             saveSet(sp, "taught", s, readSet(sp, "taught", s) - n)
             saveSet(sp, "copy", s, copies - n)   // not taught = no copy tick
         } else saveSet(sp, "taught", s, readSet(sp, "taught", s) + n)
+        com.krishna.questblock.data.AutoMirrorEngine.recordStudyUpdated(ctx)
+        com.krishna.questblock.data.AutoMirrorEngine.notifyLocalChange(ctx)
         tick++
     }
     fun toggleCopy(n: Int) {
         if (n !in taught) { Toast.makeText(ctx, "Mark it taught in school first", Toast.LENGTH_SHORT).show(); return }
         saveSet(sp, "copy", s, if (n in copies) copies - n else copies + n)
+        com.krishna.questblock.data.AutoMirrorEngine.recordStudyUpdated(ctx)
+        com.krishna.questblock.data.AutoMirrorEngine.notifyLocalChange(ctx)
         tick++
     }
 

@@ -663,12 +663,14 @@ object AutoMirrorEngine {
                 }
             }
 
-            // 10. Study Suite (Chapters, Homework, Attendance, Marks) LWW merge
+            // 10. Study Suite (Chapters, Attendance, Marks) LWW merge + missing-key backfill
             o.optJSONObject("studySuite")?.let { st ->
                 val remoteStudyTs = st.optLong("updatedAt", 0L)
+                val spStudy = ctx.getSharedPreferences("questblock", Context.MODE_PRIVATE)
+                val kv = st.optJSONObject("kv")
                 if (remoteStudyTs > studyUpdatedAt(ctx)) {
-                    st.optJSONObject("kv")?.let { kv ->
-                        val ed = ctx.getSharedPreferences("questblock", Context.MODE_PRIVATE).edit()
+                    if (kv != null) {
+                        val ed = spStudy.edit()
                         val keys = kv.keys()
                         while (keys.hasNext()) {
                             val k = keys.next()
@@ -679,13 +681,26 @@ object AutoMirrorEngine {
                         }
                         ed.apply()
                     }
-                    val hwRaw = st.optString("homeworkJson", "")
-                    if (hwRaw.startsWith("[")) {
-                        ctx.getSharedPreferences("qb_homework", Context.MODE_PRIVATE)
-                            .edit().putString("items", hwRaw).apply()
-                    }
                     recordStudyUpdated(ctx, remoteStudyTs)
                     changes++
+                } else if (kv != null && kv.length() > 0) {
+                    val ed = spStudy.edit()
+                    var backfilled = false
+                    val keys = kv.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        if (k.startsWith("chap_") || k.startsWith("att_") || k.startsWith("marks_")) {
+                            val v = kv.optString(k, "")
+                            if (v.isNotEmpty() && spStudy.getString(k, "").isNullOrEmpty()) {
+                                ed.putString(k, v)
+                                backfilled = true
+                            }
+                        }
+                    }
+                    if (backfilled) {
+                        ed.apply()
+                        changes++
+                    }
                 }
             }
 
