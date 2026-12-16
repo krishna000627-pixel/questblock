@@ -173,17 +173,31 @@ class BlockActivity : ComponentActivity() {
         com.krishna.questblock.util.DebugLog.d("BlockActivity.onNewIntent pkg=$target")
     }
 
+    override fun onResume() {
+        super.onResume()
+        isForeground = true
+        showingFor = target
+    }
+
+    override fun onPause() {
+        isForeground = false
+        super.onPause()
+    }
+
     override fun onStop() {
         super.onStop()
+        isForeground = false
         // Only self-destruct when we're backgrounded without the user actively launching the target.
         // `launching` is set to true just before we call startActivity so we don't kill ourselves
         // in the same frame. Config changes are excluded via isChangingConfigurations.
         if (!isChangingConfigurations && !isFinishing && !launching) {
+            if (showingFor == target) showingFor = ""
             finishAndRemoveTask()
         }
     }
 
     override fun onDestroy() {
+        isForeground = false
         if (showingFor == target) showingFor = ""
         super.onDestroy()
     }
@@ -241,6 +255,7 @@ class BlockActivity : ComponentActivity() {
         const val EXTRA_PKG = "target_pkg"
         const val EXTRA_FUN_LIMIT = "fun_limit"
         @Volatile var showingFor: String = ""
+        @Volatile var isForeground: Boolean = false
         @Volatile var browserPkg: String = ""
     }
 }

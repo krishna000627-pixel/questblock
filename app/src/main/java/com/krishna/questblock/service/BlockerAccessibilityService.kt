@@ -194,7 +194,28 @@ class BlockerAccessibilityService : AccessibilityService() {
             guardSettings()
             return
         }
-        if (!isWindowChange || pkg in IGNORED_PKGS || pkg == imePackage()) return
+        if (!isWindowChange) {
+            // Android Recents / task-switch often fires TYPE_WINDOWS_CHANGED instead of TYPE_WINDOW_STATE_CHANGED
+            if (et == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+                val activePkg = rootInActiveWindow?.packageName?.toString()
+                if (!activePkg.isNullOrEmpty() && activePkg != packageName && activePkg !in IGNORED_PKGS && activePkg != imePackage() && activePkg != currentPkg) {
+                    recordLeaveIfNeeded(activePkg)
+                    markForeground(activePkg)
+                    scope.launch { evaluateApp(activePkg) }
+                }
+            }
+            return
+        }
+        if (pkg in IGNORED_PKGS || pkg == imePackage()) {
+            // Even when SystemUI/Recents emits a window change, check if a locked app is now active underneath
+            val activePkg = rootInActiveWindow?.packageName?.toString()
+            if (!activePkg.isNullOrEmpty() && activePkg != packageName && activePkg !in IGNORED_PKGS && activePkg != imePackage() && activePkg != currentPkg) {
+                recordLeaveIfNeeded(activePkg)
+                markForeground(activePkg)
+                scope.launch { evaluateApp(activePkg) }
+            }
+            return
+        }
 
         recordLeaveIfNeeded(pkg)
         markForeground(pkg)
@@ -1554,7 +1575,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private fun showBlock(app: BlockedApp) {
         val now = SystemClock.uptimeMillis()
-        if (BlockActivity.showingFor == app.packageName) return
+        if (BlockActivity.isForeground && BlockActivity.showingFor == app.packageName) return
         if (lastBlockPkg == app.packageName && now - lastBlockAt < RELAUNCH_GUARD_MS) return
         lastBlockPkg = app.packageName
         lastBlockAt = now
@@ -1643,7 +1664,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         private val REELS_IDS = listOf("clips_viewer_view_pager", "clips_viewer_container", "clips_viewer_fragment")
         private val SHORTS_ID_PARTS = listOf("reel_player", "reel_recycler", "reel_watch", "reel_time_bar", "reel_progress")
         private val REELS_ID_PARTS = listOf("clips_viewer", "clips_video", "clips_author", "clips_ufi")
-        private val YOUTUBE_PKGS = setOf("com.google.android.youtube", "app.revanced.android.youtube", "com.vanced.android.youtube")
+        private val YOUTUBE_PKGS = setOf("com.google.android.youtube", "app.revanced.android.youtube", "com.vanced.android.youtube", "app.morphe.android.youtube")
         /** Views YouTube uses for the Shorts player (the selected "Shorts" tab is the fallback). */
         private val SHORTS_IDS = listOf("reel_recycler", "reel_player_page_container", "shorts_container")
         private const val SETTLE_MS = 180L

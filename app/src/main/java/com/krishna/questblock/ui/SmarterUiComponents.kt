@@ -243,6 +243,128 @@ fun LcdBatteryIcon(
     }
 }
 
+private val EXACT_PKG_ICONS: Map<String, String> = mapOf(
+    "pdf.pdfreader.viewer.editor.free" to "pdf",
+    "in.amazon.mShop.android.shopping" to "store",
+    "com.amazon.mp3" to "music",
+    "com.agy" to "antigravity",
+    "com.krishna.apphub" to "apphub",
+    "com.aria.reply" to "ariareply",
+    "arivihan.technologies.doubtbuzzter2" to "study",
+    "com.gameloft.android.ANMP.GloftA8HM" to "racing",
+    "com.google.android.apps.googleassistant" to "gemini",
+    "com.vectorunit.purple.googleplay" to "racing",
+    "com.hypenet.focused" to "questblock",
+    "com.google.android.calculator" to "calc",
+    "com.google.android.calendar" to "calendar",
+    "com.calllogeditor.app" to "calllog",
+    "com.android.camera2" to "camera",
+    "com.chargemeter.app" to "battery",
+    "com.openai.chatgpt" to "chatgpt",
+    "com.android.chrome" to "chrome",
+    "com.anthropic.claude" to "claude",
+    "com.google.android.deskclock" to "clock",
+    "com.google.android.contacts" to "contacts",
+    "app.devthings" to "code",
+    "com.motorola.genie" to "wrench",
+    "com.google.android.apps.wellbeing" to "chart",
+    "com.ontim.dolby.dolbyui.ui" to "speaker",
+    "com.google.android.apps.docs" to "drive",
+    "echo.music.iad1tya" to "music",
+    "com.sameerasw.essentials" to "flow",
+    "com.fampay.in" to "wallet",
+    "com.motorola.spaces" to "home_iot",
+    "com.motorola.help" to "messages",
+    "com.google.android.apps.nbu.files" to "files",
+    "com.google.android.apps.finance" to "chart",
+    "com.google.android.apps.adm" to "compass",
+    "com.fiverr.fiverr" to "briefcase",
+    "dev.patrickgold.florisboard" to "keyboard",
+    "com.krishna.flownode" to "flow",
+    "com.ontim.fmradio" to "radio",
+    "com.sec.android.gallery3d" to "gallery",
+    "com.gk.speed.booster.tool" to "spark",
+    "com.motorola.gamemode" to "game",
+    "com.google.android.apps.bard" to "gemini",
+    "com.github.android" to "github",
+    "com.mahmoudzadah.glassifywidgets" to "grid",
+    "com.glassywidgets.app" to "grid",
+    "com.google.android.gm" to "mail",
+    "com.google.android.googlequicksearchbox" to "browser",
+    "com.google.android.apps.subscriptions.red" to "cloud",
+    "com.google.android.videos" to "tv",
+    "com.google.android.apps.nbu.paisa.user" to "wallet",
+    "com.scholar.krishna" to "gscholar",
+    "com.rockstargames.gtasa" to "star_badge",
+    "com.fitbit.FitbitMobile" to "heart",
+    "com.motorola.ccc.notification" to "bell",
+    "com.google.android.apps.chromecast.app" to "home_iot",
+    "com.jpl.jiomart" to "store",
+    "com.dywx.larkplayer" to "music",
+    "com.linkedin.android" to "briefcase",
+    "com.rajarsheechatterjee.LNReader" to "book",
+    "app.lociai.loci" to "loci",
+    "com.google.android.apps.maps" to "maps",
+    "com.redmemories.moderncombat4" to "action",
+    "com.google.android.apps.tachyon" to "video",
+    "com.google.android.apps.messaging" to "messages",
+    "app.revanced.android.gms" to "wrench",
+    "com.minimaa.minimal.detox.launcher" to "minimaa",
+    "app.morphe.manager" to "wrench",
+    "com.motorola.securityhub" to "shield",
+    "com.community.oneroom" to "tv",
+    "com.starry.myne" to "book",
+    "syco.panth.krishna" to "notally",
+    "com.google.android.apps.labs.language.tailwind" to "notes",
+    "app.olauncher" to "olauncher",
+    "com.eatos.onedarkpro" to "grid",
+    "net.apex_designs.pb3" to "racing",
+    "com.google.android.dialer" to "phone",
+    "com.indus.appstore" to "playstore",
+    "com.google.android.apps.photos" to "gallery",
+    "com.pinterest" to "pin",
+    "com.akshaykadam.pixelboard" to "paint",
+    "com.android.vending" to "playstore",
+    "com.radio.pocketfm" to "radio",
+    "xyz.penpencil.physicswala" to "atom",
+    "com.krishna.questblock" to "questblock",
+    "neth.iecal.questphone" to "questphone",
+    "com.rapido.passenger" to "car",
+    "com.reddit.frontpage" to "reddit",
+    "com.motorola.securevault" to "shield",
+    "com.celzero.bravedns" to "rethink",
+    "com.google.android.apps.safetyhub" to "shield",
+    "com.selfstudys" to "study",
+    "com.yablio.sendfilestotv" to "download",
+    "com.sentinel.app" to "sentinel",
+    "com.android.settings" to "settings",
+    "com.piyush.island" to "shima",
+    "moe.shizuku.privileged.api" to "shizuku",
+    "com.example.sigmaproject" to "atom",
+    "com.krishna.sleeptimer" to "moon",
+    "ginlemon.flowerfree" to "smartlauncher",
+    "co.smarterphone.launcher" to "smarterphone",
+    "com.android.soundrecorder" to "mic",
+    "com.redmemories.amazingspiderman2" to "web",
+    "com.spotify.music" to "spotify",
+    "com.tc.writestory.community" to "storypad",
+    "com.aionyxe.synedge" to "volume",
+    "hesoft.T2S" to "speaker",
+    "org.telegram.messenger.morphe" to "telegram",
+    "com.app.tensquare" to "study",
+    "com.termux" to "terminal",
+    "com.krishna.tiledeck" to "tiledeck",
+    "com.trackit.app" to "trackit",
+    "com.krishna.videowall" to "videowall",
+    "syco.panth.krishna.wanotifier" to "wanotifier",
+    "com.inmobi.weather" to "weather",
+    "com.whatsapp" to "whatsapp",
+    "app.morphe.android.youtube" to "youtube",
+    "app.morphe.android.apps.youtube.music" to "ytmusic",
+    "com.deniscerri.ytdl" to "download",
+    "ru.zdevs.zarchiver" to "archive",
+)
+
 @Composable
 fun LcdPixelAppGlyph(
     label: String,
@@ -251,7 +373,7 @@ fun LcdPixelAppGlyph(
     modifier: Modifier = Modifier.size(30.dp),
 ) {
     val lower = (label + " " + pkg).lowercase()
-    val iconKey = when {
+    val iconKey = EXACT_PKG_ICONS[pkg] ?: when {
         "camera" in lower -> "camera"
         "whatsapp" in lower || "telegram" in lower || "signal" in lower -> "chat"
         "message" in lower || "sms" in lower || "mms" in lower || "chat" in lower -> "messages"
@@ -477,6 +599,210 @@ fun LcdPixelAppGlyph(
                 px(4, 1, 4, 1); px(3, 2, 1, 2); px(8, 2, 1, 2)
                 px(2, 4, 8, 1); px(2, 5, 1, 5); px(9, 5, 1, 5); px(2, 10, 8, 1)
                 px(5, 6, 2, 2)
+            }
+            "pdf" -> {
+                px(2, 1, 6, 1); px(8, 2, 2, 2); px(2, 2, 1, 9); px(9, 4, 1, 7); px(2, 10, 8, 1)
+                px(4, 5, 4, 1); px(4, 7, 3, 1); px(4, 9, 4, 1)
+            }
+            "ai" -> {
+                px(5, 1, 2, 2); px(5, 9, 2, 2); px(1, 5, 2, 2); px(9, 5, 2, 2)
+                px(4, 4, 4, 4); px(3, 3, 1, 1); px(8, 3, 1, 1); px(3, 8, 1, 1); px(8, 8, 1, 1)
+            }
+            "apphub" -> {
+                px(2, 2, 2, 2); px(5, 2, 2, 2); px(8, 2, 2, 2)
+                px(2, 5, 2, 2); px(5, 5, 2, 2); px(8, 5, 2, 2)
+                px(2, 8, 2, 2); px(5, 8, 2, 2); px(8, 8, 2, 2)
+            }
+            "battery" -> {
+                px(4, 1, 4, 1); px(2, 2, 8, 1); px(2, 3, 1, 8); px(9, 3, 1, 8); px(2, 10, 8, 1)
+                px(6, 4, 2, 2); px(4, 6, 4, 1); px(5, 7, 2, 2)
+            }
+            "chart" -> {
+                px(1, 10, 10, 1); px(2, 7, 2, 3); px(5, 4, 2, 6); px(8, 2, 2, 8)
+            }
+            "speaker" -> {
+                px(2, 4, 2, 4); px(4, 3, 2, 6); px(6, 2, 1, 8)
+                px(8, 4, 1, 4); px(10, 3, 1, 6)
+            }
+            "flow" -> {
+                px(1, 2, 3, 3); px(8, 2, 3, 3); px(4, 3, 4, 1)
+                px(5, 5, 1, 3); px(5, 8, 3, 1); px(8, 7, 3, 3)
+            }
+            "home_iot" -> {
+                px(5, 1, 2, 1); px(3, 2, 6, 1); px(1, 3, 10, 2)
+                px(2, 5, 1, 6); px(9, 5, 1, 6); px(2, 10, 8, 1); px(5, 7, 2, 3)
+            }
+            "keyboard" -> {
+                px(1, 3, 10, 1); px(1, 4, 1, 5); px(10, 4, 1, 5); px(1, 9, 10, 1)
+                px(3, 5, 1, 1); px(5, 5, 2, 1); px(8, 5, 1, 1); px(3, 7, 6, 1)
+            }
+            "radio" -> {
+                px(8, 1, 1, 2); px(2, 3, 8, 1); px(1, 4, 1, 6); px(10, 4, 1, 6); px(1, 9, 10, 1)
+                px(3, 6, 2, 2); px(7, 6, 2, 1); px(7, 8, 2, 1)
+            }
+            "tv" -> {
+                px(3, 1, 1, 2); px(8, 1, 1, 2)
+                px(1, 3, 10, 1); px(1, 4, 1, 6); px(10, 4, 1, 6); px(1, 9, 10, 1)
+                px(3, 5, 5, 3); px(9, 6, 1, 2)
+            }
+            "grid" -> {
+                px(2, 2, 3, 3); px(7, 2, 3, 3); px(2, 7, 3, 3); px(7, 7, 3, 3)
+            }
+            "bell" -> {
+                px(5, 1, 2, 1); px(3, 2, 6, 2); px(2, 4, 8, 4); px(1, 8, 10, 1); px(5, 9, 2, 2)
+            }
+            "cloud" -> {
+                px(4, 3, 4, 1); px(2, 4, 8, 2); px(1, 6, 10, 3); px(2, 9, 8, 1)
+            }
+            "racing" -> {
+                px(3, 2, 6, 2); px(1, 4, 10, 3); px(2, 7, 2, 2); px(8, 7, 2, 2); px(4, 8, 4, 1)
+            }
+            "action" -> {
+                px(5, 1, 2, 3); px(5, 8, 2, 3); px(1, 5, 3, 2); px(8, 5, 3, 2); px(5, 5, 2, 2)
+            }
+            "pin" -> {
+                px(4, 1, 4, 1); px(3, 2, 6, 4); px(4, 6, 4, 1); px(5, 7, 2, 4)
+            }
+            "paint" -> {
+                px(3, 2, 6, 1); px(2, 3, 8, 5); px(3, 8, 5, 2)
+                px(4, 4, 1, 1); px(7, 4, 1, 1); px(4, 6, 1, 1)
+            }
+            "moon" -> {
+                px(5, 1, 4, 1); px(3, 2, 3, 2); px(2, 4, 3, 4); px(3, 8, 3, 2); px(5, 10, 4, 1)
+                px(8, 4, 1, 1); px(9, 6, 1, 1)
+            }
+            "volume" -> {
+                px(5, 1, 2, 10); px(3, 4, 6, 2)
+            }
+            "wrench" -> {
+                px(3, 1, 2, 3); px(7, 1, 2, 3); px(4, 3, 4, 2); px(5, 5, 2, 6)
+            }
+            "download" -> {
+                px(5, 1, 2, 5); px(3, 5, 6, 1); px(4, 6, 4, 1); px(5, 7, 2, 1)
+                px(1, 8, 1, 2); px(10, 8, 1, 2); px(1, 10, 10, 1)
+            }
+            "chatgpt" -> {
+                px(4, 1, 4, 1); px(2, 2, 2, 2); px(8, 2, 2, 2); px(1, 4, 2, 4); px(9, 4, 2, 4)
+                px(2, 8, 2, 2); px(8, 8, 2, 2); px(4, 10, 4, 1); px(5, 5, 2, 2)
+            }
+            "claude" -> {
+                px(5, 1, 2, 10); px(1, 5, 10, 2); px(2, 2, 2, 2); px(8, 2, 2, 2); px(2, 8, 2, 2); px(8, 8, 2, 2)
+            }
+            "gemini" -> {
+                px(5, 1, 2, 2); px(4, 3, 4, 2); px(1, 5, 10, 2); px(4, 7, 4, 2); px(5, 9, 2, 2)
+            }
+            "loci" -> {
+                px(3, 2, 6, 6); px(2, 4, 1, 2); px(9, 4, 1, 2); px(4, 8, 4, 2); px(5, 4, 2, 2)
+            }
+            "antigravity" -> {
+                px(5, 1, 2, 2); px(4, 3, 1, 3); px(7, 3, 1, 3); px(3, 6, 6, 1); px(2, 7, 2, 4); px(8, 7, 2, 4)
+            }
+            "ariareply" -> {
+                px(1, 2, 10, 1); px(1, 3, 1, 6); px(10, 3, 1, 6); px(1, 9, 4, 1); px(7, 9, 4, 1)
+                px(4, 5, 5, 1); px(5, 4, 1, 3); px(3, 6, 2, 1)
+            }
+            "calllog" -> {
+                px(2, 2, 4, 2); px(2, 4, 2, 5); px(4, 8, 3, 2); px(7, 3, 3, 1); px(8, 4, 2, 5)
+            }
+            "chrome" -> {
+                px(3, 1, 6, 1); px(1, 3, 1, 6); px(10, 3, 1, 6); px(3, 10, 6, 1)
+                px(4, 4, 4, 4); px(6, 2, 4, 2); px(2, 6, 2, 4)
+            }
+            "drive" -> {
+                px(5, 2, 2, 2); px(4, 4, 1, 3); px(7, 4, 1, 3); px(2, 7, 8, 2); px(3, 9, 6, 1)
+            }
+            "github" -> {
+                px(3, 2, 1, 2); px(8, 2, 1, 2); px(2, 4, 8, 5); px(4, 5, 1, 2); px(7, 5, 1, 2); px(4, 9, 4, 2)
+            }
+            "gscholar" -> {
+                px(5, 1, 2, 1); px(2, 2, 8, 2); px(3, 4, 6, 2); px(4, 7, 3, 3); px(7, 9, 2, 2)
+            }
+            "minimaa" -> {
+                px(3, 2, 6, 1); px(2, 3, 1, 6); px(9, 3, 1, 6); px(3, 9, 6, 1); px(5, 5, 2, 2)
+            }
+            "notally" -> {
+                px(2, 1, 7, 1); px(2, 2, 1, 9); px(8, 2, 1, 9); px(2, 10, 7, 1)
+                px(4, 4, 1, 1); px(6, 4, 2, 1); px(4, 7, 1, 1); px(6, 7, 2, 1); px(9, 3, 2, 5)
+            }
+            "olauncher" -> {
+                px(2, 3, 8, 1); px(2, 5, 6, 1); px(2, 7, 7, 1); px(2, 9, 5, 1)
+            }
+            "playstore" -> {
+                px(2, 1, 2, 10); px(4, 2, 2, 8); px(6, 3, 2, 6); px(8, 4, 2, 4); px(10, 5, 1, 2)
+            }
+            "atom" -> {
+                px(5, 5, 2, 2); px(3, 2, 6, 1); px(3, 9, 6, 1); px(2, 3, 1, 6); px(9, 3, 1, 6)
+            }
+            "questphone" -> {
+                px(3, 1, 6, 1); px(2, 2, 1, 8); px(9, 2, 1, 8); px(3, 10, 6, 1)
+                px(5, 4, 2, 3); px(4, 5, 4, 1); px(5, 8, 2, 1)
+            }
+            "rethink" -> {
+                px(2, 2, 8, 2); px(2, 5, 3, 2); px(6, 5, 4, 2); px(2, 8, 8, 2)
+            }
+            "sentinel" -> {
+                px(2, 2, 8, 1); px(2, 3, 1, 5); px(9, 3, 1, 5); px(3, 8, 6, 2); px(4, 5, 4, 2)
+            }
+            "shima" -> {
+                px(3, 1, 6, 1); px(2, 2, 1, 8); px(9, 2, 1, 8); px(3, 10, 6, 1); px(4, 3, 4, 1)
+            }
+            "shizuku" -> {
+                px(2, 3, 2, 3); px(5, 2, 2, 4); px(8, 3, 2, 3); px(2, 6, 8, 2); px(3, 8, 6, 2)
+            }
+            "smartlauncher" -> {
+                px(5, 1, 2, 2); px(2, 4, 2, 2); px(8, 4, 2, 2); px(3, 8, 2, 2); px(7, 8, 2, 2); px(5, 5, 2, 2)
+            }
+            "smarterphone" -> {
+                px(3, 1, 6, 1); px(2, 2, 1, 9); px(9, 2, 1, 9); px(3, 10, 6, 1)
+                px(4, 3, 4, 3); px(4, 7, 1, 1); px(6, 7, 1, 1); px(4, 9, 4, 1)
+            }
+            "spotify" -> {
+                px(3, 1, 6, 1); px(1, 3, 1, 6); px(10, 3, 1, 6); px(3, 10, 6, 1)
+                px(3, 4, 6, 1); px(3, 6, 5, 1); px(4, 8, 3, 1)
+            }
+            "star_badge" -> {
+                px(5, 1, 2, 2); px(1, 4, 10, 2); px(3, 6, 6, 2); px(2, 8, 3, 2); px(7, 8, 3, 2)
+            }
+            "storypad" -> {
+                px(2, 1, 8, 1); px(2, 2, 1, 9); px(9, 2, 1, 9); px(2, 10, 8, 1)
+                px(5, 4, 2, 4); px(4, 7, 4, 1)
+            }
+            "telegram" -> {
+                px(9, 2, 2, 2); px(6, 3, 3, 2); px(3, 4, 4, 2); px(1, 5, 3, 1)
+                px(5, 6, 4, 2); px(6, 8, 2, 2)
+            }
+            "tiledeck" -> {
+                px(1, 2, 5, 4); px(7, 2, 4, 3); px(1, 7, 4, 3); px(6, 6, 5, 4)
+            }
+            "trackit" -> {
+                px(1, 9, 10, 1); px(2, 6, 2, 3); px(5, 4, 2, 5); px(8, 2, 2, 7)
+            }
+            "videowall" -> {
+                px(1, 2, 10, 1); px(1, 3, 1, 7); px(10, 3, 1, 7); px(1, 9, 10, 1)
+                px(3, 4, 1, 1); px(8, 4, 1, 1); px(5, 5, 2, 3)
+            }
+            "wanotifier" -> {
+                px(2, 2, 8, 1); px(1, 3, 1, 5); px(10, 3, 1, 5); px(2, 8, 8, 1)
+                px(5, 4, 2, 3); px(5, 9, 2, 2)
+            }
+            "web" -> {
+                px(5, 1, 2, 10); px(1, 5, 10, 2); px(2, 2, 2, 2); px(8, 2, 2, 2); px(2, 8, 2, 2); px(8, 8, 2, 2)
+            }
+            "whatsapp" -> {
+                px(2, 1, 8, 1); px(1, 2, 1, 7); px(10, 2, 1, 7); px(2, 9, 2, 2); px(6, 9, 4, 1)
+                px(4, 4, 2, 2); px(5, 6, 3, 2)
+            }
+            "youtube" -> {
+                px(2, 2, 8, 1); px(1, 3, 1, 6); px(10, 3, 1, 6); px(2, 9, 8, 1)
+                px(5, 4, 1, 4); px(6, 5, 1, 2); px(7, 5, 1, 1)
+            }
+            "ytmusic" -> {
+                px(3, 1, 6, 1); px(1, 3, 1, 6); px(10, 3, 1, 6); px(3, 10, 6, 1)
+                px(5, 4, 1, 4); px(6, 5, 1, 2)
+            }
+            "archive" -> {
+                px(1, 2, 10, 2); px(2, 4, 1, 6); px(9, 4, 1, 6); px(2, 10, 8, 1)
+                px(5, 4, 2, 5); px(4, 5, 4, 1)
             }
             "chess" -> {
                 px(3, 2, 6, 1); px(4, 3, 4, 3); px(3, 6, 6, 2); px(2, 8, 8, 2)
