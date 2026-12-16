@@ -813,3 +813,196 @@ fun SmarterCoinPayGateView(
         }
     }
 }
+
+
+/**
+ * Concept-style T9 Random Code Gate for non-Vault / non-essential apps:
+ * Shows a random 4, 6, or 8-digit number (configurable in Settings -> Focus) to type on the T9 keypad.
+ * Works even when zero apps are locked in Vault.
+ */
+@Composable
+fun SmarterCodeGateView(
+    appLabel: String,
+    appPkg: String,
+    codeLength: Int,
+    colors: SmarterLcdColors,
+    onPassed: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val len = codeLength.coerceIn(4, 8)
+    val targetCode = remember(appPkg, len) {
+        buildString {
+            repeat(len) { append(kotlin.random.Random.nextInt(0, 10)) }
+        }
+    }
+    var typed by remember(targetCode) { mutableStateOf("") }
+    var wrongFlash by remember { mutableStateOf(false) }
+
+    LaunchedEffect(typed, targetCode) {
+        if (typed.length == targetCode.length) {
+            if (typed == targetCode) {
+                delay(120)
+                onPassed()
+            } else {
+                wrongFlash = true
+                delay(240)
+                typed = ""
+                wrongFlash = false
+            }
+        }
+    }
+
+    val keys = listOf(
+        listOf("1" to "", "2" to "ABC", "3" to "DEF"),
+        listOf("4" to "GHI", "5" to "JKL", "6" to "MNO"),
+        listOf("7" to "PQRS", "8" to "TUV", "9" to "WXYZ"),
+        listOf("CLR" to "", "0" to "", "DEL" to ""),
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LcdInvertedPill("MINDFUL GATE", colors)
+            Text("$len DIGITS", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            LcdPixelAppGlyph(label = appLabel, pkg = appPkg, colors = colors, modifier = Modifier.size(32.dp))
+            Text(
+                text = appLabel,
+                color = colors.ink,
+                fontFamily = LcdMono,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (wrongFlash) "TRY AGAIN" else "TYPE THIS CODE TO OPEN",
+                color = colors.muted,
+                fontFamily = LcdMono,
+                fontSize = 10.sp,
+                letterSpacing = 1.2.sp,
+            )
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .background(colors.pillBg)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = targetCode.toCharArray().joinToString(" "),
+                    color = colors.pillFg,
+                    fontFamily = LcdMono,
+                    fontSize = if (len > 6) 18.sp else 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.sp,
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                for (i in targetCode.indices) {
+                    val ch = typed.getOrNull(i)?.toString() ?: ""
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.width(if (len > 6) 24.dp else 30.dp),
+                    ) {
+                        Text(
+                            text = ch,
+                            color = colors.ink,
+                            fontFamily = LcdMono,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.height(24.dp),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(if (i < typed.length) colors.ink else colors.border),
+                        )
+                    }
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            keys.forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    row.forEach { (digit, sub) ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .border(1.dp, colors.border)
+                                .clickable {
+                                    when (digit) {
+                                        "CLR" -> typed = ""
+                                        "DEL" -> if (typed.isNotEmpty()) typed = typed.dropLast(1)
+                                        else -> if (typed.length < targetCode.length) typed += digit
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(digit, color = colors.ink, fontFamily = LcdMono, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                if (sub.isNotEmpty()) {
+                                    Text(sub, color = colors.muted, fontFamily = LcdMono, fontSize = 8.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "NOT NOW",
+                    color = colors.ink,
+                    fontFamily = LcdMono,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.clickable(onClick = onCancel).padding(vertical = 4.dp),
+                )
+                Text(
+                    text = "${typed.length}/$len",
+                    color = colors.muted,
+                    fontFamily = LcdMono,
+                    fontSize = 11.sp,
+                )
+            }
+        }
+    }
+}

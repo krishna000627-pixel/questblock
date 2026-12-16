@@ -43,7 +43,12 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -208,6 +213,7 @@ private fun LauncherRoot(
         SmarterPrefs.goodMorningEnabled && h in 5..11 && SmarterPrefs.lastGoodMorningDate != SmarterPrefs.todayKey()
     }
     var dismissedMorning by remember { mutableStateOf(false) }
+    var pendingCodeGateApp by remember { mutableStateOf<LaunchableApp?>(null) }
 
     Box(
         modifier = Modifier
@@ -215,7 +221,22 @@ private fun LauncherRoot(
             .background(colors.bg)
             .safeDrawingPadding(),
     ) {
+        val gateApp = pendingCodeGateApp
         when {
+            gateApp != null -> {
+                SmarterCodeGateView(
+                    appLabel = gateApp.label,
+                    appPkg = gateApp.pkg,
+                    codeLength = SmarterPrefs.codeLength,
+                    colors = colors,
+                    onPassed = {
+                        pendingCodeGateApp = null
+                        onLaunchPkg(gateApp.pkg)
+                        onNavigate(LauncherPage.Home)
+                    },
+                    onCancel = { pendingCodeGateApp = null },
+                )
+            }
             showGoodMorning && !dismissedMorning && page is LauncherPage.Home -> {
                 GoodMorningOverlay(
                     colors = colors,
@@ -256,9 +277,13 @@ private fun LauncherRoot(
                     onBack = { onNavigate(LauncherPage.Home) },
                     onOpenExtras = { onNavigate(LauncherPage.Extras()) },
                     onPickApp = { app ->
-                        // Non-vault apps open directly; Vault apps are intercepted by BlockActivity
-                        onLaunchPkg(app.pkg)
-                        onNavigate(LauncherPage.Home)
+                        val isEssential = app.pkg in SmarterPrefs.essentials || app.pkg == ctx.packageName
+                        if (SmarterPrefs.codeGateEnabled && !isEssential) {
+                            pendingCodeGateApp = app
+                        } else {
+                            onLaunchPkg(app.pkg)
+                            onNavigate(LauncherPage.Home)
+                        }
                     },
                 )
             }
@@ -308,6 +333,18 @@ private fun SmarterHomeScreen(
 ) {
     val ctx = LocalContext.current
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var resumeTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                resumeTick++
+                nowMs = System.currentTimeMillis()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
     var col2Flip by remember { mutableStateOf(false) }
     var col3Flip by remember { mutableStateOf(false) }
 
@@ -329,10 +366,13 @@ private fun SmarterHomeScreen(
         val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
         bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.coerceIn(0, 100) ?: 100
     }
-    val screenTimeMin = remember(nowMs) { readTotalScreenMinutesToday(ctx) }
-    val longestBreakMin = remember(nowMs) { readLongestBreakMinutesToday(ctx) }
-    val calendarEvents = remember(nowMs) { readTodayCalendarTitles(ctx) }
-    val hasCalPerm = ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+    val screenTimeMin = remember(nowMs, resumeTick) { readTotalScreenMinutesToday(ctx) }
+    val longestBreakMin = remember(nowMs, resumeTick) { readLongestBreakMinutesToday(ctx) }
+    val calendarEvents = remember(nowMs, resumeTick) { readTodayCalendarTitles(ctx) }
+    val hasCalPerm = remember(resumeTick) { ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED }
+    var quoteOffset by remember { mutableIntStateOf(0) }
+    val dayOfYear = remember(nowMs) { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
+    val activeQuote = SmarterPrefs.DAILY_QUOTES[(dayOfYear + quoteOffset) % SmarterPrefs.DAILY_QUOTES.size]
 
     val essentialApps = remember(allApps, SmarterPrefs.essentials, SmarterPrefs.renamedApps) {
         val byPkg = allApps.associateBy { it.pkg }
@@ -410,6 +450,31 @@ private fun SmarterHomeScreen(
                 LcdFrameBox(colors = colors, padding = 12.dp) {
                     SmarterPrefs.homeWidgets.forEachIndexed { idx, wid ->
                         when (wid) {
+                            "quotes" -> {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { quoteOffset++ },
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("DAILY QUOTE", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.2.sp)
+                                        Text("TAP", color = colors.muted, fontFamily = LcdMono, fontSize = 9.sp)
+                                    }
+                                    Text(
+                                        text = activeQuote,
+                                        color = colors.ink,
+                                        fontFamily = LcdMono,
+                                        fontSize = 12.sp,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                             "calendar" -> {
                                 Column(
                                     modifier = Modifier
@@ -465,13 +530,23 @@ private fun SmarterHomeScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
-                                                Text(
-                                                    text = if (q.done) "[x]" else "[ ]",
-                                                    color = colors.ink,
-                                                    fontFamily = LcdMono,
-                                                    fontSize = 13.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(14.dp)
+                                                        .border(1.2.dp, colors.ink)
+                                                        .background(if (q.done) colors.ink else androidx.compose.ui.graphics.Color.Transparent),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    if (q.done) {
+                                                        Text(
+                                                            text = "✓",
+                                                            color = colors.bg,
+                                                            fontFamily = LcdMono,
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                        )
+                                                    }
+                                                }
                                                 Text(
                                                     text = q.title,
                                                     color = if (q.done) colors.muted else colors.ink,

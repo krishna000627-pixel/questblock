@@ -323,8 +323,13 @@ private fun themed(i: Int): Color? = SHOP_PALETTES[ShopTheme]?.let { Color(if (L
 private fun pick(dark: Long, light: Long) = Color(if (LightMode) light else dark)
 
 // ── Palette (same names as before; each one switches between dark and light) ──
+private var ForceLauncherLcd by mutableStateOf(false)
+fun syncLauncherLcdTheme(ctx: android.content.Context) {
+    com.krishna.questblock.data.SmarterPrefs.ensureLoaded(ctx)
+    ForceLauncherLcd = ShopTheme == "theme_ds_pocket" || isQuestBlockDefaultLauncher(ctx)
+}
 private fun pocketLcd(): com.krishna.questblock.data.SmarterLcdColors? =
-    if (ShopTheme == "theme_ds_pocket") com.krishna.questblock.data.SmarterPrefs.resolveColors() else null
+    if (ShopTheme == "theme_ds_pocket" || ForceLauncherLcd) com.krishna.questblock.data.SmarterPrefs.resolveColors() else null
 
 val ColorBg: Color          get() = pocketLcd()?.bg ?: (themed(0) ?: pick(0xFF050E0C, 0xFFEEF2F7))
 val ColorSurface: Color     get() = pocketLcd()?.surface ?: (themed(1) ?: pick(0xFF0A1A15, 0xFFFFFFFF))

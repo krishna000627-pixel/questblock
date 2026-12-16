@@ -150,7 +150,7 @@ object SmarterPrefs {
         ),
     )
 
-    val WIDGET_IDS = listOf("calendar", "habits", "checklist", "notes")
+    val WIDGET_IDS = listOf("quotes", "habits", "calendar", "checklist", "notes")
 
     private var loaded = false
 
@@ -169,7 +169,7 @@ object SmarterPrefs {
 
     var showStepsCell by mutableStateOf(true)
     var showBreakCell by mutableStateOf(true)
-    var homeWidgets by mutableStateOf(listOf("calendar", "habits"))
+    var homeWidgets by mutableStateOf(listOf("quotes", "habits"))
     var showAllDayEvents by mutableStateOf(true)
 
     var codeGateEnabled by mutableStateOf(true)

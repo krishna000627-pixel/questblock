@@ -26,7 +26,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,8 +68,15 @@ fun SmarterSettingsScreen(
         "permissions" -> SmarterPermissionsView(colors, onBack = { if (initialSubPage != null) onBack() else subPage = null })
         "data" -> SmarterDataView(colors, onBack = { if (initialSubPage != null) onBack() else subPage = null })
         else -> {
-            val isDefaultHome = isQuestBlockDefaultLauncher(ctx)
-            val missingPerms = countMissingPerms(ctx, isDefaultHome)
+            var resumeTick by remember { mutableIntStateOf(0) }
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) resumeTick++ }
+                lifecycleOwner.lifecycle.addObserver(obs)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+            }
+            val isDefaultHome = remember(resumeTick) { isQuestBlockDefaultLauncher(ctx) }
+            val missingPerms = remember(resumeTick) { countMissingPerms(ctx, isDefaultHome) }
 
             Column(
                 modifier = Modifier
@@ -501,14 +513,21 @@ private fun SmarterPagerSettingsView(colors: SmarterLcdColors, onBack: () -> Uni
 @Composable
 private fun SmarterPermissionsView(colors: SmarterLcdColors, onBack: () -> Unit) {
     val ctx = LocalContext.current
-    val isHome = isQuestBlockDefaultLauncher(ctx)
-    val hasAccess = Perms.accessibilityEnabled(ctx)
-    val hasUsage = UsageTracker.hasAccess(ctx)
-    val hasOverlay = Perms.overlayGranted(ctx)
-    val hasBattery = Perms.batteryExempt(ctx)
-    val hasNotifPost = Perms.notificationsOk(ctx)
-    val hasNotifAccess = Perms.notificationAccess(ctx)
-    val hasCal = ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+    var resumeTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) resumeTick++ }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    val isHome = remember(resumeTick) { isQuestBlockDefaultLauncher(ctx) }
+    val hasAccess = remember(resumeTick) { Perms.accessibilityEnabled(ctx) }
+    val hasUsage = remember(resumeTick) { UsageTracker.hasAccess(ctx) }
+    val hasOverlay = remember(resumeTick) { Perms.overlayGranted(ctx) }
+    val hasBattery = remember(resumeTick) { Perms.batteryExempt(ctx) }
+    val hasNotifPost = remember(resumeTick) { Perms.notificationsOk(ctx) }
+    val hasNotifAccess = remember(resumeTick) { Perms.notificationAccess(ctx) }
+    val hasCal = remember(resumeTick) { ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED }
 
     Column(
         modifier = Modifier

@@ -108,6 +108,7 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val themeId by undoVm.theme.collectAsState(initial = ShopTheme)
     LaunchedEffect(themeId) {
         ShopTheme = themeId
+        syncLauncherLcdTheme(themeCtx)
         themeCtx.getSharedPreferences("questblock", android.content.Context.MODE_PRIVATE).edit().putString("shop_theme", themeId).apply()
         AppName.applyAll(themeCtx)     // v250: the launcher icon follows the theme (Ninja, System, Paper, Gothic have their own colours)
     }
@@ -152,7 +153,8 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             } },
             snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
-                if (!strict && ShopTheme == "theme_ds_pocket") {
+                val useLcdBar = ShopTheme == "theme_ds_pocket" || isQuestBlockDefaultLauncher(themeCtx)
+                if (!strict && useLcdBar) {
                     val lcd = com.krishna.questblock.data.SmarterPrefs.resolveColors()
                     Column(
                         modifier = Modifier
