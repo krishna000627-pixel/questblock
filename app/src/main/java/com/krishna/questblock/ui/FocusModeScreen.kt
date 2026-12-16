@@ -568,7 +568,7 @@ fun ThroneFocusPage(
     onReplayPreview: (() -> Unit)? = null,
     onClosePreview: (() -> Unit)? = null,
 ) {
-    val fullQuote = "Ohh babes, you got onto the wrong destination.\nGo and see yourself on your throne."
+    val fullQuote = "Stay locked in. Finish your session."
     var typedCount by remember(typingTrigger) { mutableIntStateOf(0) }
     var cursorOn by remember { mutableStateOf(true) }
 

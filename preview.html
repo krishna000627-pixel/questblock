@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>QuestBlock v345 — SmarterPhone Retro LCD Preview</title>
+<title>QuestBlock v346 — SmarterPhone Retro LCD Preview</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -206,7 +206,7 @@
 </head>
 <body>
   <div class="header">
-    <h1>QuestBlock v345 — SmarterPhone Retro LCD Preview</h1>
+    <h1>QuestBlock v346 — SmarterPhone Retro LCD Preview</h1>
     <p>Two-step T9 Vault Pay Gate (type exact minutes like 57 -> live rounded-up Coin PIN -> type PIN to pay), 100% exact concept Settings screen, expanded 36-icon boxless pixel set with first-letter fallback, and exact App Drawer.</p>
   </div>
 
@@ -664,7 +664,7 @@ function renderPhone(){
 
       <div class="box">
         <div class="kicker" style="margin-bottom:6px">PHONE</div>
-        <div class="s-row"><span>Permissions</span><span class="muted">All set &#9656;</span></div>
+        <div class="s-row"><span>Permissions (8 synced)</span><span class="muted">All set &#9656;</span></div>
         <div class="s-row"><span>QuestBlock RPG Hub</span><span class="muted">Open &#9656;</span></div>
       </div>
     </div>`;
@@ -687,7 +687,7 @@ function renderPhone(){
           </div>`).join('')}
         </div>
       </div>
-      <div class="muted" style="text-align:center">Home, Recents, Settings &amp; Play Store snap back here until 00:00.</div>
+      <div class="badge" style="width:100%;padding:10px" onclick="setView('home')">TEST FOCUS · FREE GIVE UP</div>
     </div>
     <div class="softkeys-wrap"><div class="softkeys-line"></div><div class="softkeys">
       <div class="softkey" onclick="setView('home')"><span>EXIT PREVIEW</span><i></i></div>
