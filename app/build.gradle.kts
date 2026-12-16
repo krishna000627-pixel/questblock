@@ -31,8 +31,8 @@ android {
         applicationId = "com.krishna.questblock"
         minSdk = 26
         targetSdk = 35
-        versionCode = 349
-        versionName = "349.0.0"
+        versionCode = 350
+        versionName = "350.0.0"
     }
 
     signingConfigs {
