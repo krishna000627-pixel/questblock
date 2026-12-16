@@ -186,6 +186,13 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                                         .padding(horizontal = 4.dp, vertical = 2.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
+                                    Icon(
+                                        imageVector = item.icon,
+                                        contentDescription = item.label,
+                                        tint = if (sel) lcd.ink else lcd.muted,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = ThemeCopy.word(key, item.label).uppercase(),
                                         color = if (sel) lcd.ink else lcd.muted,

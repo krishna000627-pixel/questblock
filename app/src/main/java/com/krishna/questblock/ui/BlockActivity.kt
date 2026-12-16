@@ -127,17 +127,26 @@ class BlockActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        loadThemeMode(this)
+        SvgIconsMode.load(this)
+        com.krishna.questblock.data.SmarterPrefs.ensureLoaded(this)
+        val initLcd = com.krishna.questblock.data.SmarterPrefs.resolveColors()
+        val initLcdBg = initLcd.bg
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            statusBarStyle = if (initLcd.isDark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = if (initLcd.isDark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         target = intent.getStringExtra(EXTRA_PKG).orEmpty()
         funLimit = intent.getBooleanExtra(EXTRA_FUN_LIMIT, false)
         showingFor = target
         com.krishna.questblock.util.DebugLog.d("BlockActivity.onCreate pkg=$target funLimit=$funLimit")
         onBackPressedDispatcher.addCallback(this) { if (target.startsWith("focuslock:")) openQuests() else goHome() }
-        loadThemeMode(this)
-        SvgIconsMode.load(this)   // v224: emoji drawn as SVG icons
+        window.decorView.setBackgroundColor(android.graphics.Color.argb(
+            (initLcdBg.alpha * 255).toInt(),
+            (initLcdBg.red * 255).toInt(),
+            (initLcdBg.green * 255).toInt(),
+            (initLcdBg.blue * 255).toInt(),
+        ))
         setContent {
             QuestTheme {
                 BlockScreen(
@@ -269,10 +278,7 @@ fun BlockScreen(
         FocusLockPage(pkg = pkg.removePrefix("focuslock:"), onHome = onHome, onQuests = onQuests)
         return
     }
-    if (funLimit) {
-        LaunchedEffect(Unit) { onHome() }
-        return
-    }
+    // Always use SmarterPhone LCD Pay Gate when an app is locked or time limit reaches zero
     val ctx = LocalContext.current
     val blocked by vm.blocked.collectAsStateWithLifecycle()
     val player by vm.player.collectAsStateWithLifecycle()
@@ -336,8 +342,10 @@ fun BlockScreen(
     }
     val unlockLeftMs = if (unlockedUntil > nowMs) unlockedUntil - nowMs else 0L
     var lcdStatus by remember(pkg, nonce) { mutableStateOf<String?>(null) }
+    com.krishna.questblock.data.SmarterPrefs.ensureLoaded(ctx)
+    val lcdColors = com.krishna.questblock.data.SmarterPrefs.resolveColors()
+
     if (unlockLeftMs == 0L) {
-        com.krishna.questblock.data.SmarterPrefs.ensureLoaded(ctx)
         val todayMins = remember(pkg) {
             if (!com.krishna.questblock.data.UsageTracker.hasAccess(ctx)) 0 else {
                 val cal = java.util.Calendar.getInstance().apply {
@@ -355,7 +363,7 @@ fun BlockScreen(
             surchargePct = vm.surcharge,
             paying = paying,
             statusMsg = lcdStatus,
-            colors = com.krishna.questblock.data.SmarterPrefs.resolveColors(),
+            colors = lcdColors,
             calcCostForMinutes = { mins ->
                 val b = ((mins + 4) / 5).coerceIn(1, MAX_UNLOCK_BLOCKS)
                 val c = com.krishna.questblock.data.withSurcharge(unlockCost(b, rate, rule), vm.surcharge)
@@ -382,305 +390,50 @@ fun BlockScreen(
         return
     }
 
-    LaunchedEffect(isHolding) {
-        if (isHolding) {
-            val steps = holdSteps
-            repeat(steps) {
-                if (!isHolding) return@repeat
-                delay(100L)
-                val p = (it + 1) / steps.toFloat()
-                holdProgress = p
-                if (it % 2 == 0) com.krishna.questblock.util.Sounds.holdTick(p)
-            }
-            if (isHolding) {
-                com.krishna.questblock.util.DebugLog.d("hold complete: rule=${rule != null} paying=$paying coins=$coinsNow cost=$costNow blocks=$blocksNow")
-                when {
-                    rule == null && !isSite -> status = "\u26A0 $label isn't in your blocked list (Vault)"
-                    paying -> status = "Already processing\u2026"
-                    coinsNow < costNow -> { com.krishna.questblock.util.Sounds.denied(); status = "Not enough coins: have $coinsNow, need $costNow" }
-                    else -> {
-                        paying = true
-                        status = "Paying $costNow \uD83E\uDE99\u2026"
-                        runCatching {
-                            if (android.os.Build.VERSION.SDK_INT >= 31) {
-                                (ctx.getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)
-                                    ?.defaultVibrator
-                            } else {
-                                @Suppress("DEPRECATION")
-                                ctx.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? Vibrator
-                            }
-                        }.getOrNull()?.let { vib ->
-                            // never let a haptic failure (e.g. missing permission) crash the unlock
-                            runCatching { vib.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE)) }
-                                .onFailure { com.krishna.questblock.util.DebugLog.d("vibrate failed (ignored): ${it.message}") }
-                        }
-                        vm.unlock(pkg, blocksNow) { res, err ->
-                            com.krishna.questblock.util.DebugLog.d("unlock result: ok=${res.ok} charged=${res.charged} cost=${res.cost} ${res.before}->${res.after} err=$err")
-                            if (res.ok) {
-                                com.krishna.questblock.util.Sounds.unlock()
-                                status = if (res.charged) {
-                                    val bad = res.after != res.before - res.cost
-                                    "\u2705 -${res.cost} \uD83E\uDE99  (${res.before} \u2192 ${res.after})  +${res.minutes} min" +
-                                        if (bad) "\n\u26A0 balance mismatch: another writer changed coins" else ""
-                                } else "\u2705 Already unlocked"
-                                if (isSite) siteUntil = vm.siteUnlockedUntil(lockKeyOf(pkg))
-                                KeepAlive.start(ctx)
-                                // stay on the page: the "Open now" panel appears, the app opens only when tapped
-                                paying = false
-                            } else {
-                                paying = false
-                                status = if (err != null) "\u274C Unlock failed: $err" else "Not enough coins"
-                            }
-                        }
-                    }
-                }
-                holdProgress = 0f
-                isHolding = false
-            }
-        } else {
-            holdProgress = 0f
-        }
-    }
-
-    val iconBitmap = remember(pkg) {
-        runCatching {
-            val d = ctx.packageManager.getApplicationIcon(iconPackageFor(ctx, pkg))
-            val bmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
-            d.setBounds(0, 0, 128, 128)
-            d.draw(Canvas(bmp))
-            bmp.asImageBitmap()
-        }.getOrNull()
-    }
-    val questIsPrimary = (rule != null || isSite) && !canAfford
-
+    // Pure LCD Unlocked state (never flashes the old dark QuestBlock blocker)
     Box(
-        Modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(ColorBg, ColorSurface)))
-            .let { if (AnyFx.on) it.fxBackground() else it }
+            .background(lcdColors.bg)
+            .systemBarsPadding()
+            .padding(20.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // App icon (v253: inside the themed lock emblem while the theme's extras are on)
-            val iconBox: @Composable () -> Unit = {
-                Box(
-                    Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(ColorSurfaceHigh),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (iconBitmap != null) {
-                        Image(iconBitmap, contentDescription = null, contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize())
-                    } else {
-                        Text(label.firstOrNull()?.uppercase() ?: "?", fontSize = 28.sp, color = ColorText, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            Box(contentAlignment = Alignment.Center) {
-                HoldUnlockHalo(
-                    progress = animatedHold,
-                    isHolding = isHolding,
-                    accent = ColorPrimary,
-                    modifier = Modifier.size(118.dp),
-                )
-                if (AnyFx.on) FxLockEmblem(iconBox) else iconBox()
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            Text(
-                "$label is locked",
-                style = MaterialTheme.typography.headlineMedium,
+            LcdInvertedPill(if (paying) "UNLOCKING" else "UNLOCKED", lcdColors)
+            LcdPixelAppGlyph(label = label, pkg = pkg, colors = lcdColors, modifier = Modifier.size(36.dp))
+            androidx.compose.material3.Text(
+                text = label,
+                color = lcdColors.ink,
+                fontFamily = LcdMono,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                color = ColorText,
-                textAlign = TextAlign.Center,
             )
-            FxLockWord()
-
-            if (quotesOn) {
-                Spacer(Modifier.height(6.dp))
-                Text(quote, style = MaterialTheme.typography.bodyMedium, color = ColorMuted, textAlign = TextAlign.Center)
-            }
-
-            Spacer(Modifier.height(28.dp))
-
-            if (rule != null || isSite) {
-                val missing = cost - player.coins
-                if (vm.surcharge > 0) Text("📋 Routine unfinished: +${vm.surcharge}% on unlock prices",
-                    style = MaterialTheme.typography.labelSmall, color = ColorWarning)
-
-                // Time selector: hidden while a timer is running (nothing to buy until it ends)
-                if (unlockLeftMs == 0L) {
-                    // Time selector row
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        StepButton("−", enabled = blocks > 1) { blocks = (blocks - 1).coerceAtLeast(1) }
-                        Row(
-                            Modifier.width(190.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.Bottom,
-                        ) {
-                            Text(fmtBlocks(blocks), fontSize = 30.sp, fontWeight = FontWeight.Black, color = ColorText)
-                            Text(
-                                "  ·  $cost 🪙",
-                                modifier = Modifier.padding(bottom = 4.dp),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (canAfford) ColorCoin else ColorDanger,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        StepButton("+", enabled = blocks < MAX_UNLOCK_BLOCKS) {
-                            blocks = (blocks + 1).coerceAtMost(MAX_UNLOCK_BLOCKS)
-                        }
-                    }
-
-                    if ((rule?.ratePer5 ?: 0) > 0) {
-                        Spacer(Modifier.height(4.dp))
-                        Text("Custom rate: ${rule?.ratePer5} 🪙 per 5 min",
-                            style = MaterialTheme.typography.labelSmall, color = ColorMuted)
-                    }
-                }
-
-                // ── Unlock timer: show time remaining if currently unlocked ──
-                if (unlockLeftMs > 0L) {
-                    Spacer(Modifier.height(10.dp))
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(ColorCoin.copy(alpha = 0.12f))
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                "⏱ ${fmtLeft(unlockLeftMs)} remaining",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (unlockLeftMs <= 60_000L) ColorDanger else ColorCoin,
-                            )
-                            Text(
-                                "Time is running \u2014 tap Open to use it",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = ColorMuted,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    // One-tap "Open now" when already unlocked
-                    Button(
-                        onClick = onUnlocked,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ColorPrimary, contentColor = ColorOnPrimary),
-                        shape = RoundedCornerShape(14.dp),
-                    ) { Text("Open ${label}", fontWeight = FontWeight.Bold) }
-                    Spacer(Modifier.height(10.dp))
-                }
-
-                if (unlockLeftMs == 0L) {
-                    Spacer(Modifier.height(20.dp))
-
-                    // Hold-to-unlock button
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (canAfford) ColorPrimary.copy(alpha = 0.22f) else ColorSurfaceHigh)
-                            .pointerInput(canAfford) {
-                                if (canAfford) {
-                                    detectTapGestures(
-                                        onPress = {
-                                            com.krishna.questblock.util.DebugLog.d("hold: finger down")
-                                            if (!paying) status = "Holding\u2026 keep your finger down"
-                                            isHolding = true
-                                            val released = tryAwaitRelease()
-                                            if (isHolding && !paying) {
-                                                status = if (released) "Released too early \u2014 hold until the bar fills"
-                                                         else "Press got cancelled \u2014 hold still, don't slide"
-                                            }
-                                            isHolding = false
-                                        }
-                                    )
-                                }
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (animatedHold > 0f) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth(animatedHold)
-                                    .height(56.dp)
-                                    .background(ColorPrimary.copy(alpha = 0.5f))
-                                    .align(Alignment.CenterStart)
-                            )
-                        }
-                        Text(
-                            if (canAfford) "Hold to unlock" else "Need $missing more 🪙",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = if (canAfford) ColorPrimary else ColorMuted,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-
-                    Spacer(Modifier.height(10.dp))
-                }
-            }
-
-                if (status.isNotEmpty()) {
-                    Text(status, color = ColorText, style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(8.dp))
-                }
-                if (!notifOk) {
-                    Text("\uD83D\uDD14 Notifications are OFF for QuestBlock \u2014 turn them on in phone Settings > Apps > QuestBlock. " +
-                        "That's why the unlock timer notification (and popups) don't show.",
-                        color = ColorDanger, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(8.dp))
-                }
-            Button(
-                onClick = onHome,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ColorPrimary, contentColor = ColorOnPrimary),
-                shape = RoundedCornerShape(14.dp),
-            ) { Text("Go home", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) }
-
-            Spacer(Modifier.height(8.dp))
-
-            OutlinedButton(
-                onClick = onQuests,
+            androidx.compose.material3.Text(
+                text = "${fmtLeft(unlockLeftMs)} remaining",
+                color = lcdColors.muted,
+                fontFamily = LcdMono,
+                fontSize = 13.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            LcdToggleBadge(
+                label = "OPEN $label",
+                active = true,
+                colors = lcdColors,
+                onClick = onUnlocked,
                 modifier = Modifier.fillMaxWidth().height(48.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = ColorText),
-                border = BorderStroke(1.dp, ColorSurfaceHigh),
-                shape = RoundedCornerShape(14.dp),
-            ) { Text("Do a quest instead") }
-        }
-
-        // Coin balance chip
-        Row(
-            Modifier
-                .align(Alignment.TopEnd)
-                .systemBarsPadding()
-                .padding(16.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(ColorSurfaceHigh)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("🪙", fontSize = 14.sp)
-            Text("${player.coins}", style = MaterialTheme.typography.labelLarge,
-                color = ColorCoin, fontWeight = FontWeight.Bold)
+            )
+            LcdToggleBadge(
+                label = "GO HOME",
+                active = false,
+                colors = lcdColors,
+                onClick = onHome,
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+            )
         }
     }
 }

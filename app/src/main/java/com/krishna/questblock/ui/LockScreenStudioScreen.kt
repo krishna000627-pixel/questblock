@@ -214,16 +214,16 @@ private fun LockScreenDetailView(
                     val ok = applyLockScreenWallpaper(ctx, art.id, previewColors)
                     if (ok) {
                         SmarterPrefs.setActiveLock(ctx, art.id)
-                        Toast.makeText(ctx, "${art.title} set on lock screen", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, "${art.title} set on lock & device wallpaper", Toast.LENGTH_SHORT).show()
                     } else {
-                        Toast.makeText(ctx, "Could not update lock screen wallpaper", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, "Could not update device wallpaper", Toast.LENGTH_SHORT).show()
                     }
                 }
                 .padding(vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = if (isCurrent) "ON LOCK SCREEN · SET AGAIN" else "SET AS LOCK SCREEN",
+                text = if (isCurrent) "ON LOCK & WALLPAPER · SET AGAIN" else "SET LOCK & WALLPAPER",
                 color = uiColors.ink,
                 fontFamily = LcdMono,
                 fontSize = 12.sp,
@@ -352,13 +352,13 @@ fun DrawScope.drawLockScreenArtCompose(artId: String, ink: Color) {
     )
 }
 
-private fun applyLockScreenWallpaper(ctx: Context, artId: String, colors: SmarterLcdColors): Boolean {
+fun applyLockScreenWallpaper(ctx: Context, artId: String, colors: SmarterLcdColors): Boolean {
     return runCatching {
         val w = 1080
         val h = 2400
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = android.graphics.Canvas(bmp)
-        c.drawColor(colors.bg.toArgb())
+        val lockBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val lc = android.graphics.Canvas(lockBmp)
+        lc.drawColor(colors.bg.toArgb())
 
         if (artId != "plain") {
             val artBmp = build1BitBitmap(artId, colors.ink.toArgb())
@@ -371,7 +371,7 @@ private fun applyLockScreenWallpaper(ctx: Context, artId: String, colors: Smarte
                     isFilterBitmap = false
                     isAntiAlias = false
                 }
-                c.drawBitmap(
+                lc.drawBitmap(
                     artBmp,
                     null,
                     android.graphics.Rect(left, top, left + targetW, top + targetH),
@@ -380,8 +380,21 @@ private fun applyLockScreenWallpaper(ctx: Context, artId: String, colors: Smarte
             }
         }
 
+        // Also set device home/system wallpaper so Android Material 3 / Material You picks up the LCD palette
+        val sysBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val sc = android.graphics.Canvas(sysBmp)
+        sc.drawColor(colors.bg.toArgb())
+        val framePaint = Paint().apply {
+            color = colors.ink.toArgb()
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+            isAntiAlias = false
+        }
+        sc.drawRect(24f, 24f, (w - 24).toFloat(), (h - 24).toFloat(), framePaint)
+
         val wm = WallpaperManager.getInstance(ctx)
-        wm.setBitmap(bmp, null, true, WallpaperManager.FLAG_LOCK)
+        wm.setBitmap(lockBmp, null, true, WallpaperManager.FLAG_LOCK)
+        wm.setBitmap(sysBmp, null, true, WallpaperManager.FLAG_SYSTEM)
         true
     }.getOrDefault(false)
 }

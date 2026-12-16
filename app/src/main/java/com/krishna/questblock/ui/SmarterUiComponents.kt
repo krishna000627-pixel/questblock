@@ -503,6 +503,72 @@ fun LcdPixelAppGlyph(
  * Step 2: Type that exact Coin PIN on the T9 keypad to pay and unlock.
  */
 @Composable
+private fun SmarterT9Keypad(
+    colors: SmarterLcdColors,
+    enabled: Boolean = true,
+    onDigit: (String) -> Unit,
+    onDelete: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val keys = listOf(
+        listOf("1" to "", "2" to "ABC", "3" to "DEF"),
+        listOf("4" to "GHI", "5" to "JKL", "6" to "MNO"),
+        listOf("7" to "PQRS", "8" to "TUV", "9" to "WXYZ"),
+        listOf("DLT" to "BACK", "0" to "+", "CLR" to "RESET"),
+    )
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        keys.forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                row.forEach { (key, sub) ->
+                    val isAction = key == "DLT" || key == "CLR"
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .border(if (isAction) 1.5.dp else 1.dp, if (isAction) colors.ink else colors.border)
+                            .background(if (isAction) colors.surface else colors.bg)
+                            .clickable(enabled = enabled) {
+                                when (key) {
+                                    "DLT" -> onDelete()
+                                    "CLR" -> onClear()
+                                    else -> onDigit(key)
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = key,
+                                color = colors.ink,
+                                fontFamily = LcdMono,
+                                fontSize = if (isAction) 13.sp else 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = if (isAction) 1.sp else 0.sp,
+                            )
+                            if (sub.isNotEmpty()) {
+                                Text(
+                                    text = sub,
+                                    color = colors.muted,
+                                    fontFamily = LcdMono,
+                                    fontSize = 7.sp,
+                                    letterSpacing = 0.8.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun SmarterCoinPayGateView(
     appLabel: String,
     appPkg: String,
@@ -546,13 +612,6 @@ fun SmarterCoinPayGateView(
             }
         }
     }
-
-    val keys = listOf(
-        listOf("1" to "", "2" to "ABC", "3" to "DEF"),
-        listOf("4" to "GHI", "5" to "JKL", "6" to "MNO"),
-        listOf("7" to "PQRS", "8" to "TUV", "9" to "WXYZ"),
-        listOf("CLR" to "", "0" to "", "DEL" to ""),
-    )
 
     Column(
         modifier = Modifier
@@ -599,174 +658,163 @@ fun SmarterCoinPayGateView(
             )
         }
 
-        if (step == 0) {
-            // STEP 1: Type Minutes on T9 -> Live Rounded-Up Coin Calculation
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = "TYPE HOW MANY MINUTES (1-120)",
-                    color = colors.muted,
-                    fontFamily = LcdMono,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.1.sp,
-                )
-                Box(
-                    modifier = Modifier
-                        .border(1.dp, colors.border)
-                        .padding(horizontal = 24.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
+        // Double-bordered LCD readout panel
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(2.dp, colors.ink)
+                .padding(3.dp)
+                .border(1.dp, colors.border)
+                .padding(14.dp),
+        ) {
+            if (step == 0) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Text(
+                        text = "TYPE MINUTES (1-120)",
+                        color = colors.muted,
+                        fontFamily = LcdMono,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.2.sp,
+                    )
                     Text(
                         text = if (minutesInput.isEmpty()) "__ MIN" else "$minutesInput MIN",
                         color = colors.ink,
                         fontFamily = LcdMono,
-                        fontSize = 24.sp,
+                        fontSize = 30.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 2.sp,
                     )
-                }
-                if (typedMinutes > 0) {
-                    LcdFrameBox(colors = colors, padding = 10.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf("5", "15", "30", "60").forEach { m ->
+                            LcdToggleBadge(
+                                label = "${m}M",
+                                active = minutesInput == m,
+                                colors = colors,
+                                onClick = { minutesInput = m },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    LcdDottedDivider(colors)
+                    if (typedMinutes > 0) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text("ROUNDED UP COST", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp)
-                            Text("$costCoins COINS", color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            LcdInvertedPill("$costCoins COINS", colors)
                         }
-                        Spacer(Modifier.height(4.dp))
                         Text(
                             text = if (canAfford) "Tap CONTINUE to enter PIN $costCoins" else "Need $costCoins coins (have $playerCoins)",
+                            color = colors.muted,
+                            fontFamily = LcdMono,
+                            fontSize = 10.sp,
+                        )
+                    } else {
+                        Text(
+                            text = "Coins always round up, never down",
                             color = colors.muted,
                             fontFamily = LcdMono,
                             fontSize = 11.sp,
                         )
                     }
-                } else {
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val promptText = when {
+                        paying -> "UNLOCKING..."
+                        !statusMsg.isNullOrBlank() -> statusMsg.uppercase()
+                        !canAfford -> "NEED $costCoins COINS (HAVE $playerCoins)"
+                        wrongFlash -> "TYPE $targetPin TO PAY"
+                        else -> "$typedMinutes MIN · TYPE COIN PIN"
+                    }
                     Text(
-                        text = "Coins always round up, never down",
+                        text = promptText,
                         color = colors.muted,
                         fontFamily = LcdMono,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.1.sp,
+                        textAlign = TextAlign.Center,
                     )
-                }
-            }
-        } else {
-            // STEP 2: Type Exact Rounded-Up Coin PIN on T9 to Pay
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val promptText = when {
-                    paying -> "UNLOCKING..."
-                    !statusMsg.isNullOrBlank() -> statusMsg.uppercase()
-                    !canAfford -> "NEED $costCoins COINS (HAVE $playerCoins)"
-                    wrongFlash -> "TYPE $targetPin TO PAY"
-                    else -> "$typedMinutes MIN · TYPE COIN PIN TO PAY"
-                }
-                Text(
-                    text = promptText,
-                    color = colors.muted,
-                    fontFamily = LcdMono,
-                    fontSize = 11.sp,
-                    letterSpacing = 1.1.sp,
-                    textAlign = TextAlign.Center,
-                )
-                Box(
-                    modifier = Modifier
-                        .background(colors.pillBg)
-                        .padding(horizontal = 18.dp, vertical = 6.dp),
-                ) {
-                    Text(
-                        text = targetPin.toCharArray().joinToString(" "),
-                        color = colors.pillFg,
-                        fontFamily = LcdMono,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.sp,
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    for (i in targetPin.indices) {
-                        val ch = pinInput.getOrNull(i)?.toString() ?: ""
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.width(34.dp),
-                        ) {
-                            Text(
-                                text = ch,
-                                color = colors.ink,
-                                fontFamily = LcdMono,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.height(24.dp),
-                            )
+                    Box(
+                        modifier = Modifier
+                            .background(colors.pillBg)
+                            .padding(horizontal = 18.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = targetPin.toCharArray().joinToString(" "),
+                            color = colors.pillFg,
+                            fontFamily = LcdMono,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.sp,
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        for (i in targetPin.indices) {
+                            val ch = pinInput.getOrNull(i)?.toString() ?: ""
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(2.dp)
-                                    .background(if (i < pinInput.length) colors.ink else colors.border),
-                            )
+                                    .size(width = 36.dp, height = 42.dp)
+                                    .border(if (i < pinInput.length) 1.5.dp else 1.dp, if (i < pinInput.length) colors.ink else colors.border),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = ch,
+                                    color = colors.ink,
+                                    fontFamily = LcdMono,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // T9 keypad + bottom soft keys
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            keys.forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    row.forEach { (digit, sub) ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .border(1.dp, colors.border)
-                                .clickable(enabled = !paying) {
-                                    if (step == 0) {
-                                        when (digit) {
-                                            "CLR" -> minutesInput = ""
-                                            "DEL" -> if (minutesInput.isNotEmpty()) minutesInput = minutesInput.dropLast(1)
-                                            else -> {
-                                                val cand = (minutesInput + digit).trimStart('0')
-                                                val v = cand.toIntOrNull() ?: 0
-                                                if (cand.length <= 3 && v <= 120) minutesInput = cand
-                                            }
-                                        }
-                                    } else {
-                                        when (digit) {
-                                            "CLR" -> pinInput = ""
-                                            "DEL" -> if (pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1)
-                                            else -> if (pinInput.length < targetPin.length) pinInput += digit
-                                        }
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(digit, color = colors.ink, fontFamily = LcdMono, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                if (sub.isNotEmpty()) {
-                                    Text(sub, color = colors.muted, fontFamily = LcdMono, fontSize = 8.sp)
-                                }
-                            }
-                        }
+            SmarterT9Keypad(
+                colors = colors,
+                enabled = !paying,
+                onDigit = { digit ->
+                    if (step == 0) {
+                        val cand = (minutesInput + digit).trimStart('0')
+                        val v = cand.toIntOrNull() ?: 0
+                        if (cand.length <= 3 && v <= 120) minutesInput = cand
+                    } else {
+                        if (pinInput.length < targetPin.length) pinInput += digit
                     }
-                }
-            }
+                },
+                onDelete = {
+                    if (step == 0) {
+                        if (minutesInput.isNotEmpty()) minutesInput = minutesInput.dropLast(1)
+                    } else {
+                        if (pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1)
+                    }
+                },
+                onClear = {
+                    if (step == 0) minutesInput = "" else pinInput = ""
+                },
+            )
 
             Spacer(Modifier.height(2.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
@@ -814,7 +862,6 @@ fun SmarterCoinPayGateView(
     }
 }
 
-
 /**
  * Concept-style T9 Random Code Gate for non-Vault / non-essential apps:
  * Shows a random 4, 6, or 8-digit number (configurable in Settings -> Focus) to type on the T9 keypad.
@@ -851,13 +898,6 @@ fun SmarterCodeGateView(
             }
         }
     }
-
-    val keys = listOf(
-        listOf("1" to "", "2" to "ABC", "3" to "DEF"),
-        listOf("4" to "GHI", "5" to "JKL", "6" to "MNO"),
-        listOf("7" to "PQRS", "8" to "TUV", "9" to "WXYZ"),
-        listOf("CLR" to "", "0" to "", "DEL" to ""),
-    )
 
     Column(
         modifier = Modifier
@@ -899,48 +939,53 @@ fun SmarterCodeGateView(
             )
         }
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(2.dp, colors.ink)
+                .padding(3.dp)
+                .border(1.dp, colors.border)
+                .padding(14.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .background(colors.pillBg)
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = targetCode.toCharArray().joinToString(" "),
-                    color = colors.pillFg,
-                    fontFamily = LcdMono,
-                    fontSize = if (len > 6) 18.sp else 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp,
-                )
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                for (i in targetCode.indices) {
-                    val ch = typed.getOrNull(i)?.toString() ?: ""
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.width(if (len > 6) 24.dp else 30.dp),
-                    ) {
-                        Text(
-                            text = ch,
-                            color = colors.ink,
-                            fontFamily = LcdMono,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.height(24.dp),
-                        )
+                Box(
+                    modifier = Modifier
+                        .background(colors.pillBg)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = targetCode.toCharArray().joinToString(" "),
+                        color = colors.pillFg,
+                        fontFamily = LcdMono,
+                        fontSize = if (len > 6) 18.sp else 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.sp,
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (i in targetCode.indices) {
+                        val ch = typed.getOrNull(i)?.toString() ?: ""
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .background(if (i < typed.length) colors.ink else colors.border),
-                        )
+                                .size(width = if (len > 6) 28.dp else 34.dp, height = 40.dp)
+                                .border(if (i < typed.length) 1.5.dp else 1.dp, if (i < typed.length) colors.ink else colors.border),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = ch,
+                                color = colors.ink,
+                                fontFamily = LcdMono,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
             }
@@ -950,36 +995,12 @@ fun SmarterCodeGateView(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            keys.forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    row.forEach { (digit, sub) ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .border(1.dp, colors.border)
-                                .clickable {
-                                    when (digit) {
-                                        "CLR" -> typed = ""
-                                        "DEL" -> if (typed.isNotEmpty()) typed = typed.dropLast(1)
-                                        else -> if (typed.length < targetCode.length) typed += digit
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(digit, color = colors.ink, fontFamily = LcdMono, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                if (sub.isNotEmpty()) {
-                                    Text(sub, color = colors.muted, fontFamily = LcdMono, fontSize = 8.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            SmarterT9Keypad(
+                colors = colors,
+                onDigit = { digit -> if (typed.length < targetCode.length) typed += digit },
+                onDelete = { if (typed.isNotEmpty()) typed = typed.dropLast(1) },
+                onClear = { typed = "" },
+            )
             Spacer(Modifier.height(2.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
             Row(

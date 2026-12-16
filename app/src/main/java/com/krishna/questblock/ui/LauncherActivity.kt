@@ -64,7 +64,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.krishna.questblock.data.GameRepository
+import com.krishna.questblock.data.BlockedApp
 import com.krishna.questblock.data.Player
+import com.krishna.questblock.data.dayNumber
+import com.krishna.questblock.data.enforcedAt
 import com.krishna.questblock.data.SmarterLcdColors
 import com.krishna.questblock.data.SmarterPrefs
 import com.krishna.questblock.data.TaskEntity
@@ -125,6 +128,7 @@ class LauncherActivity : ComponentActivity() {
             val colors = SmarterPrefs.resolveColors()
             val player by repo.player.collectAsState(initial = Player())
             val tasks by repo.tasks.collectAsState(initial = emptyList())
+            val blockedApps by repo.blockedApps.collectAsState(initial = emptyList())
             val scope = rememberCoroutineScope()
 
             LaunchedEffect(SmarterPrefs.hideStatusBar, colors.isDark) {
@@ -140,7 +144,7 @@ class LauncherActivity : ComponentActivity() {
                 },
                 onNavigate = { page = it },
                 onOpenQuestBlock = { route -> openQuestBlockHub(route) },
-                onLaunchPkg = { pkg -> launchPackage(pkg) },
+                onLaunchPkg = { pkg -> launchPackageOrBlocker(pkg, blockedApps) },
             )
         }
     }
@@ -184,10 +188,29 @@ class LauncherActivity : ComponentActivity() {
         runCatching { startActivity(i) }
     }
 
-    private fun launchPackage(pkg: String) {
+    private fun launchPackageOrBlocker(pkg: String, blockedApps: List<BlockedApp>) {
         if (pkg == packageName) {
             openQuestBlockHub()
             return
+        }
+        val rule = blockedApps.firstOrNull { it.packageName == pkg }
+        if (rule != null && !rule.isStudyApp) {
+            val cal = Calendar.getInstance()
+            val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            val enforced = rule.enforcedAt(minuteOfDay)
+            val now = System.currentTimeMillis()
+            val today = dayNumber(now)
+            val used = if (rule.usedDay == today) rule.usedTodayMs else 0L
+            val dailyLeft = rule.dailyLimitMin > 0 && used < rule.dailyLimitMin * 60_000L
+            val unlocked = rule.unlockedUntil > now
+            if (enforced && !dailyLeft && !unlocked) {
+                startActivity(
+                    Intent(this, BlockActivity::class.java)
+                        .putExtra(BlockActivity.EXTRA_PKG, pkg)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                )
+                return
+            }
         }
         val i = packageManager.getLaunchIntentForPackage(pkg) ?: return
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -219,8 +219,10 @@ private fun SmarterThemePickerView(colors: SmarterLcdColors, onBack: () -> Unit)
                 .border(1.dp, previewColors.border)
                 .clickable {
                     SmarterPrefs.setPalette(ctx, previewId)
+                    SmarterPrefs.setColorModeValue(ctx, if (previewDark) 1 else 0)
                     ShopTheme = "theme_ds_pocket"
-                    Toast.makeText(ctx, "${spec.name} LCD theme applied", Toast.LENGTH_SHORT).show()
+                    applyLockScreenWallpaper(ctx, SmarterPrefs.activeLockScreen, previewColors)
+                    Toast.makeText(ctx, "${spec.name} LCD theme & wallpaper applied", Toast.LENGTH_SHORT).show()
                     onBack()
                 }
                 .padding(vertical = 12.dp),
