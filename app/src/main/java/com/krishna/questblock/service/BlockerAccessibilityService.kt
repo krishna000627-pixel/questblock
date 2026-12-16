@@ -253,43 +253,7 @@ class BlockerAccessibilityService : AccessibilityService() {
      */
     private suspend fun checkFunLimit(pkg: String): Boolean {
         FunSignal.leave()
-        return false // v342: Fun Limit removed
-        // Quiet hours / study hours / exam mode: fun apps are locked. A game already under way is not cut (same rule as the daily limit).
-        if (prefs.funBlockedNow() && AppCategorizer.categoryOf(prefs, packageManager, pkg) == "fun") {
-            val safeNow = prefs.isFunSafe(pkg)
-            if (safeNow && safeSession == pkg) { FunSignal.enter(pkg); return false }
-            safeOk -= pkg
-            safeSession = null
-            FunSignal.leave()
-            FunSignal.quiet = true
-            showFunLimit(pkg)
-            return true
-        }
-        FunSignal.quiet = false
-        if (prefs.effectiveFunLimitMin <= 0 || AppCategorizer.categoryOf(prefs, packageManager, pkg) != "fun") {
-            FunSignal.leave()
-            return false
-        }
-        val safe = prefs.isFunSafe(pkg)
-        if (safe && safeSession == pkg) { FunSignal.enter(pkg); return false }       // inside the same session
-        val st = FunLimit.state(this, prefs)
-        if (!st.enabled) { FunSignal.leave(); return false }                        // no limit / no usage access
-        if (!st.reached) {
-            if (safe) { safeSession = pkg; safeOk += pkg } else scheduleFunCut(pkg)
-            FunSignal.enter(pkg)
-            return false
-        }
-        val left = safeLeftAt[pkg] ?: 0L
-        if (safe && pkg in safeOk && System.currentTimeMillis() - left < SAFE_REJOIN_MS) {
-            safeSession = pkg
-            FunSignal.enter(pkg)
-            return false
-        }
-        safeOk -= pkg
-        safeSession = null
-        FunSignal.leave()
-        showFunLimit(pkg)
-        return true
+        return false
     }
 
     private fun scheduleFunCut(pkg: String) {
@@ -1154,25 +1118,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun showFunLimit(pkg: String) {
-        return // v342: Fun Limit removed
-        val now = SystemClock.uptimeMillis()
-        if (BlockActivity.showingFor == pkg) return
-        if (lastBlockPkg == pkg && now - lastBlockAt < RELAUNCH_GUARD_MS) return
-        lastBlockPkg = pkg
-        lastBlockAt = now
-        com.krishna.questblock.util.DebugLog.d("service.showFunLimit pkg=$pkg")
-        if (!FunSignal.quiet && FunLimit.last?.reached == true) maybeBedtime()
-        startActivity(
-            Intent(this, BlockActivity::class.java)
-                .putExtra(BlockActivity.EXTRA_PKG, pkg)
-                .putExtra(BlockActivity.EXTRA_FUN_LIMIT, true)
-                .addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_ACTIVITY_NO_ANIMATION or
-                        Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
-                )
-        )
+        // Fun Limit permanently removed
     }
 
     private suspend fun evaluateApp(pkg: String) {

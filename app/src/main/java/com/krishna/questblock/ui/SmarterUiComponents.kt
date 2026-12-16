@@ -253,7 +253,8 @@ fun LcdPixelAppGlyph(
     val lower = (label + " " + pkg).lowercase()
     val iconKey = when {
         "camera" in lower -> "camera"
-        "message" in lower || "sms" in lower || "mms" in lower || "whatsapp" in lower || "telegram" in lower || "signal" in lower || "chat" in lower -> "messages"
+        "whatsapp" in lower || "telegram" in lower || "signal" in lower -> "chat"
+        "message" in lower || "sms" in lower || "mms" in lower || "chat" in lower -> "messages"
         "phone" in lower || "dialer" in lower || "telecom" in lower || "call" in lower -> "phone"
         "contact" in lower -> "contacts"
         "chrome" in lower || "browser" in lower || "firefox" in lower || "brave" in lower || "edge" in lower || "opera" in lower || "duckduckgo" in lower -> "browser"
@@ -261,15 +262,31 @@ fun LcdPixelAppGlyph(
         "calendar" in lower -> "calendar"
         "clock" in lower || "alarm" in lower || "timer" in lower -> "clock"
         "music" in lower || "spotify" in lower || "audio" in lower || "podcast" in lower -> "music"
+        "anki" in lower || "flashcard" in lower -> "cards"
+        "book" in lower || "kindle" in lower || "epub" in lower -> "book"
         "note" in lower || "keep" in lower || "memo" in lower || "docs" in lower || "pdf" in lower || "reader" in lower || "journal" in lower -> "notes"
         "calc" in lower -> "calc"
         "gallery" in lower || "photo" in lower -> "gallery"
         "maps" in lower || "navigation" in lower || "waze" in lower -> "maps"
+        "compass" in lower -> "compass"
+        "weather" in lower -> "weather"
+        "flashlight" in lower || "torch" in lower -> "torch"
+        "recorder" in lower || "voice" in lower || "mic" in lower -> "mic"
+        "termux" in lower || "terminal" in lower || "shell" in lower || "code" in lower -> "terminal"
+        "github" in lower || "git" in lower -> "code"
+        "wallet" in lower || "pay" in lower || "bank" in lower || "upi" in lower || "gpay" in lower || "phonepe" in lower || "paytm" in lower -> "wallet"
+        "news" in lower || "rss" in lower -> "news"
+        "translate" in lower || "dictionary" in lower -> "translate"
+        "health" in lower || "fitness" in lower || "step" in lower || "workout" in lower -> "heart"
+        "instagram" in lower || "insta" in lower -> "insta"
+        "reddit" in lower -> "reddit"
+        "discord" in lower -> "discord"
+        "twitter" in lower || "x.com" in lower -> "spark"
+        "youtube" in lower || "video" in lower || "vlc" in lower || "netflix" in lower -> "video"
         "setting" in lower -> "settings"
         "file" in lower || "drive" in lower || "folder" in lower -> "files"
-        "youtube" in lower || "video" in lower || "vlc" in lower -> "video"
-        "play" in lower || "store" in lower || "vending" in lower || "shop" in lower -> "store"
-        "snake" in lower || "brick" in lower || "game" in lower -> "game"
+        "play" in lower || "store" in lower || "vending" in lower || "shop" in lower || "amazon" in lower -> "store"
+        "snake" in lower || "brick" in lower || "game" in lower || "chess" in lower -> "game"
         "questblock" in lower || "focus" in lower -> "questblock"
         else -> null
     }
@@ -304,6 +321,10 @@ fun LcdPixelAppGlyph(
                 px(3, 9, 1, 2); px(4, 9, 2, 1)
                 px(3, 4, 6, 1); px(3, 6, 4, 1)
             }
+            "chat" -> {
+                px(2, 1, 8, 1); px(1, 2, 1, 6); px(10, 2, 1, 6); px(2, 8, 2, 1); px(6, 8, 4, 1)
+                px(2, 9, 2, 2); px(4, 4, 1, 1); px(6, 4, 1, 1); px(8, 4, 1, 1)
+            }
             "phone" -> {
                 px(2, 3, 8, 2); px(1, 4, 2, 2); px(9, 4, 2, 2)
                 px(4, 6, 4, 1); px(3, 7, 6, 3)
@@ -334,6 +355,14 @@ fun LcdPixelAppGlyph(
                 px(5, 2, 5, 2); px(5, 4, 1, 5); px(9, 4, 1, 4)
                 px(3, 8, 3, 2); px(7, 7, 3, 2)
             }
+            "cards" -> {
+                px(2, 1, 7, 1); px(2, 2, 1, 7); px(8, 2, 1, 7); px(2, 8, 7, 1)
+                px(4, 10, 6, 1); px(9, 4, 1, 6); px(4, 4, 3, 1); px(4, 6, 2, 1)
+            }
+            "book" -> {
+                px(1, 2, 4, 1); px(7, 2, 4, 1); px(1, 3, 1, 7); px(10, 3, 1, 7)
+                px(5, 3, 2, 7); px(1, 9, 10, 1)
+            }
             "notes" -> {
                 px(2, 1, 8, 1); px(2, 2, 1, 9); px(9, 2, 1, 9); px(2, 10, 8, 1)
                 px(4, 4, 4, 1); px(4, 6, 4, 1); px(4, 8, 3, 1)
@@ -349,6 +378,60 @@ fun LcdPixelAppGlyph(
             "maps" -> {
                 px(4, 1, 4, 1); px(3, 2, 1, 4); px(8, 2, 1, 4); px(5, 3, 2, 2)
                 px(4, 6, 1, 2); px(7, 6, 1, 2); px(5, 8, 2, 3)
+            }
+            "compass" -> {
+                px(3, 1, 6, 1); px(1, 3, 1, 6); px(10, 3, 1, 6); px(3, 10, 6, 1)
+                px(6, 3, 2, 2); px(5, 5, 2, 2); px(4, 7, 2, 2)
+            }
+            "weather" -> {
+                px(4, 2, 4, 1); px(3, 3, 1, 2); px(8, 3, 1, 2); px(2, 5, 8, 1)
+                px(1, 6, 1, 3); px(10, 6, 1, 3); px(2, 9, 8, 1)
+            }
+            "torch" -> {
+                px(3, 1, 6, 3); px(4, 4, 4, 7); px(5, 5, 2, 2)
+            }
+            "mic" -> {
+                px(4, 1, 4, 5); px(2, 4, 1, 3); px(9, 4, 1, 3); px(3, 7, 6, 1); px(5, 8, 2, 2); px(3, 10, 6, 1)
+            }
+            "terminal" -> {
+                px(1, 2, 10, 1); px(1, 3, 1, 7); px(10, 3, 1, 7); px(1, 9, 10, 1)
+                px(3, 4, 1, 1); px(4, 5, 1, 1); px(3, 6, 1, 1); px(6, 6, 3, 1)
+            }
+            "code" -> {
+                px(3, 3, 1, 1); px(2, 4, 1, 2); px(3, 6, 1, 1)
+                px(8, 3, 1, 1); px(9, 4, 1, 2); px(8, 6, 1, 1)
+                px(5, 7, 1, 2); px(6, 3, 1, 4)
+            }
+            "wallet" -> {
+                px(1, 3, 10, 1); px(1, 4, 1, 6); px(10, 4, 1, 6); px(1, 9, 10, 1)
+                px(7, 6, 3, 2)
+            }
+            "news" -> {
+                px(1, 2, 10, 1); px(1, 3, 1, 7); px(10, 3, 1, 7); px(1, 9, 10, 1)
+                px(3, 4, 3, 3); px(7, 4, 2, 1); px(7, 6, 2, 1); px(3, 8, 6, 1)
+            }
+            "translate" -> {
+                px(2, 2, 3, 1); px(1, 3, 1, 5); px(5, 3, 1, 5); px(2, 5, 3, 1)
+                px(7, 4, 4, 1); px(8, 5, 2, 4); px(7, 9, 4, 1)
+            }
+            "heart" -> {
+                px(2, 2, 3, 1); px(7, 2, 3, 1); px(1, 3, 10, 3); px(2, 6, 8, 2); px(4, 8, 4, 1); px(5, 9, 2, 1)
+            }
+            "insta" -> {
+                px(2, 1, 8, 1); px(1, 2, 1, 8); px(10, 2, 1, 8); px(2, 10, 8, 1)
+                px(8, 3, 1, 1); px(4, 4, 4, 1); px(4, 7, 4, 1); px(4, 5, 1, 2); px(7, 5, 1, 2)
+            }
+            "reddit" -> {
+                px(6, 1, 3, 1); px(5, 2, 1, 2)
+                px(2, 4, 8, 1); px(1, 5, 1, 4); px(10, 5, 1, 4); px(2, 9, 8, 1)
+                px(4, 6, 1, 1); px(7, 6, 1, 1); px(4, 8, 4, 1)
+            }
+            "discord" -> {
+                px(2, 2, 8, 1); px(1, 3, 1, 6); px(10, 3, 1, 6); px(2, 9, 3, 1); px(7, 9, 3, 1)
+                px(4, 5, 1, 2); px(7, 5, 1, 2)
+            }
+            "spark" -> {
+                px(5, 1, 2, 10); px(1, 5, 10, 2); px(3, 3, 6, 6)
             }
             "settings" -> {
                 px(5, 1, 2, 2); px(5, 9, 2, 2); px(1, 5, 2, 2); px(9, 5, 2, 2)
@@ -380,48 +463,50 @@ fun LcdPixelAppGlyph(
 }
 
 /**
- * Retro LCD Vault Blocker Gate:
- * 1. Asks how many minutes you want (5m / 15m / 30m / 60m or -/+ 5m)
- * 2. Calculates the exact Coins (PTS) cost
- * 3. Displays that exact coin number and requires typing it on the T9 keypad to pay & unlock.
+ * Two-Step Retro LCD T9 Pay Gate for Vault apps:
+ * Step 1: Type desired minutes on the T9 keypad (e.g. 57) -> live calculates rounded-up Coins.
+ * Step 2: Type that exact Coin PIN on the T9 keypad to pay and unlock.
  */
 @Composable
 fun SmarterCoinPayGateView(
     appLabel: String,
     appPkg: String,
     todayMinutes: Int,
-    blocks: Int,
-    costCoins: Int,
     playerCoins: Int,
     surchargePct: Int,
     paying: Boolean,
     statusMsg: String?,
     colors: SmarterLcdColors,
-    onChangeBlocks: (Int) -> Unit,
-    onConfirmPay: () -> Unit,
+    calcCostForMinutes: (Int) -> Pair<Int, Int>,
+    onConfirmPayBlocks: (Int) -> Unit,
     onCancel: () -> Unit,
     onOpenQuests: () -> Unit,
 ) {
-    val targetStr = costCoins.coerceAtLeast(0).toString()
-    val canAfford = playerCoins >= costCoins
-    var typed by remember(targetStr) { mutableStateOf("") }
+    var step by remember { mutableStateOf(0) } // 0 = enter minutes, 1 = type coin PIN
+    var minutesInput by remember { mutableStateOf("") }
+    var pinInput by remember { mutableStateOf("") }
     var wrongFlash by remember { mutableStateOf(false) }
 
-    LaunchedEffect(typed, targetStr, canAfford, paying) {
-        if (!paying && typed.length == targetStr.length && targetStr.isNotEmpty()) {
-            if (typed == targetStr) {
+    val typedMinutes = minutesInput.toIntOrNull()?.coerceIn(1, 120) ?: 0
+    val (roundedBlocks, costCoins) = if (typedMinutes > 0) calcCostForMinutes(typedMinutes) else (0 to 0)
+    val targetPin = costCoins.coerceAtLeast(1).toString()
+    val canAfford = playerCoins >= costCoins && typedMinutes > 0
+
+    LaunchedEffect(step, pinInput, targetPin, canAfford, paying) {
+        if (step == 1 && !paying && pinInput.length == targetPin.length && targetPin.isNotEmpty()) {
+            if (pinInput == targetPin) {
                 if (canAfford) {
-                    onConfirmPay()
+                    onConfirmPayBlocks(roundedBlocks)
                 } else {
                     wrongFlash = true
                     delay(300)
-                    typed = ""
+                    pinInput = ""
                     wrongFlash = false
                 }
             } else {
                 wrongFlash = true
                 delay(240)
-                typed = ""
+                pinInput = ""
                 wrongFlash = false
             }
         }
@@ -442,13 +527,12 @@ fun SmarterCoinPayGateView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Top status bar: VAULT LOCK + Balance
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LcdInvertedPill("VAULT LOCK", colors)
+            LcdInvertedPill(if (step == 0) "STEP 1 · MINUTES" else "STEP 2 · PAY PIN", colors)
             Text(
                 text = "BAL: $playerCoins COINS",
                 color = colors.ink,
@@ -458,12 +542,11 @@ fun SmarterCoinPayGateView(
             )
         }
 
-        // App identity + today's usage
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            LcdPixelAppGlyph(label = appLabel, pkg = appPkg, colors = colors, modifier = Modifier.size(32.dp))
+            LcdPixelAppGlyph(label = appLabel, pkg = appPkg, colors = colors, modifier = Modifier.size(30.dp))
             Text(
                 text = appLabel,
                 color = colors.ink,
@@ -481,88 +564,122 @@ fun SmarterCoinPayGateView(
             )
         }
 
-        // Minutes selector -> Live calculated Coins
-        LcdFrameBox(colors = colors, padding = 10.dp) {
-            Row(
+        if (step == 0) {
+            // STEP 1: Type Minutes on T9 -> Live Rounded-Up Coin Calculation
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("HOW MANY MIN?", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
-                Text("${blocks * 5} MIN = $costCoins COINS", color = colors.ink, fontFamily = LcdMono, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LcdToggleBadge("-", false, colors, { if (blocks > 1) onChangeBlocks(blocks - 1) }, Modifier.width(36.dp).height(32.dp))
-                listOf(1 to "5m", 3 to "15m", 6 to "30m", 12 to "60m").forEach { (b, lbl) ->
-                    LcdToggleBadge(lbl, blocks == b, colors, { onChangeBlocks(b) }, Modifier.weight(1f).height(32.dp))
-                }
-                LcdToggleBadge("+", false, colors, { if (blocks < 24) onChangeBlocks(blocks + 1) }, Modifier.width(36.dp).height(32.dp))
-            }
-        }
-
-        // Type exact calculated coin number to pay
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val promptText = when {
-                paying -> "UNLOCKING..."
-                !statusMsg.isNullOrBlank() -> statusMsg.uppercase()
-                !canAfford -> "NEED $costCoins COINS (HAVE $playerCoins)"
-                wrongFlash -> "TYPE $targetStr TO PAY"
-                else -> "TYPE COIN AMOUNT TO PAY"
-            }
-            Text(
-                text = promptText,
-                color = colors.muted,
-                fontFamily = LcdMono,
-                fontSize = 11.sp,
-                letterSpacing = 1.2.sp,
-                textAlign = TextAlign.Center,
-            )
-            Box(
-                modifier = Modifier
-                    .background(colors.pillBg)
-                    .padding(horizontal = 18.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = targetStr.toCharArray().joinToString(" "),
-                    color = colors.pillFg,
+                    text = "TYPE HOW MANY MINUTES (1-120)",
+                    color = colors.muted,
                     fontFamily = LcdMono,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.1.sp,
                 )
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                for (i in targetStr.indices) {
-                    val ch = typed.getOrNull(i)?.toString() ?: ""
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.width(34.dp),
-                    ) {
+                Box(
+                    modifier = Modifier
+                        .border(1.dp, colors.border)
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (minutesInput.isEmpty()) "__ MIN" else "$minutesInput MIN",
+                        color = colors.ink,
+                        fontFamily = LcdMono,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.sp,
+                    )
+                }
+                if (typedMinutes > 0) {
+                    LcdFrameBox(colors = colors, padding = 10.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("ROUNDED UP COST", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp)
+                            Text("$costCoins COINS", color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            text = ch,
-                            color = colors.ink,
+                            text = if (canAfford) "Tap CONTINUE to enter PIN $costCoins" else "Need $costCoins coins (have $playerCoins)",
+                            color = colors.muted,
                             fontFamily = LcdMono,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.height(24.dp),
+                            fontSize = 11.sp,
                         )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .background(if (i < typed.length) colors.ink else colors.border),
-                        )
+                    }
+                } else {
+                    Text(
+                        text = "Coins always round up, never down",
+                        color = colors.muted,
+                        fontFamily = LcdMono,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+        } else {
+            // STEP 2: Type Exact Rounded-Up Coin PIN on T9 to Pay
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val promptText = when {
+                    paying -> "UNLOCKING..."
+                    !statusMsg.isNullOrBlank() -> statusMsg.uppercase()
+                    !canAfford -> "NEED $costCoins COINS (HAVE $playerCoins)"
+                    wrongFlash -> "TYPE $targetPin TO PAY"
+                    else -> "$typedMinutes MIN · TYPE COIN PIN TO PAY"
+                }
+                Text(
+                    text = promptText,
+                    color = colors.muted,
+                    fontFamily = LcdMono,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.1.sp,
+                    textAlign = TextAlign.Center,
+                )
+                Box(
+                    modifier = Modifier
+                        .background(colors.pillBg)
+                        .padding(horizontal = 18.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = targetPin.toCharArray().joinToString(" "),
+                        color = colors.pillFg,
+                        fontFamily = LcdMono,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.sp,
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    for (i in targetPin.indices) {
+                        val ch = pinInput.getOrNull(i)?.toString() ?: ""
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.width(34.dp),
+                        ) {
+                            Text(
+                                text = ch,
+                                color = colors.ink,
+                                fontFamily = LcdMono,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.height(24.dp),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.dp)
+                                    .background(if (i < pinInput.length) colors.ink else colors.border),
+                            )
+                        }
                     }
                 }
             }
@@ -571,62 +688,91 @@ fun SmarterCoinPayGateView(
         // T9 keypad + bottom soft keys
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             keys.forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    row.forEach { (num, sub) ->
+                    row.forEach { (digit, sub) ->
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(46.dp)
                                 .border(1.dp, colors.border)
-                                .clickable(enabled = !paying && canAfford) {
-                                    when (num) {
-                                        "CLR" -> typed = ""
-                                        "DEL" -> if (typed.isNotEmpty()) typed = typed.dropLast(1)
-                                        else -> if (typed.length < targetStr.length) typed += num
+                                .clickable(enabled = !paying) {
+                                    if (step == 0) {
+                                        when (digit) {
+                                            "CLR" -> minutesInput = ""
+                                            "DEL" -> if (minutesInput.isNotEmpty()) minutesInput = minutesInput.dropLast(1)
+                                            else -> {
+                                                val cand = (minutesInput + digit).trimStart('0')
+                                                val v = cand.toIntOrNull() ?: 0
+                                                if (cand.length <= 3 && v <= 120) minutesInput = cand
+                                            }
+                                        }
+                                    } else {
+                                        when (digit) {
+                                            "CLR" -> pinInput = ""
+                                            "DEL" -> if (pinInput.isNotEmpty()) pinInput = pinInput.dropLast(1)
+                                            else -> if (pinInput.length < targetPin.length) pinInput += digit
+                                        }
                                     }
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = if (num == "DEL") "<X" else num,
-                                    color = if (canAfford) colors.ink else colors.muted,
-                                    fontFamily = LcdMono,
-                                    fontSize = if (num == "CLR" || num == "DEL") 12.sp else 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
+                                Text(digit, color = colors.ink, fontFamily = LcdMono, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                 if (sub.isNotEmpty()) {
-                                    Text(sub, color = colors.muted, fontFamily = LcdMono, fontSize = 8.sp, letterSpacing = 0.8.sp)
+                                    Text(sub, color = colors.muted, fontFamily = LcdMono, fontSize = 8.sp)
                                 }
                             }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(4.dp))
+
+            Spacer(Modifier.height(2.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.clickable(onClick = onCancel).padding(vertical = 2.dp)) {
-                    Text("NOT NOW", color = colors.ink, fontFamily = LcdMono, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    Spacer(Modifier.height(2.dp))
-                    Box(Modifier.width(52.dp).height(3.dp).background(colors.ink))
-                }
-                if (!canAfford) {
-                    Column(modifier = Modifier.clickable(onClick = onOpenQuests).padding(vertical = 2.dp)) {
-                        Text("EARN COINS", color = colors.ink, fontFamily = LcdMono, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Spacer(Modifier.height(2.dp))
-                        Box(Modifier.width(68.dp).height(3.dp).background(colors.ink))
-                    }
+                Text(
+                    text = if (step == 0) "NOT NOW" else "EDIT MIN",
+                    color = colors.ink,
+                    fontFamily = LcdMono,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.clickable {
+                        if (step == 0) onCancel() else { step = 0; pinInput = "" }
+                    }.padding(vertical = 4.dp),
+                )
+                if (step == 0) {
+                    Text(
+                        text = if (canAfford) "CONTINUE >" else "EARN COINS",
+                        color = if (canAfford) colors.ink else colors.muted,
+                        fontFamily = LcdMono,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        modifier = Modifier.clickable {
+                            if (canAfford) { step = 1; pinInput = "" } else onOpenQuests()
+                        }.padding(vertical = 4.dp),
+                    )
+                } else {
+                    Text(
+                        text = "NOT NOW",
+                        color = colors.muted,
+                        fontFamily = LcdMono,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        modifier = Modifier.clickable(onClick = onCancel).padding(vertical = 4.dp),
+                    )
                 }
             }
         }

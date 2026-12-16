@@ -80,9 +80,9 @@ fun SmarterSettingsScreen(
                 LcdFrameBox(colors) {
                     Text("SCREEN", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.2.sp)
                     Spacer(Modifier.height(10.dp))
-                    SettingsNavRow("Theme", "${SmarterPrefs.paletteSpec().name} >", colors) { subPage = "theme" }
+                    SettingsNavRow("Theme", "${SmarterPrefs.paletteSpec().name} ▸", colors) { subPage = "theme" }
                     Spacer(Modifier.height(10.dp))
-                    SettingsNavRow("Lock screen", "${SmarterPrefs.activeLockScreen.replaceFirstChar { it.uppercase() }} >", colors, onOpenLockScreens)
+                    SettingsNavRow("Lock screen", "${SmarterPrefs.activeLockScreen.replaceFirstChar { it.uppercase() }} ▸", colors, onOpenLockScreens)
                     Spacer(Modifier.height(12.dp))
                     Text("Colors", color = colors.muted, fontFamily = LcdMono, fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
@@ -115,21 +115,21 @@ fun SmarterSettingsScreen(
                 LcdFrameBox(colors) {
                     Text("HOME", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.2.sp)
                     Spacer(Modifier.height(10.dp))
-                    SettingsNavRow("Apps", "${SmarterPrefs.essentials.size} on Home >", colors) { subPage = "apps" }
+                    SettingsNavRow("Apps", "${SmarterPrefs.essentials.size} on Home ▸", colors) { subPage = "apps" }
                     Spacer(Modifier.height(10.dp))
-                    val wSummary = if (SmarterPrefs.homeWidgets.isEmpty()) "None" else SmarterPrefs.homeWidgets.joinToString(", ") { it.replaceFirstChar { c -> c.uppercase() } }
-                    SettingsNavRow("Widgets", "$wSummary >", colors) { subPage = "widgets" }
+                    val wSummary = if (SmarterPrefs.homeWidgets.isEmpty()) "None" else SmarterPrefs.homeWidgets.joinToString(", ") { if (it == "habits") "Quests" else it.replaceFirstChar { c -> c.uppercase() } }
+                    SettingsNavRow("Widgets", "$wSummary ▸", colors) { subPage = "widgets" }
                     Spacer(Modifier.height(10.dp))
-                    SettingsNavRow("Focus", "${if (SmarterPrefs.codeGateEnabled) "Code on" else "Code off"} >", colors) { subPage = "focus" }
+                    SettingsNavRow("Focus", "Pager ▸", colors) { subPage = "focus" }
                     Spacer(Modifier.height(10.dp))
-                    SettingsNavRow("Pager", "${if (SmarterPrefs.pagerEnabled) "On" else "Off"} >", colors) { subPage = "pager" }
+                    SettingsNavRow("Pager", "${if (SmarterPrefs.pagerEnabled) "On" else "Off"} ▸", colors) { subPage = "pager" }
                 }
 
                 // REGION
                 LcdFrameBox(colors) {
                     Text("REGION", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.2.sp)
                     Spacer(Modifier.height(10.dp))
-                    SettingsNavRow("Time zones", if (SmarterPrefs.extraTimeZone.isBlank()) "Just here >" else "${SmarterPrefs.extraTimeZone} >", colors) {
+                    SettingsNavRow("Time zones", if (SmarterPrefs.extraTimeZone.isBlank()) "Just here ▸" else "${SmarterPrefs.extraTimeZone} ▸", colors) {
                         val next = if (SmarterPrefs.extraTimeZone.isBlank()) "UTC" else ""
                         SmarterPrefs.setExtraTz(ctx, next)
                     }
@@ -138,8 +138,8 @@ fun SmarterSettingsScreen(
                     Spacer(Modifier.height(6.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         LcdToggleBadge("BOTH", SmarterPrefs.tempUnit == 0, colors, { SmarterPrefs.setTempUnitValue(ctx, 0) }, Modifier.weight(1f).height(34.dp))
-                        LcdToggleBadge("C", SmarterPrefs.tempUnit == 1, colors, { SmarterPrefs.setTempUnitValue(ctx, 1) }, Modifier.weight(1f).height(34.dp))
-                        LcdToggleBadge("F", SmarterPrefs.tempUnit == 2, colors, { SmarterPrefs.setTempUnitValue(ctx, 2) }, Modifier.weight(1f).height(34.dp))
+                        LcdToggleBadge("°C", SmarterPrefs.tempUnit == 1, colors, { SmarterPrefs.setTempUnitValue(ctx, 1) }, Modifier.weight(1f).height(34.dp))
+                        LcdToggleBadge("°F", SmarterPrefs.tempUnit == 2, colors, { SmarterPrefs.setTempUnitValue(ctx, 2) }, Modifier.weight(1f).height(34.dp))
                     }
                 }
 
@@ -147,17 +147,17 @@ fun SmarterSettingsScreen(
                 LcdFrameBox(colors) {
                     Text("PHONE", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.2.sp)
                     Spacer(Modifier.height(10.dp))
-                    SettingsNavRow("Permissions", if (missingPerms == 0) "All set >" else "$missingPerms to allow >", colors) { subPage = "permissions" }
+                    SettingsNavRow("Permissions", if (missingPerms == 0) "All set ▸" else "$missingPerms to allow ▸", colors) { subPage = "permissions" }
                     Spacer(Modifier.height(10.dp))
-                    SettingsNavRow("Your data", "Export & reset >", colors) { subPage = "data" }
+                    SettingsNavRow("Your data", "Export & reset ▸", colors) { subPage = "data" }
                     Spacer(Modifier.height(10.dp))
-                    SettingsNavRow("Your phone", if (isDefaultHome) "Default home >" else "Change home app >", colors) {
+                    SettingsNavRow("Your phone", if (isDefaultHome) "Default home ▸" else "Change home app ▸", colors) {
                         runCatching { ctx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
                     }
                     Spacer(Modifier.height(10.dp))
                     LcdDottedDivider(colors)
                     Spacer(Modifier.height(10.dp))
-                    SettingsNavRow("QuestBlock RPG Hub", "Quests, Focus, Vault >", colors, onOpenQuestBlockApp)
+                    SettingsNavRow("QuestBlock RPG Hub", "Quests, Focus, Vault ▸", colors, onOpenQuestBlockApp)
                 }
 
                 Spacer(Modifier.height(20.dp))
@@ -552,7 +552,7 @@ private fun SmarterDataView(colors: SmarterLcdColors, onBack: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LcdBackHeader(title = "Your data", colors = colors, onBack = onBack)
         LcdFrameBox(colors) {
-            SettingsNavRow("Export your data (JSON)", "COPY >", colors) {
+            SettingsNavRow("Export your data (JSON)", "COPY ▸", colors) {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 cm?.setPrimaryClip(ClipData.newPlainText("QuestBlock SmarterPhone", SmarterPrefs.exportJson()))
                 Toast.makeText(ctx, "Exported JSON to clipboard", Toast.LENGTH_SHORT).show()
@@ -560,7 +560,7 @@ private fun SmarterDataView(colors: SmarterLcdColors, onBack: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             LcdDottedDivider(colors)
             Spacer(Modifier.height(12.dp))
-            SettingsNavRow("Reset SmarterPhone defaults", "RESET >", colors) {
+            SettingsNavRow("Reset SmarterPhone defaults", "RESET ▸", colors) {
                 SmarterPrefs.resetAll(ctx)
                 Toast.makeText(ctx, "SmarterPhone settings reset", Toast.LENGTH_SHORT).show()
             }

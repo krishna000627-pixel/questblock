@@ -351,19 +351,21 @@ fun BlockScreen(
             appLabel = label,
             appPkg = pkg,
             todayMinutes = todayMins,
-            blocks = blocks,
-            costCoins = cost,
             playerCoins = player.coins,
             surchargePct = vm.surcharge,
             paying = paying,
             statusMsg = lcdStatus,
             colors = com.krishna.questblock.data.SmarterPrefs.resolveColors(),
-            onChangeBlocks = { blocks = it.coerceIn(1, 24) },
-            onConfirmPay = {
+            calcCostForMinutes = { mins ->
+                val b = ((mins + 4) / 5).coerceIn(1, MAX_UNLOCK_BLOCKS)
+                val c = com.krishna.questblock.data.withSurcharge(unlockCost(b, rate, rule), vm.surcharge)
+                b to c
+            },
+            onConfirmPayBlocks = { b ->
                 if (!paying) {
                     paying = true
                     lcdStatus = null
-                    vm.unlock(pkg, blocksNow) { res, err ->
+                    vm.unlock(pkg, b) { res, err ->
                         if (res.ok) {
                             com.krishna.questblock.util.Sounds.unlock()
                             onUnlocked()

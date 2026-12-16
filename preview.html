@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>QuestBlock v344 — SmarterPhone Retro LCD Preview</title>
+<title>QuestBlock v345 — SmarterPhone Retro LCD Preview</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -26,7 +26,7 @@
     padding: 20px 16px 36px;
     gap: 18px;
   }
-  .header { text-align: center; max-width: 780px; }
+  .header { text-align: center; max-width: 820px; }
   .header h1 { font-size: 17px; font-weight: 500; letter-spacing: 0.4px; margin-bottom: 6px; }
   .header p { font-size: 12px; color: #99a88e; line-height: 1.5; }
 
@@ -37,7 +37,7 @@
     align-items: flex-start;
     gap: 24px;
     width: 100%;
-    max-width: 920px;
+    max-width: 940px;
   }
 
   .panel {
@@ -74,14 +74,23 @@
   .swatch.active { border-color: #ffffff; }
   .swatch span { flex: 1; display: block; }
 
-  .seg-row { display: flex; align-items: center; gap: 6px; }
+  .seg-row { display: flex; align-items: center; gap: 5px; }
   .seg-step {
     width: 24px; height: 24px; border: 1px solid #394434;
-    display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 13px;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 13px; user-select: none;
   }
   .seg-bar { flex: 1; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; height: 14px; }
   .seg-cell { border: 1px solid #495643; cursor: pointer; }
   .seg-cell.on { background: #b8c6a7; border-color: #b8c6a7; }
+
+  /* Phone-internal LCD segmented bars */
+  .lcd-seg-step {
+    width: 24px; height: 24px; border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 13px; color: var(--ink); user-select: none;
+  }
+  .lcd-seg-bar { flex: 1; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; height: 14px; }
+  .lcd-seg-cell { border: 1px solid var(--border); cursor: pointer; }
+  .lcd-seg-cell.on { background: var(--ink); border-color: var(--ink); }
 
   .phone-bezel {
     width: 344px;
@@ -93,7 +102,7 @@
   }
   .phone {
     width: 100%;
-    height: 650px;
+    height: 660px;
     background: var(--bg);
     color: var(--ink);
     border: 1.5px solid var(--border);
@@ -109,8 +118,9 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    overflow: hidden;
+    overflow-y: auto;
   }
+  .phone-body::-webkit-scrollbar { width: 0; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .kicker { font-size: 9.5px; letter-spacing: 0.9px; color: var(--muted); text-transform: uppercase; font-weight: 500; }
   .muted { font-size: 11.5px; color: var(--muted); font-weight: 400; }
@@ -125,11 +135,12 @@
   }
   .badge {
     border: 1px solid var(--border);
-    padding: 3px 8px;
+    padding: 5px 8px;
     font-size: 10px;
     font-weight: 600;
     cursor: pointer;
     user-select: none;
+    text-align: center;
   }
   .badge.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
@@ -139,167 +150,64 @@
     border: 1px solid var(--border);
     padding: 7px 0;
   }
-  .t-cell {
-    cursor: pointer;
-    user-select: none;
-    text-align: center;
-    padding: 0 4px;
-  }
+  .t-cell { cursor: pointer; user-select: none; text-align: center; padding: 0 4px; }
   .t-cell + .t-cell { border-left: 1px solid var(--border); }
   .t-val { font-size: 13px; font-weight: 600; margin-top: 2px; }
   .dots { display: flex; justify-content: center; gap: 4px; margin-top: 4px; }
   .dots i { width: 3px; height: 3px; background: var(--muted); display: inline-block; }
   .dots i.on { background: var(--ink); }
 
-  .box { border: 1px solid var(--border); padding: 12px; }
-  .dotted { border-top: 1px dashed var(--border); margin: 12px 0; }
+  .box { border: 1px solid var(--border); padding: 11px; }
+  .dotted { border-top: 1px dashed var(--border); margin: 11px 0; }
 
-  /* Exact SmarterPhone Essentials icon row: NO square boxes around icons */
   .dock {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 10px;
     text-align: center;
-    padding-top: 8px;
+    padding-top: 6px;
   }
   .dock-item {
-    cursor: pointer;
-    user-select: none;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 5px;
+    cursor: pointer; user-select: none;
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
   }
-  .dock-icon {
-    width: 30px;
-    height: 30px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .dock-initial {
-    font-size: 21px;
-    font-weight: 700;
-    line-height: 1;
-    color: var(--ink);
-  }
-  .dock-label {
-    font-size: 10px;
-    color: var(--ink);
-    font-weight: 400;
-  }
+  .dock-icon { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; }
+  .dock-initial { font-size: 21px; font-weight: 700; line-height: 1; color: var(--ink); }
+  .dock-label { font-size: 10px; color: var(--ink); font-weight: 400; }
 
-  /* Exact 2-item SmarterPhone bottom soft-key bar with thick underline bars */
-  .softkeys-wrap {
-    padding: 0 14px 12px;
-  }
-  .softkeys-line {
-    border-top: 1px solid var(--border);
-    margin-bottom: 8px;
-  }
-  .softkeys {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
+  .softkeys-wrap { padding: 0 14px 12px; }
+  .softkeys-line { border-top: 1px solid var(--border); margin-bottom: 8px; }
+  .softkeys { display: flex; justify-content: space-between; align-items: center; }
   .softkey {
-    cursor: pointer;
-    user-select: none;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
+    cursor: pointer; user-select: none;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
   }
-  .softkey span {
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 1px;
-    color: var(--ink);
-  }
-  .softkey i {
-    display: block;
-    width: 44px;
-    height: 3px;
-    background: var(--ink);
-  }
+  .softkey span { font-size: 10px; font-weight: 600; letter-spacing: 1px; color: var(--ink); }
+  .softkey i { display: block; width: 44px; height: 3px; background: var(--ink); }
 
-  /* Exact SmarterPhone App Drawer */
-  .drawer-wrap {
-    flex: 1;
-    display: flex;
-    min-height: 0;
-    margin-top: 4px;
-  }
-  .drawer-list {
-    flex: 1;
-    overflow-y: auto;
-    padding-right: 6px;
-  }
+  .drawer-wrap { flex: 1; display: flex; min-height: 0; margin-top: 4px; }
+  .drawer-list { flex: 1; overflow-y: auto; padding-right: 6px; }
   .drawer-list::-webkit-scrollbar { width: 0; }
-  .drawer-item {
-    padding: 8.5px 0;
-    font-size: 14px;
-    font-weight: 400;
-    color: var(--ink);
-    cursor: pointer;
-    letter-spacing: 0.2px;
-  }
+  .drawer-item { padding: 8px 0; font-size: 14px; color: var(--ink); cursor: pointer; letter-spacing: 0.2px; }
   .drawer-item:hover { opacity: 0.72; }
-  .alpha-rail {
-    width: 16px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    align-items: center;
-    padding: 2px 0;
-  }
-  .alpha-rail span {
-    font-size: 8.5px;
-    font-weight: 600;
-    color: var(--muted);
-    cursor: pointer;
-    line-height: 1;
-  }
-  .search-box {
-    border: 1px solid var(--border);
-    padding: 9px 11px;
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    margin-top: 8px;
-  }
-  .search-box input {
-    background: transparent;
-    border: none;
-    outline: none;
-    color: var(--ink);
-    font: inherit;
-    font-size: 12.5px;
-    width: 100%;
-  }
+  .alpha-rail { width: 16px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 2px 0; }
+  .alpha-rail span { font-size: 8.5px; font-weight: 600; color: var(--muted); cursor: pointer; line-height: 1; }
+  .search-box { border: 1px solid var(--border); padding: 9px 11px; display: flex; align-items: center; gap: 9px; margin-top: 8px; }
+  .search-box input { background: transparent; border: none; outline: none; color: var(--ink); font: inherit; font-size: 12.5px; width: 100%; }
   .search-box input::placeholder { color: var(--muted); }
 
-  .keypad {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-  }
-  .key {
-    border: 1px solid var(--border);
-    padding: 7px 4px;
-    text-align: center;
-    cursor: pointer;
-    user-select: none;
-  }
+  .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .key { border: 1px solid var(--border); padding: 6px 4px; text-align: center; cursor: pointer; user-select: none; }
   .key:active { background: var(--ink); color: var(--bg); }
-  .key b { display: block; font-size: 15px; font-weight: 600; }
-  .key small { display: block; font-size: 8px; color: var(--muted); }
+  .key b { display: block; font-size: 14px; font-weight: 600; }
+  .key small { display: block; font-size: 7.5px; color: var(--muted); }
+  .s-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; font-size: 12px; cursor: pointer; }
 </style>
 </head>
 <body>
   <div class="header">
-    <h1>QuestBlock v344 — SmarterPhone Retro LCD Preview</h1>
-    <p>Exact SmarterPhone concept layout: monochrome pixel icons with no boxes (first-letter fallback for unmapped apps), clean App Drawer with Extras + A–Z rail + search bar only, live COINS/STREAK header, Top 3 Quests, Minutes-to-Coins T9 Pay Gate, and Pager Focus.</p>
+    <h1>QuestBlock v345 — SmarterPhone Retro LCD Preview</h1>
+    <p>Two-step T9 Vault Pay Gate (type exact minutes like 57 -> live rounded-up Coin PIN -> type PIN to pay), 100% exact concept Settings screen, expanded 36-icon boxless pixel set with first-letter fallback, and exact App Drawer.</p>
   </div>
 
   <div class="workspace">
@@ -309,9 +217,9 @@
         <div class="tab-grid" style="margin-top:8px">
           <button class="ctrl-btn active" id="tab-home" onclick="setView('home')">HOME / LAUNCHER</button>
           <button class="ctrl-btn" id="tab-apps" onclick="setView('apps')">APPS DRAWER</button>
-          <button class="ctrl-btn" id="tab-blocker" onclick="setView('blocker')">VAULT PAY GATE</button>
+          <button class="ctrl-btn" id="tab-blocker" onclick="setView('blocker')">T9 PAY GATE</button>
+          <button class="ctrl-btn" id="tab-settings" onclick="setView('settings')">SETTINGS</button>
           <button class="ctrl-btn" id="tab-focus" onclick="setView('focus')">PAGER FOCUS</button>
-          <button class="ctrl-btn" id="tab-settings" onclick="setView('settings')">LCD SETTINGS</button>
           <button class="ctrl-btn" id="tab-lock" onclick="setView('lock')">LOCK SCREEN</button>
         </div>
       </div>
@@ -351,9 +259,8 @@
       </div>
 
       <div class="box" style="border-color:#2d3629;font-size:11px;line-height:1.5;color:#99a88e">
-        <b style="color:#dfe6d8">v344 Concept Fidelity:</b><br>
-        • Icons sit directly on LCD with zero boxes; unmapped apps (e.g. <b>Anki</b>) show their first letter.<br>
-        • App Drawer shows clean names only (no vault/paid tags); tapping Instagram, YouTube, or Reddit triggers the T9 Pay Gate.
+        <b style="color:#dfe6d8">Try the 2-Step T9 Pay Gate:</b><br>
+        Open <b>T9 PAY GATE</b> (or tap Instagram in APPS), tap <b>5</b> then <b>7</b> (57 min) -> rounds UP to <b>60 COINS</b> -> tap <b>CONTINUE</b> -> type <b>60</b> on the T9 keypad to unlock!
       </div>
     </div>
 
@@ -375,10 +282,10 @@ const PALETTES = [
   {id:'bone',    name:'Bone',    lbg:[216,211,194], link:[34,31,24],   dbg:[28,26,21],  dink:[224,218,200], sw:'#cfc8b4'},
 ];
 
-let pal = PALETTES[0], dark = true, tint = 5, contrast = 5, view = 'home';
-let coins = 85, streak = 9;
+let pal = PALETTES[0], dark = true, colorMode = 1, tint = 5, contrast = 5, hideNotif = true, tempUnit = 0, view = 'home';
+let coins = 120, streak = 9;
 let flip1 = false, flip2 = false;
-let gateApp = 'Instagram', gateMins = 15, typed = '', gateUnlocked = false, gateMsg = '';
+let gateApp = 'Instagram', gateStep = 0, minInput = '', pinInput = '', gateUnlocked = false, gateMsg = '';
 let drawerQuery = '', toastText = '';
 
 let quests = [
@@ -390,76 +297,43 @@ let quests = [
 const drawerApps = [
   {name:'All PDF Reader', vault:false},
   {name:'Amazon',         vault:false},
-  {name:'Amazon Music',   vault:false},
   {name:'Anki',           vault:false},
   {name:'App Hub',        vault:false},
   {name:'Calculator',     vault:false},
   {name:'Calendar',       vault:false},
   {name:'Camera',         vault:false},
+  {name:'Chrome',         vault:false},
+  {name:'GitHub',         vault:false},
   {name:'Instagram',      vault:true},
   {name:'Messages',       vault:false},
+  {name:'Music',          vault:false},
   {name:'Notes',          vault:false},
   {name:'Phone',          vault:false},
   {name:'QuestBlock',     vault:false},
   {name:'Reddit',         vault:true},
+  {name:'Termux',         vault:false},
   {name:'YouTube',        vault:true},
 ];
 
-// Exact crisp pixel-art SVGs matching SmarterPhone concept (zero outer boxes)
 function pixelIcon(name){
   const k = name.toLowerCase();
-  if(k.includes('camera')){
-    return `<svg viewBox="0 0 12 12" width="28" height="28" fill="var(--ink)" shape-rendering="crispEdges">
-      <rect x="4" y="2" width="4" height="1"/><rect x="1" y="3" width="10" height="1"/>
-      <rect x="1" y="4" width="1" height="6"/><rect x="10" y="4" width="1" height="6"/><rect x="1" y="9" width="10" height="1"/>
-      <rect x="5" y="5" width="2" height="1"/><rect x="4" y="6" width="1" height="2"/><rect x="7" y="6" width="1" height="2"/><rect x="5" y="8" width="2" height="1"/>
-    </svg>`;
-  }
-  if(k.includes('message')){
-    return `<svg viewBox="0 0 12 12" width="28" height="28" fill="var(--ink)" shape-rendering="crispEdges">
-      <rect x="1" y="2" width="10" height="1"/><rect x="1" y="3" width="1" height="5"/><rect x="10" y="3" width="1" height="5"/>
-      <rect x="1" y="8" width="3" height="1"/><rect x="6" y="8" width="5" height="1"/>
-      <rect x="3" y="9" width="1" height="2"/><rect x="4" y="9" width="2" height="1"/>
-      <rect x="3" y="4" width="6" height="1"/><rect x="3" y="6" width="4" height="1"/>
-    </svg>`;
-  }
-  if(k.includes('phone')){
-    return `<svg viewBox="0 0 12 12" width="28" height="28" fill="var(--ink)" shape-rendering="crispEdges">
-      <rect x="2" y="3" width="8" height="2"/><rect x="1" y="4" width="2" height="2"/><rect x="9" y="4" width="2" height="2"/>
-      <rect x="4" y="6" width="4" height="1"/><rect x="3" y="7" width="6" height="3"/>
-    </svg>`;
-  }
-  if(k.includes('note') || k.includes('pdf')){
-    return `<svg viewBox="0 0 12 12" width="28" height="28" fill="var(--ink)" shape-rendering="crispEdges">
-      <rect x="2" y="1" width="8" height="1"/><rect x="2" y="2" width="1" height="9"/><rect x="9" y="2" width="1" height="9"/><rect x="2" y="10" width="8" height="1"/>
-      <rect x="4" y="4" width="4" height="1"/><rect x="4" y="6" width="4" height="1"/><rect x="4" y="8" width="3" height="1"/>
-    </svg>`;
-  }
-  if(k.includes('calc')){
-    return `<svg viewBox="0 0 12 12" width="28" height="28" fill="var(--ink)" shape-rendering="crispEdges">
-      <rect x="2" y="1" width="8" height="1"/><rect x="2" y="2" width="1" height="9"/><rect x="9" y="2" width="1" height="9"/><rect x="2" y="10" width="8" height="1"/>
-      <rect x="4" y="3" width="4" height="2"/><rect x="4" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/><rect x="6" y="8" width="1" height="1"/>
-    </svg>`;
-  }
-  // Unmapped app fallback: clean bold first letter with NO box
+  if(k.includes('camera')) return `<svg viewBox="0 0 12 12" width="28" height="28" fill="var(--ink)" shape-rendering="crispEdges"><rect x="4" y="2" width="4" height="1"/><rect x="1" y="3" width="10" height="1"/><rect x="1" y="4" width="1" height="6"/><rect x="10" y="4" width="1" height="6"/><rect x="1" y="9" width="10" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="4" y="6" width="1" height="2"/><rect x="7" y="6" width="1" height="2"/><rect x="5" y="8" width="2" height="1"/></svg>`;
+  if(k.includes('message')) return `<svg viewBox="0 0 12 12" width="28" height="28" fill="var(--ink)" shape-rendering="crispEdges"><rect x="1" y="2" width="10" height="1"/><rect x="1" y="3" width="1" height="5"/><rect x="10" y="3" width="1" height="5"/><rect x="1" y="8" width="3" height="1"/><rect x="6" y="8" width="5" height="1"/><rect x="3" y="9" width="1" height="2"/><rect x="4" y="9" width="2" height="1"/><rect x="3" y="4" width="6" height="1"/><rect x="3" y="6" width="4" height="1"/></svg>`;
+  if(k.includes('phone')) return `<svg viewBox="0 0 12 12" width="28" height="28" fill="var(--ink)" shape-rendering="crispEdges"><rect x="2" y="3" width="8" height="2"/><rect x="1" y="4" width="2" height="2"/><rect x="9" y="4" width="2" height="2"/><rect x="4" y="6" width="4" height="1"/><rect x="3" y="7" width="6" height="3"/></svg>`;
+  if(k.includes('termux')) return `<svg viewBox="0 0 12 12" width="28" height="28" fill="var(--ink)" shape-rendering="crispEdges"><rect x="1" y="2" width="10" height="1"/><rect x="1" y="3" width="1" height="7"/><rect x="10" y="3" width="1" height="7"/><rect x="1" y="9" width="10" height="1"/><rect x="3" y="4" width="1" height="1"/><rect x="4" y="5" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/><rect x="6" y="6" width="3" height="1"/></svg>`;
+  if(k.includes('music')) return `<svg viewBox="0 0 12 12" width="28" height="28" fill="var(--ink)" shape-rendering="crispEdges"><rect x="5" y="2" width="5" height="2"/><rect x="5" y="4" width="1" height="5"/><rect x="9" y="4" width="1" height="4"/><rect x="3" y="8" width="3" height="2"/><rect x="7" y="7" width="3" height="2"/></svg>`;
+  if(k.includes('note') || k.includes('pdf')) return `<svg viewBox="0 0 12 12" width="28" height="28" fill="var(--ink)" shape-rendering="crispEdges"><rect x="2" y="1" width="8" height="1"/><rect x="2" y="2" width="1" height="9"/><rect x="9" y="2" width="1" height="9"/><rect x="2" y="10" width="8" height="1"/><rect x="4" y="4" width="4" height="1"/><rect x="4" y="6" width="4" height="1"/><rect x="4" y="8" width="3" height="1"/></svg>`;
+  if(k.includes('calc')) return `<svg viewBox="0 0 12 12" width="28" height="28" fill="var(--ink)" shape-rendering="crispEdges"><rect x="2" y="1" width="8" height="1"/><rect x="2" y="2" width="1" height="9"/><rect x="9" y="2" width="1" height="9"/><rect x="2" y="10" width="8" height="1"/><rect x="4" y="3" width="4" height="2"/><rect x="4" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/><rect x="6" y="8" width="1" height="1"/></svg>`;
+  if(k.includes('insta')) return `<svg viewBox="0 0 12 12" width="28" height="28" fill="var(--ink)" shape-rendering="crispEdges"><rect x="2" y="1" width="8" height="1"/><rect x="1" y="2" width="1" height="8"/><rect x="10" y="2" width="1" height="8"/><rect x="2" y="10" width="8" height="1"/><rect x="8" y="3" width="1" height="1"/><rect x="4" y="4" width="4" height="1"/><rect x="4" y="7" width="4" height="1"/><rect x="4" y="5" width="1" height="2"/><rect x="7" y="5" width="1" height="2"/></svg>`;
   const initial = (name.trim()[0] || '?').toUpperCase();
   return `<span class="dock-initial">${initial}</span>`;
 }
 
 function batterySvg(){
-  return `<svg viewBox="0 0 24 12" width="24" height="12" fill="none">
-    <rect x="1" y="1" width="19" height="10" stroke="var(--ink)" stroke-width="1.3"/>
-    <rect x="20.5" y="3.5" width="2.5" height="5" fill="var(--ink)"/>
-    <rect x="3.5" y="3.5" width="3" height="5" fill="var(--ink)"/>
-    <rect x="8" y="3.5" width="3" height="5" fill="var(--ink)"/>
-    <rect x="12.5" y="3.5" width="3" height="5" fill="var(--ink)"/>
-  </svg>`;
+  return `<svg viewBox="0 0 24 12" width="24" height="12" fill="none"><rect x="1" y="1" width="19" height="10" stroke="var(--ink)" stroke-width="1.3"/><rect x="20.5" y="3.5" width="2.5" height="5" fill="var(--ink)"/><rect x="3.5" y="3.5" width="3" height="5" fill="var(--ink)"/><rect x="8" y="3.5" width="3" height="5" fill="var(--ink)"/><rect x="12.5" y="3.5" width="3" height="5" fill="var(--ink)"/></svg>`;
 }
-
 function searchSvg(){
-  return `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="var(--muted)" stroke-width="1.5">
-    <circle cx="7" cy="7" r="4.5"/><line x1="10.5" y1="10.5" x2="14" y2="14"/>
-  </svg>`;
+  return `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="var(--muted)" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><line x1="10.5" y1="10.5" x2="14" y2="14"/></svg>`;
 }
 
 function lerp(a,b,t){ return a.map((v,i)=>Math.round(v + (b[i]-v)*t)); }
@@ -513,6 +387,14 @@ function renderBars(){
 function pickPal(id){ pal = PALETTES.find(p=>p.id===id); renderSwatches(); applyColors(); }
 function setDark(d){
   dark = d;
+  colorMode = d ? 1 : 0;
+  document.getElementById('btnDark').classList.toggle('active', dark);
+  document.getElementById('btnLight').classList.toggle('active', !dark);
+  applyColors();
+}
+function setColorMode(m){
+  colorMode = m;
+  dark = m === 1 || m === 2;
   document.getElementById('btnDark').classList.toggle('active', dark);
   document.getElementById('btnLight').classList.toggle('active', !dark);
   applyColors();
@@ -523,7 +405,7 @@ function chgCon(d){ contrast = Math.max(1, Math.min(10, contrast+d)); applyColor
 function setView(v){
   view = v;
   toastText = '';
-  if(v === 'blocker'){ typed = ''; gateUnlocked = false; gateMsg = ''; }
+  if(v === 'blocker'){ gateStep = 0; minInput = ''; pinInput = ''; gateUnlocked = false; gateMsg = ''; }
   document.querySelectorAll('.tab-grid .ctrl-btn').forEach(b=>b.classList.remove('active'));
   const el = document.getElementById('tab-' + v);
   if(el) el.classList.add('active');
@@ -539,10 +421,6 @@ function toggleQuest(i){
 function launchDrawerApp(name, isVault){
   if(isVault){
     gateApp = name;
-    gateMins = 15;
-    typed = '';
-    gateUnlocked = false;
-    gateMsg = '';
     setView('blocker');
   } else {
     toastText = 'Opened ' + name + ' directly';
@@ -550,32 +428,43 @@ function launchDrawerApp(name, isVault){
   }
 }
 
-function chgGateMins(delta){
-  gateMins = Math.max(5, Math.min(60, gateMins + delta));
-  typed = '';
-  gateMsg = '';
-  renderPhone();
+function calcRoundedCoins(mins){
+  if(!mins || mins <= 0) return 0;
+  // Always rounds UP to 5-min blocks (e.g. 57 min -> ceil(57/5)*5 = 60 coins)
+  return Math.ceil(mins / 5) * 5;
 }
 
 function tapKey(k){
-  const cost = gateMins;
-  const target = String(cost);
-  if(k === 'CLR'){ typed = ''; gateMsg = ''; }
-  else if(k === 'DEL'){ typed = typed.slice(0, -1); gateMsg = ''; }
-  else if(typed.length < target.length){
-    typed += k;
-    if(typed === target){
-      if(coins >= cost){
-        coins -= cost;
-        gateUnlocked = true;
-        gateMsg = '';
-      } else {
-        gateMsg = 'NOT ENOUGH COINS (' + coins + ' AVAILABLE)';
-        typed = '';
+  if(gateStep === 0){
+    if(k === 'CLR') minInput = '';
+    else if(k === 'DEL') minInput = minInput.slice(0, -1);
+    else {
+      const cand = (minInput + k).replace(/^0+/, '');
+      const v = parseInt(cand || '0', 10);
+      if(cand.length <= 3 && v <= 120) minInput = cand;
+    }
+    gateMsg = '';
+  } else {
+    const mins = parseInt(minInput || '0', 10);
+    const cost = calcRoundedCoins(mins);
+    const target = String(cost);
+    if(k === 'CLR'){ pinInput = ''; gateMsg = ''; }
+    else if(k === 'DEL'){ pinInput = pinInput.slice(0, -1); gateMsg = ''; }
+    else if(pinInput.length < target.length){
+      pinInput += k;
+      if(pinInput === target){
+        if(coins >= cost){
+          coins -= cost;
+          gateUnlocked = true;
+          gateMsg = '';
+        } else {
+          gateMsg = 'NEED ' + cost + ' COINS (HAVE ' + coins + ')';
+          pinInput = '';
+        }
+      } else if(pinInput.length === target.length){
+        gateMsg = 'TYPE ' + target + ' TO PAY';
+        pinInput = '';
       }
-    } else if(typed.length === target.length){
-      gateMsg = 'TYPE ' + target + ' TO CONFIRM PAYMENT';
-      typed = '';
     }
   }
   renderPhone();
@@ -590,7 +479,7 @@ function renderPhone(){
     p.innerHTML = `<div class="phone-body">
       <div class="row"><span class="pill">Wed Dec 16</span>${batterySvg()}</div>
       <div class="telemetry">
-        <div class="t-cell"><div class="kicker">CALCUTTA</div><div class="t-val">9:50p</div></div>
+        <div class="t-cell"><div class="kicker">CALCUTTA</div><div class="t-val">9:57p</div></div>
         <div class="t-cell" onclick="flip1=!flip1;renderPhone()">
           <div class="kicker">${flip1?'STREAK':'COINS'}</div>
           <div class="t-val">${flip1?streak+'d':coins}</div>
@@ -634,7 +523,7 @@ function renderPhone(){
   else if(view === 'apps'){
     const filtered = drawerApps.filter(a => !drawerQuery || a.name.toLowerCase().includes(drawerQuery.toLowerCase()));
     const letters = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
-    p.innerHTML = `<div class="phone-body" style="gap:6px">
+    p.innerHTML = `<div class="phone-body" style="gap:6px;overflow:hidden">
       <div class="row" style="padding:4px 0 6px;cursor:pointer" onclick="setView('focus')">
         <span style="font-size:14px">Extras</span>
         <span class="muted" style="font-size:10px">&#9656;</span>
@@ -642,7 +531,7 @@ function renderPhone(){
       <div style="border-top:1px dashed var(--border)"></div>
       ${toastText ? `<div class="muted" style="padding:4px 0">${toastText}</div>` : ''}
       <div class="drawer-wrap">
-        <div class="drawer-list" id="drawerList">
+        <div class="drawer-list">
           ${filtered.map(a=>`<div class="drawer-item" onclick="launchDrawerApp('${a.name}', ${a.vault})">${a.name}</div>`).join('')}
         </div>
         <div class="alpha-rail">
@@ -656,72 +545,132 @@ function renderPhone(){
     </div>`;
   }
   else if(view === 'blocker'){
-    const cost = gateMins;
-    const target = String(cost);
-    if(!gateUnlocked){
-      const keys = [['1',''],['2','ABC'],['3','DEF'],['4','GHI'],['5','JKL'],['6','MNO'],['7','PQRS'],['8','TUV'],['9','WXYZ'],['CLR',''],['0',''],['DEL','']];
+    const mins = parseInt(minInput || '0', 10);
+    const cost = calcRoundedCoins(mins);
+    const canAfford = mins > 0 && coins >= cost;
+    const keys = [['1',''],['2','ABC'],['3','DEF'],['4','GHI'],['5','JKL'],['6','MNO'],['7','PQRS'],['8','TUV'],['9','WXYZ'],['CLR',''],['0',''],['DEL','']];
+
+    if(gateUnlocked){
+      p.innerHTML = `<div class="phone-body" style="justify-content:center;align-items:center;text-align:center;gap:14px">
+        <span class="pill">PAID ${cost} COINS · ${mins} MIN</span>
+        <div style="font-size:19px;font-weight:600">${gateApp} Unlocked</div>
+        <div class="muted">Remaining balance: ${coins} Coins. Zero Fun Limit cuts.</div>
+        <span class="badge on" style="padding:8px 16px" onclick="setView('blocker')">TEST AGAIN</span>
+      </div>
+      <div class="softkeys-wrap"><div class="softkeys-line"></div><div class="softkeys">
+        <div class="softkey" onclick="setView('home')"><span>HOME</span><i></i></div>
+        <div class="softkey" onclick="setView('apps')"><span>APPS</span><i></i></div>
+      </div></div>`;
+    } else if(gateStep === 0){
       p.innerHTML = `<div class="phone-body" style="justify-content:space-between">
-        <div>
-          <div class="row"><span class="pill">VAULT PAY GATE</span><span class="kicker">${coins} COINS</span></div>
-          <div style="text-align:center;margin-top:10px">
-            <div style="font-size:17px;font-weight:600">${gateApp}</div>
-            <div class="muted">Select minutes, then type the Coin cost to pay</div>
-          </div>
-          <div class="box" style="margin-top:10px">
-            <div class="row">
-              <div>
-                <div class="kicker">DURATION</div>
-                <div class="row" style="margin-top:6px">
-                  <span class="badge" onclick="chgGateMins(-5)">-5m</span>
-                  <b style="font-size:16px;min-width:44px;text-align:center">${gateMins}m</b>
-                  <span class="badge" onclick="chgGateMins(5)">+5m</span>
-                </div>
-              </div>
-              <div style="text-align:right">
-                <div class="kicker">COST</div>
-                <div style="margin-top:6px"><span class="pill" style="font-size:13px">${cost} COINS</span></div>
-              </div>
-            </div>
-          </div>
-        </div>
-
+        <div class="row"><span class="pill">STEP 1 · MINUTES</span><span class="kicker">BAL: ${coins} COINS</span></div>
         <div style="text-align:center">
-          <div class="kicker">TYPE ${target} ON KEYPAD TO PAY</div>
-          <div style="display:flex;justify-content:center;gap:10px;margin-top:8px">
-            ${target.split('').map((_,i)=>`<div style="width:34px;border-bottom:2px solid var(--ink);height:26px;font-size:19px;font-weight:600">${typed[i]||''}</div>`).join('')}
-          </div>
-          ${gateMsg ? `<div class="kicker" style="margin-top:6px">${gateMsg}</div>` : ''}
+          <div style="display:flex;justify-content:center;margin-bottom:4px">${pixelIcon(gateApp)}</div>
+          <div style="font-size:17px;font-weight:600">${gateApp}</div>
+          <div class="muted">14m today</div>
         </div>
-
+        <div style="text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center">
+          <div class="kicker">TYPE HOW MANY MINUTES (1-120)</div>
+          <div style="border:1px solid var(--border);padding:8px 24px;font-size:22px;font-weight:700;letter-spacing:2px">${minInput ? minInput + ' MIN' : '__ MIN'}</div>
+          ${mins > 0 ? `<div class="box" style="width:100%">
+            <div class="row"><span class="kicker">ROUNDED UP COST</span><b style="font-size:14px">${cost} COINS</b></div>
+            <div class="muted" style="margin-top:4px;text-align:left">${canAfford ? 'Tap CONTINUE to enter PIN ' + cost : 'Need ' + cost + ' coins (have ' + coins + ')'}</div>
+          </div>` : `<div class="muted">Coins always round up, never down</div>`}
+        </div>
         <div class="keypad">
           ${keys.map(([n,s])=>`<div class="key" onclick="tapKey('${n}')"><b>${n}</b><small>${s||'&nbsp;'}</small></div>`).join('')}
         </div>
       </div>
-      <div class="softkeys-wrap">
-        <div class="softkeys-line"></div>
-        <div class="softkeys">
-          <div class="softkey" onclick="setView('home')"><span>NOT NOW</span><i></i></div>
-          <div class="softkey" onclick="setView('apps')"><span>APPS</span><i></i></div>
-        </div>
-      </div>`;
+      <div class="softkeys-wrap"><div class="softkeys-line"></div><div class="softkeys">
+        <div class="softkey" onclick="setView('home')"><span>NOT NOW</span><i></i></div>
+        <div class="softkey" onclick="if(${canAfford}){gateStep=1;pinInput='';renderPhone();}"><span style="opacity:${canAfford?1:.4}">${canAfford?'CONTINUE &gt;':'TYPE MIN'}</span><i></i></div>
+      </div></div>`;
     } else {
-      p.innerHTML = `<div class="phone-body" style="justify-content:center;align-items:center;text-align:center;gap:14px">
-        <span class="pill">PAID ${cost} COINS · ${gateMins} MIN</span>
-        <div style="font-size:19px;font-weight:600">${gateApp} Unlocked</div>
-        <div class="muted">Remaining balance: ${coins} Coins. Zero Fun Limit cuts.</div>
-        <span class="badge on" style="padding:8px 16px" onclick="gateUnlocked=false;typed='';renderPhone()">TEST PAY GATE AGAIN</span>
-      </div>
-      <div class="softkeys-wrap">
-        <div class="softkeys-line"></div>
-        <div class="softkeys">
-          <div class="softkey" onclick="setView('home')"><span>HOME</span><i></i></div>
-          <div class="softkey" onclick="setView('apps')"><span>APPS</span><i></i></div>
+      const target = String(cost);
+      p.innerHTML = `<div class="phone-body" style="justify-content:space-between">
+        <div class="row"><span class="pill">STEP 2 · PAY PIN</span><span class="kicker">BAL: ${coins} COINS</span></div>
+        <div style="text-align:center">
+          <div style="display:flex;justify-content:center;margin-bottom:4px">${pixelIcon(gateApp)}</div>
+          <div style="font-size:17px;font-weight:600">${gateApp}</div>
+          <div class="muted">${mins} min (rounded up to ${cost} coins)</div>
         </div>
-      </div>`;
+        <div style="text-align:center">
+          <div class="kicker">${gateMsg || 'TYPE COIN PIN TO PAY'}</div>
+          <div style="margin:8px 0"><span class="pill" style="font-size:20px;padding:6px 16px;letter-spacing:3px">${target.split('').join(' ')}</span></div>
+          <div style="display:flex;justify-content:center;gap:10px;margin-top:8px">
+            ${target.split('').map((_,i)=>`<div style="width:34px;border-bottom:2px solid var(--ink);height:26px;font-size:19px;font-weight:600">${pinInput[i]||''}</div>`).join('')}
+          </div>
+        </div>
+        <div class="keypad">
+          ${keys.map(([n,s])=>`<div class="key" onclick="tapKey('${n}')"><b>${n}</b><small>${s||'&nbsp;'}</small></div>`).join('')}
+        </div>
+      </div>
+      <div class="softkeys-wrap"><div class="softkeys-line"></div><div class="softkeys">
+        <div class="softkey" onclick="gateStep=0;pinInput='';renderPhone()"><span>EDIT MIN</span><i></i></div>
+        <div class="softkey" onclick="setView('home')"><span>NOT NOW</span><i></i></div>
+      </div></div>`;
     }
   }
+  else if(view === 'settings'){
+    p.innerHTML = `<div class="phone-body" style="gap:10px">
+      <div style="font-size:16px;padding:2px 0 4px;cursor:pointer" onclick="setView('home')">&lt; SmarterPhone settings</div>
+
+      <div class="box">
+        <div class="kicker" style="margin-bottom:8px">SCREEN</div>
+        <div class="s-row" onclick="pickPal(PALETTES[(PALETTES.indexOf(pal)+1)%PALETTES.length].id)"><span>Theme</span><span class="muted">${pal.name} &#9656;</span></div>
+        <div class="s-row" onclick="setView('lock')"><span>Lock screen</span><span class="muted">Cassette &#9656;</span></div>
+        <div class="muted" style="margin-top:8px;margin-bottom:6px">Colors</div>
+        <div class="row" style="gap:5px">
+          <span class="badge ${colorMode===0?'on':''}" style="flex:1" onclick="setColorMode(0)">LIGHT</span>
+          <span class="badge ${colorMode===1?'on':''}" style="flex:1" onclick="setColorMode(1)">DARK</span>
+          <span class="badge ${colorMode===2?'on':''}" style="flex:1" onclick="setColorMode(2)">FOLLOW SUN</span>
+        </div>
+        <div class="row" style="margin-top:10px;margin-bottom:5px"><span class="muted">Tint</span><span style="font-size:11px;font-weight:600">${tint}</span></div>
+        <div class="seg-row">
+          <div class="lcd-seg-step" onclick="chgTint(-1)">-</div>
+          <div class="lcd-seg-bar">${Array.from({length:10},(_,i)=>`<div class="lcd-seg-cell ${i<tint?'on':''}" onclick="tint=${i+1};applyColors()"></div>`).join('')}</div>
+          <div class="lcd-seg-step" onclick="chgTint(1)">+</div>
+        </div>
+        <div class="row" style="margin-top:10px;margin-bottom:5px"><span class="muted">Contrast</span><span style="font-size:11px;font-weight:600">${contrast}</span></div>
+        <div class="seg-row">
+          <div class="lcd-seg-step" onclick="chgCon(-1)">-</div>
+          <div class="lcd-seg-bar">${Array.from({length:10},(_,i)=>`<div class="lcd-seg-cell ${i<contrast?'on':''}" onclick="contrast=${i+1};applyColors()"></div>`).join('')}</div>
+          <div class="lcd-seg-step" onclick="chgCon(1)">+</div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <span style="font-size:12px">Notification bar</span>
+          <span class="badge ${hideNotif?'on':''}" onclick="hideNotif=!hideNotif;renderPhone()">${hideNotif?'HIDE':'SHOW'}</span>
+        </div>
+      </div>
+
+      <div class="box">
+        <div class="kicker" style="margin-bottom:6px">HOME</div>
+        <div class="s-row"><span>Apps</span><span class="muted">4 on Home &#9656;</span></div>
+        <div class="s-row"><span>Widgets</span><span class="muted">Calendar, Quests &#9656;</span></div>
+        <div class="s-row" onclick="setView('focus')"><span>Focus</span><span class="muted">Pager &#9656;</span></div>
+        <div class="s-row"><span>Pager</span><span class="muted">Off &#9656;</span></div>
+      </div>
+
+      <div class="box">
+        <div class="kicker" style="margin-bottom:6px">REGION</div>
+        <div class="s-row"><span>Time zones</span><span class="muted">Just here &#9656;</span></div>
+        <div class="muted" style="margin-top:6px;margin-bottom:6px">Temperature</div>
+        <div class="row" style="gap:5px">
+          <span class="badge ${tempUnit===0?'on':''}" style="flex:1" onclick="tempUnit=0;renderPhone()">BOTH</span>
+          <span class="badge ${tempUnit===1?'on':''}" style="flex:1" onclick="tempUnit=1;renderPhone()">&deg;C</span>
+          <span class="badge ${tempUnit===2?'on':''}" style="flex:1" onclick="tempUnit=2;renderPhone()">&deg;F</span>
+        </div>
+      </div>
+
+      <div class="box">
+        <div class="kicker" style="margin-bottom:6px">PHONE</div>
+        <div class="s-row"><span>Permissions</span><span class="muted">All set &#9656;</span></div>
+        <div class="s-row"><span>QuestBlock RPG Hub</span><span class="muted">Open &#9656;</span></div>
+      </div>
+    </div>`;
+  }
   else if(view === 'focus'){
-    const suitcase = ['Notes', 'Calculator', 'Anki', 'Phone'];
+    const suitcase = ['Notes', 'Calculator', 'Termux', 'Phone'];
     p.innerHTML = `<div class="phone-body" style="justify-content:space-between">
       <div class="row"><span class="pill">PAGER FOCUS · STRICT</span><span class="kicker">NO ESCAPE</span></div>
       <div style="text-align:center;margin:22px 0">
@@ -740,39 +689,16 @@ function renderPhone(){
       </div>
       <div class="muted" style="text-align:center">Home, Recents, Settings &amp; Play Store snap back here until 00:00.</div>
     </div>
-    <div class="softkeys-wrap">
-      <div class="softkeys-line"></div>
-      <div class="softkeys">
-        <div class="softkey" onclick="setView('home')"><span>EXIT PREVIEW</span><i></i></div>
-        <div class="softkey"><span>LOCKED</span><i></i></div>
-      </div>
-    </div>`;
-  }
-  else if(view === 'settings'){
-    p.innerHTML = `<div class="phone-body">
-      <div style="font-size:16px;padding:4px 0;cursor:pointer" onclick="setView('home')">&lt; SmarterPhone settings</div>
-      <div class="box">
-        <div class="kicker">SCREEN</div>
-        <div class="row" style="margin-top:10px"><span class="muted">Theme</span><span class="kicker">${pal.name} &#9656;</span></div>
-        <div class="row" style="margin-top:10px;cursor:pointer" onclick="setView('lock')"><span class="muted">Lock screen</span><span class="kicker">Cassette &#9656;</span></div>
-        <div class="row" style="margin-top:12px">
-          <span class="badge ${!dark?'on':''}" style="flex:1;text-align:center" onclick="setDark(false)">LIGHT</span>
-          <span class="badge ${dark?'on':''}" style="flex:1;text-align:center" onclick="setDark(true)">DARK</span>
-        </div>
-      </div>
-      <div class="box">
-        <div class="kicker">HOME</div>
-        <div class="row" style="margin-top:10px"><span class="muted">Header Sync</span><span class="kicker">COINS / STREAK</span></div>
-        <div class="row" style="margin-top:8px"><span class="muted">Main Box</span><span class="kicker">Calendar, Quests</span></div>
-        <div class="row" style="margin-top:8px"><span class="muted">Fun Limit</span><span class="kicker">Removed</span></div>
-      </div>
-    </div>`;
+    <div class="softkeys-wrap"><div class="softkeys-line"></div><div class="softkeys">
+      <div class="softkey" onclick="setView('home')"><span>EXIT PREVIEW</span><i></i></div>
+      <div class="softkey"><span>LOCKED</span><i></i></div>
+    </div></div>`;
   }
   else {
     p.innerHTML = `<div class="phone-body" style="justify-content:space-between;align-items:center;text-align:center">
       <div style="margin-top:24px">
         <div class="muted">Wed, Dec 16</div>
-        <div style="font-size:48px;font-weight:300;letter-spacing:2px">9:50</div>
+        <div style="font-size:48px;font-weight:300;letter-spacing:2px">9:57</div>
       </div>
       <svg viewBox="0 0 240 150" width="230" height="144" style="stroke:var(--ink);fill:none;stroke-width:2.2">
         <rect x="12" y="12" width="216" height="126"/>
@@ -785,13 +711,10 @@ function renderPhone(){
       </svg>
       <div class="kicker">CASSETTE · ${pal.name.toUpperCase()} (${dark?'DARK':'LIGHT'})</div>
     </div>
-    <div class="softkeys-wrap">
-      <div class="softkeys-line"></div>
-      <div class="softkeys">
-        <div class="softkey" onclick="setView('home')"><span>HOME</span><i></i></div>
-        <div class="softkey" onclick="setView('settings')"><span>SETTINGS</span><i></i></div>
-      </div>
-    </div>`;
+    <div class="softkeys-wrap"><div class="softkeys-line"></div><div class="softkeys">
+      <div class="softkey" onclick="setView('home')"><span>HOME</span><i></i></div>
+      <div class="softkey" onclick="setView('settings')"><span>SETTINGS</span><i></i></div>
+    </div></div>`;
   }
 }
 
