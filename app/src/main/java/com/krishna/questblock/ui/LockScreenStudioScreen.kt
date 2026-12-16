@@ -380,17 +380,10 @@ fun applyLockScreenWallpaper(ctx: Context, artId: String, colors: SmarterLcdColo
             }
         }
 
-        // Also set device home/system wallpaper so Android Material 3 / Material You picks up the LCD palette
+        // Also set clean borderless device home/system wallpaper so Android Material 3 picks up the LCD palette
         val sysBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val sc = android.graphics.Canvas(sysBmp)
         sc.drawColor(colors.bg.toArgb())
-        val framePaint = Paint().apply {
-            color = colors.ink.toArgb()
-            style = Paint.Style.STROKE
-            strokeWidth = 6f
-            isAntiAlias = false
-        }
-        sc.drawRect(24f, 24f, (w - 24).toFloat(), (h - 24).toFloat(), framePaint)
 
         val wm = WallpaperManager.getInstance(ctx)
         wm.setBitmap(lockBmp, null, true, WallpaperManager.FLAG_LOCK)
