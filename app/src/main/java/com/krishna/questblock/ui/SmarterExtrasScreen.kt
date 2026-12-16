@@ -732,128 +732,275 @@ private fun CalculatorExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
 
 // ── 6. TIMER (16-Segment LCD Progress + Fine-Tune + Centisecond Stopwatch + Laps) ──
 @Composable
-private fun TimerExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
-    val ctx = LocalContext.current
-    var modeStopwatch by remember { mutableStateOf(false) }
-    var running by remember { mutableStateOf(false) }
-    var targetSeconds by remember { mutableLongStateOf(300L) }
-    var seconds by remember { mutableLongStateOf(300L) }
-    var elapsedMs by remember { mutableLongStateOf(0L) }
-    var laps by remember { mutableStateOf<List<Long>>(emptyList()) }
-
-    LaunchedEffect(running, modeStopwatch) {
-        if (modeStopwatch) {
-            var last = System.currentTimeMillis()
-            while (running) {
-                delay(50L)
-                val now = System.currentTimeMillis()
-                elapsedMs += (now - last)
-                last = now
-            }
-        } else {
-            while (running) {
-                delay(1000L)
-                if (seconds > 0) {
-                    seconds--
-                    if (seconds == 0L) {
-                        running = false
-                        Toast.makeText(ctx, "Timer finished", Toast.LENGTH_SHORT).show()
-                    }
-                } else {
-                    running = false
-                }
-            }
-        }
+private fun LcdPixelClockReadout(
+    text: String,
+    colors: SmarterLcdColors,
+    modifier: Modifier = Modifier,
+    cellDp: Float = 6f,
+) {
+    val glyphs = remember {
+        mapOf(
+            '0' to listOf(".###.", "#...#", "#...#", "#...#", ".###."),
+            '1' to listOf("..#..", ".##..", "..#..", "..#..", ".###."),
+            '2' to listOf(".###.", "#...#", "..##.", ".#...", "#####"),
+            '3' to listOf("####.", "....#", ".###.", "....#", "####."),
+            '4' to listOf("#...#", "#...#", "#####", "....#", "....#"),
+            '5' to listOf("#####", "#....", "####.", "....#", "####."),
+            '6' to listOf(".###.", "#....", "####.", "#...#", ".###."),
+            '7' to listOf("#####", "....#", "...#.", "..#..", "..#.."),
+            '8' to listOf(".###.", "#...#", ".###.", "#...#", ".###."),
+            '9' to listOf(".###.", "#...#", ".####", "....#", ".###."),
+            ':' to listOf("..", ".#", "..", ".#", ".."),
+            '.' to listOf("..", "..", "..", "..", ".#"),
+        )
     }
-
-    fun fmtMs(ms: Long): String {
-        val totalSec = ms / 1000L
-        val mm = totalSec / 60L
-        val ss = totalSec % 60L
-        val cs = (ms % 1000L) / 10L
-        return "%02d:%02d.%02d".format(mm, ss, cs)
-    }
-
-    Column(
-        modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        LcdBackHeader(title = "Timer", colors = colors, onBack = onBack)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LcdToggleBadge("COUNTDOWN", !modeStopwatch, colors, { modeStopwatch = false; running = false }, Modifier.weight(1f).height(38.dp))
-            LcdToggleBadge("STOPWATCH", modeStopwatch, colors, { modeStopwatch = true; running = false }, Modifier.weight(1f).height(38.dp))
-        }
-
-        Box(
-            modifier = Modifier.fillMaxWidth().border(2.dp, colors.ink).padding(4.dp).border(1.dp, colors.border).padding(18.dp),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (!modeStopwatch) {
-                    val mm = seconds / 60L; val ss = seconds % 60L
-                    Text("%02d:%02d".format(mm, ss), color = colors.ink, fontFamily = LcdMono, fontSize = 48.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(12.dp))
-                    val segs = 16
-                    val ratio = if (targetSeconds > 0L) seconds.toFloat() / targetSeconds.toFloat() else 0f
-                    val filled = (ratio * segs).toInt().coerceIn(0, segs)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        for (i in 0 until segs) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(10.dp)
-                                    .border(1.dp, colors.ink)
-                                    .background(if (i < filled) colors.ink else Color.Transparent),
+    val totalCols = text.sumOf { ch -> (glyphs[ch]?.firstOrNull()?.length ?: 3) + 1 } - 1
+    val widthDp = (totalCols.coerceAtLeast(1) * cellDp).dp
+    val heightDp = (5 * cellDp).dp
+    Canvas(modifier = modifier.size(width = widthDp, height = heightDp)) {
+        val u = size.height / 5f
+        var colOffset = 0
+        text.forEach { ch ->
+            val rows = glyphs[ch]
+            if (rows != null) {
+                rows.forEachIndexed { r, row ->
+                    row.forEachIndexed { c, pxChar ->
+                        if (pxChar == '#') {
+                            drawRect(
+                                color = colors.ink,
+                                topLeft = androidx.compose.ui.geometry.Offset((colOffset + c) * u, r * u),
+                                size = androidx.compose.ui.geometry.Size(u, u),
                             )
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(1, 5, 15, 25, 45).forEach { m ->
-                            LcdToggleBadge("${m}M", targetSeconds == m * 60L && !running, colors, {
-                                running = false; targetSeconds = m * 60L; seconds = m * 60L
-                            }, Modifier.weight(1f))
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LcdToggleBadge("-1M", false, colors, { running = false; seconds = (seconds - 60L).coerceAtLeast(10L); targetSeconds = seconds }, Modifier.weight(1f))
-                        LcdToggleBadge("+30S", false, colors, { running = false; seconds += 30L; targetSeconds = maxOf(targetSeconds, seconds) }, Modifier.weight(1f))
-                        LcdToggleBadge("+1M", false, colors, { running = false; seconds += 60L; targetSeconds = maxOf(targetSeconds, seconds) }, Modifier.weight(1f))
-                    }
-                } else {
-                    Text(fmtMs(elapsedMs), color = colors.ink, fontFamily = LcdMono, fontSize = 38.sp, fontWeight = FontWeight.Bold)
-                    if (laps.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-                        LcdDottedDivider(colors)
-                        Spacer(Modifier.height(8.dp))
-                        Column(modifier = Modifier.fillMaxWidth().height(130.dp).verticalScroll(rememberScrollState())) {
-                            laps.forEachIndexed { idx, lMs ->
-                                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("LAP ${laps.size - idx}", color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp)
-                                    Text(fmtMs(lMs), color = colors.ink, fontFamily = LcdMono, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
                 }
+                colOffset += (rows.firstOrNull()?.length ?: 3) + 1
+            } else {
+                colOffset += 3
             }
-        }
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LcdToggleBadge(if (running) "PAUSE" else "START", running, colors, { running = !running }, Modifier.weight(1f).height(46.dp))
-            if (modeStopwatch) {
-                LcdToggleBadge("LAP", false, colors, { if (elapsedMs > 0L) laps = listOf(elapsedMs) + laps }, Modifier.weight(1f).height(46.dp))
-            }
-            LcdToggleBadge("RESET", false, colors, {
-                running = false
-                if (modeStopwatch) { elapsedMs = 0L; laps = emptyList() }
-                else { seconds = targetSeconds }
-            }, Modifier.weight(1f).height(46.dp))
         }
     }
 }
 
-// ── 7. DAYS (Quick Presets + Visual Countdown Progress) ──
+@Composable
+private fun TimerExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    var cdRunning by remember { mutableStateOf(false) }
+    var cdSeconds by remember { mutableLongStateOf(0L) }
+    var swRunning by remember { mutableStateOf(false) }
+    var swElapsedMs by remember { mutableLongStateOf(0L) }
+    var laps by remember { mutableStateOf<List<Long>>(emptyList()) }
+    val notifAllowed = remember { com.krishna.questblock.util.Perms.notificationsOk(ctx) }
+
+    LaunchedEffect(cdRunning) {
+        while (cdRunning) {
+            delay(1000L)
+            if (cdSeconds > 0L) {
+                cdSeconds--
+                if (cdSeconds == 0L) {
+                    cdRunning = false
+                    Toast.makeText(ctx, "Timer finished", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                cdRunning = false
+            }
+        }
+    }
+
+    LaunchedEffect(swRunning) {
+        var last = System.currentTimeMillis()
+        while (swRunning) {
+            delay(50L)
+            val now = System.currentTimeMillis()
+            swElapsedMs += (now - last)
+            last = now
+        }
+    }
+
+    fun fmtCd(sec: Long): String {
+        val m = sec / 60L
+        val s = sec % 60L
+        return "$m:%02d".format(s)
+    }
+
+    fun fmtSw(ms: Long): String {
+        val totalSec = ms / 1000L
+        val m = totalSec / 60L
+        val s = totalSec % 60L
+        val tenth = (ms % 1000L) / 100L
+        return "$m:%02d.$tenth".format(s)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        LcdBackHeader(title = "Timer", colors = colors, onBack = onBack)
+
+        // Card 1: COUNTDOWN
+        LcdFrameBox(colors = colors, padding = 16.dp) {
+            Text("COUNTDOWN", color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp, letterSpacing = 1.2.sp)
+            Spacer(Modifier.height(22.dp))
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                LcdPixelClockReadout(text = fmtCd(cdSeconds), colors = colors, cellDp = 7.5f)
+            }
+            Spacer(Modifier.height(22.dp))
+            if (!notifAllowed) {
+                Text(
+                    text = "Allow notifications so the timer can ring with the screen off >",
+                    color = colors.muted,
+                    fontFamily = LcdMono,
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            runCatching {
+                                ctx.startActivity(
+                                    android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                                )
+                            }
+                        }
+                        .padding(bottom = 10.dp),
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 5, 10).forEach { mins ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .border(1.dp, colors.ink)
+                            .clickable {
+                                cdRunning = false
+                                cdSeconds += mins * 60L
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("+${mins} MIN", color = colors.ink, fontFamily = LcdMono, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .border(1.dp, colors.ink)
+                        .clickable {
+                            cdRunning = false
+                            cdSeconds = 0L
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("CLEAR", color = colors.ink, fontFamily = LcdMono, fontSize = 12.sp)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(2f)
+                        .height(44.dp)
+                        .border(1.dp, colors.ink)
+                        .background(if (cdRunning) colors.ink else Color.Transparent)
+                        .clickable {
+                            if (cdSeconds > 0L) cdRunning = !cdRunning
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (cdRunning) "PAUSE" else "START",
+                        color = if (cdRunning) colors.bg else colors.ink,
+                        fontFamily = LcdMono,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                    )
+                }
+            }
+        }
+
+        // Card 2: STOPWATCH
+        LcdFrameBox(colors = colors, padding = 16.dp) {
+            Text("STOPWATCH", color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp, letterSpacing = 1.2.sp)
+            Spacer(Modifier.height(26.dp))
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                LcdPixelClockReadout(text = fmtSw(swElapsedMs), colors = colors, cellDp = 7.5f)
+            }
+            Spacer(Modifier.height(26.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .border(1.dp, colors.ink)
+                        .clickable {
+                            if (swRunning) {
+                                laps = listOf(swElapsedMs) + laps
+                            } else {
+                                swElapsedMs = 0L
+                                laps = emptyList()
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (swRunning) "LAP" else "RESET", color = colors.ink, fontFamily = LcdMono, fontSize = 12.sp)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(2f)
+                        .height(44.dp)
+                        .background(colors.ink)
+                        .clickable { swRunning = !swRunning },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (swRunning) "STOP" else "START",
+                        color = colors.bg,
+                        fontFamily = LcdMono,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                    )
+                }
+            }
+            if (laps.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                LcdDottedDivider(colors)
+                Spacer(Modifier.height(8.dp))
+                laps.forEachIndexed { idx, lMs ->
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("LAP ${laps.size - idx}", color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp)
+                        Text(fmtSw(lMs), color = colors.ink, fontFamily = LcdMono, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Quick link to System Clock & Alarms
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, colors.border)
+                .clickable {
+                    val i = ctx.packageManager.getLaunchIntentForPackage("com.google.android.deskclock")
+                        ?: android.content.Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
+                    runCatching { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("CLOCK & ALARMS", color = colors.ink, fontFamily = LcdMono, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("OPEN >", color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
 @Composable
 private fun DaysExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
     val ctx = LocalContext.current
