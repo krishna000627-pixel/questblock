@@ -153,7 +153,7 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             } },
             snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
-                val useLcdBar = ShopTheme == "theme_ds_pocket" || isQuestBlockDefaultLauncher(themeCtx)
+                val useLcdBar = isQuestBlockDefaultLauncher(themeCtx)
                 if (!strict && useLcdBar) {
                     val lcd = com.krishna.questblock.data.SmarterPrefs.resolveColors()
                     Column(

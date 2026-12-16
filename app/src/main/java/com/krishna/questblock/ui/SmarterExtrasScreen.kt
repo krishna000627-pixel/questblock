@@ -72,6 +72,7 @@ fun SmarterExtrasScreen(
         "notes" -> NotesExtraView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
         "calculator" -> CalculatorExtraView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
         "timer" -> TimerExtraView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
+        "feature_adder" -> FeatureAdderScreen(colors = colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
         "days" -> DaysExtraView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
         "converter" -> ConverterExtraView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
         "currency" -> CurrencyExtraView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
@@ -97,6 +98,7 @@ fun SmarterExtrasScreen(
                     Triple("currency", "Currency", "Exchange rates, for travelers") to "OWNED",
                     Triple("calculator", "Calculator", "Add, subtract, multiply, divide") to "OWNED",
                     Triple("timer", "Timer", "A countdown and a stopwatch") to "OWNED",
+                    Triple("feature_adder", "Feature Adder", "Offline AI prompt, icons & settings") to "OWNED",
                     Triple("days", "Days", "Countdowns to the days ahead") to "OWNED",
                 )
                 apps.forEachIndexed { idx, (triple, badge) ->

@@ -360,6 +360,102 @@ fun BlockScreen(
     com.krishna.questblock.data.SmarterPrefs.ensureLoaded(ctx)
     val lcdColors = com.krishna.questblock.data.SmarterPrefs.resolveColors()
 
+    val useSmarterBlocker = remember { isQuestBlockDefaultLauncher(ctx) }
+    if (!useSmarterBlocker) {
+        // Normal QuestBlock Material 3 blocker when QuestBlock is NOT the default launcher
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ColorBg)
+                .systemBarsPadding()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(ColorCard, RoundedCornerShape(20.dp))
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                androidx.compose.material3.Text(
+                    text = if (unlockLeftMs == 0L) "App Locked" else "Unlocked",
+                    color = ColorPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                androidx.compose.material3.Text(
+                    text = label,
+                    color = ColorText,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                )
+                if (unlockLeftMs == 0L) {
+                    if (quotesOn) {
+                        androidx.compose.material3.Text(
+                            text = quote,
+                            color = ColorMuted,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        StepButton("-", blocks > 1) { if (blocks > 1) blocks-- }
+                        androidx.compose.material3.Text(
+                            text = "${blocks * 5} min · $cost coins",
+                            color = ColorText,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        StepButton("+", blocks < MAX_UNLOCK_BLOCKS) { if (blocks < MAX_UNLOCK_BLOCKS) blocks++ }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            if (!paying && canAfford) {
+                                paying = true
+                                vm.unlock(pkg, blocks) { res, err ->
+                                    if (res.ok) {
+                                        com.krishna.questblock.util.Sounds.unlock()
+                                        onUnlocked()
+                                    } else {
+                                        paying = false
+                                        status = err ?: "Not enough coins"
+                                    }
+                                }
+                            }
+                        },
+                        enabled = canAfford && !paying,
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, ColorPrimary),
+                    ) {
+                        androidx.compose.material3.Text(if (canAfford) "Unlock for $cost coins" else "Need $cost coins (have ${player.coins})")
+                    }
+                    if (status.isNotEmpty()) {
+                        androidx.compose.material3.Text(status, color = ColorPrimary, fontSize = 12.sp)
+                    }
+                } else {
+                    androidx.compose.material3.Text(
+                        text = "${fmtLeft(unlockLeftMs)} remaining",
+                        color = ColorMuted,
+                        fontSize = 14.sp,
+                    )
+                    OutlinedButton(onClick = onUnlocked, modifier = Modifier.fillMaxWidth()) {
+                        androidx.compose.material3.Text("Open $label")
+                    }
+                }
+                TextButton(onClick = onHome) {
+                    androidx.compose.material3.Text("Go Home", color = ColorMuted)
+                }
+            }
+        }
+        return
+    }
+
     if (unlockLeftMs == 0L) {
         val todayMins = remember(pkg) {
             if (!com.krishna.questblock.data.UsageTracker.hasAccess(ctx)) 0 else {

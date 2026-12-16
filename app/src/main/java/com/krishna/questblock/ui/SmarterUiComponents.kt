@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import com.krishna.questblock.data.OfflineFeatureStore
 import com.krishna.questblock.data.SmarterPrefs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -387,6 +388,18 @@ fun LcdPixelAppGlyph(
     modifier: Modifier = Modifier.size(30.dp),
     overrideIconKey: String? = null,
 ) {
+    val customMatrix = if (overrideIconKey == null) OfflineFeatureStore.customMatrixFor(pkg) else null
+    if (customMatrix != null) {
+        Canvas(modifier = modifier) {
+            val u = size.minDimension / 12f
+            customMatrix.forEachIndexed { y, row ->
+                row.forEachIndexed { x, ch ->
+                    if (ch == '#') drawRect(colors.ink, Offset(x * u, y * u), Size(u, u))
+                }
+            }
+        }
+        return
+    }
     val lower = (label + " " + pkg).lowercase()
     val iconKey = overrideIconKey ?: SmarterPrefs.customAppIcons[pkg]?.takeIf { it.isNotEmpty() } ?: EXACT_PKG_ICONS[pkg] ?: when {
         "camera" in lower -> "camera"
