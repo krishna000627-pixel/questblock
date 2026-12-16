@@ -99,13 +99,14 @@ fun SmarterFocusPagerScreen(vm: FocusViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
+            val isTest = remember(player.focusModeUntil) { vm.isTestSession() }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LcdInvertedPill("STRICT FOCUS · PAGER", colors)
-                Text("NO ESCAPE", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
+                LcdInvertedPill(if (isTest) "TEST FOCUS · PAGER" else "STRICT FOCUS · PAGER", colors)
+                Text(if (isTest) "FREE GIVE UP" else "NO ESCAPE", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
             }
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -163,13 +164,33 @@ fun SmarterFocusPagerScreen(vm: FocusViewModel) {
                 }
             }
 
-            Text(
-                text = "Home, Recents, Settings and non-suitcase apps snap back here until 00:00.",
-                color = colors.muted,
-                fontFamily = LcdMono,
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center,
-            )
+            if (isTest) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, colors.border)
+                        .clickable { vm.end() }
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "GIVE UP (TEST FOCUS)",
+                        color = colors.ink,
+                        fontFamily = LcdMono,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                    )
+                }
+            } else {
+                Text(
+                    text = "Home, Recents, Settings and non-suitcase apps snap back here until 00:00.",
+                    color = colors.muted,
+                    fontFamily = LcdMono,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
         return
     }
@@ -333,6 +354,33 @@ fun SmarterFocusPagerScreen(vm: FocusViewModel) {
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,
+            )
+        }
+
+        // Test Focus button (real lock + free Give Up)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, colors.border)
+                .clickable {
+                    vm.start(
+                        durationMs = selectedMin * 60_000L,
+                        quest = null,
+                        allowed = pickedApps,
+                        strict = true,
+                        isTest = true,
+                    )
+                }
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "TEST FOCUS (REAL LOCK + FREE GIVE UP)",
+                color = colors.ink,
+                fontFamily = LcdMono,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
             )
         }
     }

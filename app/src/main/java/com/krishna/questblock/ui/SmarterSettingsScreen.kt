@@ -58,7 +58,7 @@ fun SmarterSettingsScreen(
         "theme" -> SmarterThemePickerView(colors, onBack = { if (initialSubPage != null) onBack() else subPage = null })
         "apps" -> SmarterAppsSettingsView(colors, onBack = { if (initialSubPage != null) onBack() else subPage = null })
         "widgets" -> SmarterWidgetsSettingsView(colors, onBack = { if (initialSubPage != null) onBack() else subPage = null })
-        "focus" -> SmarterFocusSettingsView(colors, onBack = { if (initialSubPage != null) onBack() else subPage = null })
+        "focus" -> SmarterFocusSettingsView(colors, onBack = { if (initialSubPage != null) onBack() else subPage = null }, onOpenFocus = { onOpenQuestBlockApp() })
         "pager" -> SmarterPagerSettingsView(colors, onBack = { if (initialSubPage != null) onBack() else subPage = null })
         "permissions" -> SmarterPermissionsView(colors, onBack = { if (initialSubPage != null) onBack() else subPage = null })
         "data" -> SmarterDataView(colors, onBack = { if (initialSubPage != null) onBack() else subPage = null })
@@ -363,7 +363,7 @@ private fun SmarterWidgetsSettingsView(colors: SmarterLcdColors, onBack: () -> U
     ) {
         LcdBackHeader(title = "Widgets", colors = colors, onBack = onBack)
         Text(
-            "Choose what shows under the date, and up to two widgets for the box below it.",
+            "Choose what shows under the date, and up to two widgets for the box below it. One fills the whole box; two share it. With none, Home has more room for apps.",
             color = colors.muted,
             fontFamily = LcdMono,
             fontSize = 12.sp,
@@ -411,7 +411,7 @@ private fun SmarterWidgetsSettingsView(colors: SmarterLcdColors, onBack: () -> U
 }
 
 @Composable
-private fun SmarterFocusSettingsView(colors: SmarterLcdColors, onBack: () -> Unit) {
+private fun SmarterFocusSettingsView(colors: SmarterLcdColors, onBack: () -> Unit, onOpenFocus: () -> Unit = {}) {
     val ctx = LocalContext.current
     Column(
         modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp),
@@ -427,7 +427,7 @@ private fun SmarterFocusSettingsView(colors: SmarterLcdColors, onBack: () -> Uni
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "A code to type before any app that isn't on Home. It's always shown on screen, so it slows you down without locking you out.",
+                "A code to type before any app that isn't on Home. It's always shown on screen, so it slows you down but never locks you out. Apps on Home never ask.",
                 color = colors.muted,
                 fontFamily = LcdMono,
                 fontSize = 11.sp,
@@ -459,7 +459,11 @@ private fun SmarterFocusSettingsView(colors: SmarterLcdColors, onBack: () -> Uni
                 })
             }
             Spacer(Modifier.height(4.dp))
-            Text("Your day at a glance first thing in the morning.", color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp)
+            Text("Your day at a glance after a long break from the phone, such as first thing in the morning.", color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp)
+            Spacer(Modifier.height(12.dp))
+            LcdDottedDivider(colors)
+            Spacer(Modifier.height(12.dp))
+            SettingsNavRow("Test Focus (real lock + Give Up)", "OPEN ▸", colors, onOpenFocus)
         }
     }
 }
@@ -498,34 +502,70 @@ private fun SmarterPagerSettingsView(colors: SmarterLcdColors, onBack: () -> Uni
 private fun SmarterPermissionsView(colors: SmarterLcdColors, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val isHome = isQuestBlockDefaultLauncher(ctx)
-    val hasUsage = UsageTracker.hasAccess(ctx)
-    val hasCal = ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
-    val hasNotif = Perms.notificationAccess(ctx)
     val hasAccess = Perms.accessibilityEnabled(ctx)
+    val hasUsage = UsageTracker.hasAccess(ctx)
+    val hasOverlay = Perms.overlayGranted(ctx)
+    val hasBattery = Perms.batteryExempt(ctx)
+    val hasNotifPost = Perms.notificationsOk(ctx)
+    val hasNotifAccess = Perms.notificationAccess(ctx)
+    val hasCal = ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
-    Column(modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         LcdBackHeader(title = "Permissions", colors = colors, onBack = onBack)
+        Text(
+            "Synced with QuestBlock blocker, Focus lockdown, and SmarterPhone Home.",
+            color = colors.muted,
+            fontFamily = LcdMono,
+            fontSize = 11.sp,
+        )
         LcdFrameBox(colors) {
-            PermRow("Home app", "Set QuestBlock as your home screen", isHome, colors) {
+            PermRow("Home app", "Set QuestBlock as your default launcher", isHome, colors) {
                 runCatching { ctx.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
             }
             LcdDottedDivider(colors)
-            PermRow("Usage access", "Count screen time and app minutes", hasUsage, colors) {
-                runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-            }
-            LcdDottedDivider(colors)
-            PermRow("Accessibility", "Strict Focus and app blocker", hasAccess, colors) {
+            PermRow("Accessibility", "Vault blocker and Pager Focus lockdown", hasAccess, colors) {
                 runCatching { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             }
             LcdDottedDivider(colors)
-            PermRow("Calendar", "Show today's events on Home", hasCal, colors) {
+            PermRow("Usage access", "Track app minutes and screen time", hasUsage, colors) {
+                runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+            }
+            LcdDottedDivider(colors)
+            PermRow("Display over apps", "Show T9 Pay Gate reliably over Vault apps", hasOverlay, colors) {
                 runCatching {
-                    ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}")))
+                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${ctx.packageName}")))
                 }
             }
             LcdDottedDivider(colors)
-            PermRow("Notification access", "Track media and focus alerts", hasNotif, colors) {
+            PermRow("Battery unrestricted", "Keep QuestBlock blocker alive in background", hasBattery, colors) {
+                runCatching {
+                    ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:${ctx.packageName}")))
+                }.onFailure {
+                    runCatching { ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                }
+            }
+            LcdDottedDivider(colors)
+            PermRow("Notifications", "Show Focus timer and quest alerts", hasNotifPost, colors) {
+                runCatching {
+                    ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+                }
+            }
+            LcdDottedDivider(colors)
+            PermRow("Notification access", "Track media and study alerts", hasNotifAccess, colors) {
                 runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            }
+            LcdDottedDivider(colors)
+            PermRow("Calendar", "Show TODAY events on Home", hasCal, colors) {
+                runCatching {
+                    ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}")))
+                }
             }
         }
     }
@@ -577,9 +617,12 @@ fun isQuestBlockDefaultLauncher(ctx: Context): Boolean {
 private fun countMissingPerms(ctx: Context, isHome: Boolean): Int {
     var n = 0
     if (!isHome) n++
-    if (!UsageTracker.hasAccess(ctx)) n++
     if (!Perms.accessibilityEnabled(ctx)) n++
-    if (ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) n++
+    if (!UsageTracker.hasAccess(ctx)) n++
+    if (!Perms.overlayGranted(ctx)) n++
+    if (!Perms.batteryExempt(ctx)) n++
+    if (!Perms.notificationsOk(ctx)) n++
     if (!Perms.notificationAccess(ctx)) n++
+    if (ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) n++
     return n
 }

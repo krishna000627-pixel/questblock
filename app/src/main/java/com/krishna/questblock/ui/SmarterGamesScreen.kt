@@ -50,6 +50,10 @@ fun SmarterGameHostScreen(
         "mines" -> MinesLcdGame(colors = colors, onBack = onBack)
         "pairs" -> PairsLcdGame(colors = colors, onBack = onBack)
         "bricks" -> BricksLcdGame(colors = colors, onBack = onBack)
+        "raiders" -> RaidersLcdGame(colors = colors, onBack = onBack)
+        "solitaire" -> SolitaireLcdGame(colors = colors, onBack = onBack)
+        "chess" -> ChessCheckersLcdGame(isChess = true, colors = colors, onBack = onBack)
+        "checkers" -> ChessCheckersLcdGame(isChess = false, colors = colors, onBack = onBack)
         else -> SnakeKeypadGame(colors = colors, onBack = onBack)
     }
 }
@@ -567,5 +571,259 @@ private fun BricksLcdGame(
             LcdToggleBadge(if (running) "5 PAUSE" else "5 PLAY", running, colors, { if (lives <= 0) reset() else running = !running }, Modifier.weight(1f).height(48.dp))
             LcdToggleBadge("6 RIGHT", false, colors, { paddleX = (paddleX + 0.12f).coerceAtMost(0.86f) }, Modifier.weight(1f).height(48.dp))
         }
+    }
+}
+
+
+// ── 5. RAIDERS (10 waves, 3 lives) ──
+@Composable
+private fun RaidersLcdGame(colors: SmarterLcdColors, onBack: () -> Unit) {
+    var shipX by remember { mutableIntStateOf(4) }
+    var bullet by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var wave by remember { mutableIntStateOf(1) }
+    var lives by remember { mutableIntStateOf(3) }
+    var score by remember { mutableIntStateOf(0) }
+    var invaders by remember {
+        mutableStateOf((0..2).flatMap { r -> (1..7).map { c -> c to r } })
+    }
+    var invDir by remember { mutableIntStateOf(1) }
+    var gameOver by remember { mutableStateOf(false) }
+
+    LaunchedEffect(wave, gameOver) {
+        var tick = 0
+        while (!gameOver) {
+            delay(110L)
+            tick++
+            bullet = bullet?.let { (bx, by) ->
+                val ny = by - 1
+                if (ny < 0) null
+                else if ((bx to ny) in invaders) {
+                    invaders = invaders - (bx to ny)
+                    score += 10
+                    null
+                } else bx to ny
+            }
+            if (invaders.isEmpty()) {
+                wave++
+                invaders = (0..2).flatMap { r -> (1..7).map { c -> c to r } }
+            } else if (tick % 6 == 0) {
+                val maxX = invaders.maxOf { it.first }
+                val minX = invaders.minOf { it.first }
+                if ((invDir > 0 && maxX >= 8) || (invDir < 0 && minX <= 0)) {
+                    invDir = -invDir
+                    invaders = invaders.map { (x, y) -> x to (y + 1) }
+                    if (invaders.any { it.second >= 9 }) {
+                        lives--
+                        if (lives <= 0) gameOver = true
+                        else invaders = (0..2).flatMap { r -> (1..7).map { c -> c to r } }
+                    }
+                } else {
+                    invaders = invaders.map { (x, y) -> (x + invDir) to y }
+                }
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        LcdBackHeader(title = "Raiders · W$wave · L$lives · $score", colors = colors, onBack = onBack)
+        Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 8.dp).border(1.dp, colors.border)) {
+            Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                val cw = size.width / 9f
+                val ch = size.height / 10f
+                invaders.forEach { (x, y) ->
+                    drawRect(colors.ink, Offset(x * cw + 3f, y * ch + 3f), Size(cw - 6f, ch - 6f))
+                }
+                bullet?.let { (bx, by) ->
+                    drawRect(colors.ink, Offset(bx * cw + cw * 0.4f, by * ch), Size(cw * 0.2f, ch * 0.7f))
+                }
+                drawRect(colors.ink, Offset(shipX * cw + 2f, 9 * ch + 4f), Size(cw - 4f, ch - 6f))
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LcdToggleBadge("LEFT", false, colors, { shipX = (shipX - 1).coerceAtLeast(0) }, Modifier.weight(1f).height(44.dp))
+            LcdToggleBadge(if (gameOver) "RETRY" else "FIRE", false, colors, {
+                if (gameOver) {
+                    wave = 1; lives = 3; score = 0; gameOver = false
+                    invaders = (0..2).flatMap { r -> (1..7).map { c -> c to r } }
+                } else if (bullet == null) {
+                    bullet = shipX to 8
+                }
+            }, Modifier.weight(1f).height(44.dp))
+            LcdToggleBadge("RIGHT", false, colors, { shipX = (shipX + 1).coerceAtMost(8) }, Modifier.weight(1f).height(44.dp))
+        }
+    }
+}
+
+// ── 6. SOLITAIRE (Classic LCD Card Pyramid / Foundations) ──
+@Composable
+private fun SolitaireLcdGame(colors: SmarterLcdColors, onBack: () -> Unit) {
+    val suits = listOf("S", "H", "D", "C")
+    val ranks = listOf("A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K")
+    var deck by remember {
+        mutableStateOf((0 until 52).shuffled())
+    }
+    var stockIdx by remember { mutableIntStateOf(0) }
+    var foundations by remember { mutableStateOf(listOf(0, 0, 0, 0)) }
+    var moves by remember { mutableIntStateOf(0) }
+
+    val topCard = deck.getOrNull(stockIdx)
+    fun cardStr(c: Int): String = "${ranks[c % 13]}${suits[c / 13]}"
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        LcdBackHeader(title = "Solitaire · Moves $moves", colors = colors, onBack = onBack)
+        LcdFrameBox(colors = colors) {
+            Text("FOUNDATIONS (BUILD A -> K)", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                foundations.forEachIndexed { sIdx, count ->
+                    Box(
+                        modifier = Modifier.weight(1f).height(64.dp).border(1.dp, colors.border),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (count == 0) suits[sIdx] else "${ranks[count - 1]}${suits[sIdx]}",
+                            color = if (count == 0) colors.muted else colors.ink,
+                            fontFamily = LcdMono,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+        LcdFrameBox(colors = colors) {
+            Text("DRAW PILE (${deck.size - stockIdx} LEFT)", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.border(1.dp, colors.ink).padding(horizontal = 20.dp, vertical = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (topCard != null) cardStr(topCard) else "EMPTY",
+                        color = colors.ink,
+                        fontFamily = LcdMono,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LcdToggleBadge("PLACE TO FDN", false, colors, onClick = {
+                        if (topCard != null) {
+                            val s = topCard / 13
+                            val r = topCard % 13
+                            if (foundations[s] == r) {
+                                foundations = foundations.toMutableList().also { it[s] = r + 1 }
+                                deck = deck.toMutableList().also { it.removeAt(stockIdx) }
+                                if (stockIdx >= deck.size) stockIdx = 0
+                                moves++
+                            }
+                        }
+                    })
+                    LcdToggleBadge("NEXT CARD", false, colors, onClick = {
+                        if (deck.isNotEmpty()) {
+                            stockIdx = (stockIdx + 1) % deck.size
+                            moves++
+                        }
+                    })
+                }
+            }
+        }
+        LcdToggleBadge(label = "NEW SHUFFLE", active = true, colors = colors, onClick = {
+            deck = (0 until 52).shuffled()
+            stockIdx = 0
+            foundations = listOf(0, 0, 0, 0)
+            moves = 0
+        }, modifier = Modifier.fillMaxWidth().height(42.dp))
+    }
+}
+
+// ── 7 & 8. CHESS & CHECKERS (8x8 LCD Board, Pass & Play) ──
+@Composable
+private fun ChessCheckersLcdGame(isChess: Boolean, colors: SmarterLcdColors, onBack: () -> Unit) {
+    fun initBoard(): List<List<String>> {
+        if (isChess) {
+            return listOf(
+                listOf("r", "n", "b", "q", "k", "b", "n", "r"),
+                List(8) { "p" },
+                List(8) { "" }, List(8) { "" }, List(8) { "" }, List(8) { "" },
+                List(8) { "P" },
+                listOf("R", "N", "B", "Q", "K", "B", "N", "R"),
+            )
+        }
+        return List(8) { r ->
+            List(8) { c ->
+                when {
+                    (r + c) % 2 == 1 && r < 3 -> "b"
+                    (r + c) % 2 == 1 && r > 4 -> "W"
+                    else -> ""
+                }
+            }
+        }
+    }
+
+    var board by remember { mutableStateOf(initBoard()) }
+    var sel by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var whiteTurn by remember { mutableStateOf(true) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        LcdBackHeader(
+            title = (if (isChess) "Chess" else "Checkers") + if (whiteTurn) " · WHITE" else " · BLACK",
+            colors = colors,
+            onBack = onBack,
+        )
+        Column(modifier = Modifier.fillMaxWidth().aspectRatio(1f).border(1.dp, colors.border)) {
+            for (r in 0..7) {
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    for (c in 0..7) {
+                        val piece = board[r][c]
+                        val isSel = sel == (r to c)
+                        val darkSq = (r + c) % 2 == 1
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .background(if (isSel) colors.pillBg else if (darkSq) colors.border.copy(alpha = 0.25f) else colors.bg)
+                                .clickable {
+                                    val cur = sel
+                                    if (cur == null) {
+                                        if (piece.isNotEmpty()) sel = r to c
+                                    } else if (cur == (r to c)) {
+                                        sel = null
+                                    } else {
+                                        val next = board.map { it.toMutableList() }.toMutableList()
+                                        next[r][c] = next[cur.first][cur.second]
+                                        next[cur.first][cur.second] = ""
+                                        board = next
+                                        sel = null
+                                        whiteTurn = !whiteTurn
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = piece,
+                                color = if (isSel) colors.pillFg else colors.ink,
+                                fontFamily = LcdMono,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        LcdToggleBadge(label = "RESET BOARD", active = false, colors = colors, onClick = {
+            board = initBoard(); sel = null; whiteTurn = true
+        }, modifier = Modifier.fillMaxWidth().height(42.dp))
     }
 }

@@ -261,19 +261,22 @@ fun LcdPixelAppGlyph(
         "gmail" in lower || "mail" in lower || "outlook" in lower -> "mail"
         "calendar" in lower -> "calendar"
         "clock" in lower || "alarm" in lower || "timer" in lower -> "clock"
-        "music" in lower || "spotify" in lower || "audio" in lower || "podcast" in lower -> "music"
+        "spotify" in lower || "music" in lower || "audio" in lower || "podcast" in lower || "ytmusic" in lower -> "music"
         "anki" in lower || "flashcard" in lower -> "cards"
+        "duolingo" in lower || "learn" in lower || "study" in lower -> "study"
         "book" in lower || "kindle" in lower || "epub" in lower -> "book"
-        "note" in lower || "keep" in lower || "memo" in lower || "docs" in lower || "pdf" in lower || "reader" in lower || "journal" in lower -> "notes"
+        "note" in lower || "keep" in lower || "memo" in lower || "docs" in lower || "pdf" in lower || "reader" in lower || "journal" in lower || "obsidian" in lower || "notion" in lower -> "notes"
         "calc" in lower -> "calc"
         "gallery" in lower || "photo" in lower -> "gallery"
         "maps" in lower || "navigation" in lower || "waze" in lower -> "maps"
+        "uber" in lower || "ola" in lower || "rapido" in lower || "cab" in lower -> "car"
+        "swiggy" in lower || "zomato" in lower || "food" in lower -> "food"
         "compass" in lower -> "compass"
         "weather" in lower -> "weather"
         "flashlight" in lower || "torch" in lower -> "torch"
         "recorder" in lower || "voice" in lower || "mic" in lower -> "mic"
-        "termux" in lower || "terminal" in lower || "shell" in lower || "code" in lower -> "terminal"
-        "github" in lower || "git" in lower -> "code"
+        "termux" in lower || "terminal" in lower || "shell" in lower -> "terminal"
+        "github" in lower || "git" in lower || "vscode" in lower || "code" in lower -> "code"
         "wallet" in lower || "pay" in lower || "bank" in lower || "upi" in lower || "gpay" in lower || "phonepe" in lower || "paytm" in lower -> "wallet"
         "news" in lower || "rss" in lower -> "news"
         "translate" in lower || "dictionary" in lower -> "translate"
@@ -281,13 +284,18 @@ fun LcdPixelAppGlyph(
         "instagram" in lower || "insta" in lower -> "insta"
         "reddit" in lower -> "reddit"
         "discord" in lower -> "discord"
+        "linkedin" in lower -> "briefcase"
+        "facebook" in lower -> "social"
+        "snapchat" in lower -> "ghost"
         "twitter" in lower || "x.com" in lower -> "spark"
-        "youtube" in lower || "video" in lower || "vlc" in lower || "netflix" in lower -> "video"
+        "youtube" in lower || "video" in lower || "vlc" in lower || "netflix" in lower || "prime" in lower -> "video"
         "setting" in lower -> "settings"
         "file" in lower || "drive" in lower || "folder" in lower -> "files"
-        "play" in lower || "store" in lower || "vending" in lower || "shop" in lower || "amazon" in lower -> "store"
-        "snake" in lower || "brick" in lower || "game" in lower || "chess" in lower -> "game"
+        "play" in lower || "store" in lower || "vending" in lower || "shop" in lower || "amazon" in lower || "flipkart" in lower -> "store"
+        "chess" in lower || "checker" in lower -> "chess"
+        "snake" in lower || "brick" in lower || "raider" in lower || "solitaire" in lower || "game" in lower -> "game"
         "questblock" in lower || "focus" in lower -> "questblock"
+        "vpn" in lower || "security" in lower || "authenticator" in lower || "lock" in lower -> "shield"
         else -> null
     }
 
@@ -359,6 +367,9 @@ fun LcdPixelAppGlyph(
                 px(2, 1, 7, 1); px(2, 2, 1, 7); px(8, 2, 1, 7); px(2, 8, 7, 1)
                 px(4, 10, 6, 1); px(9, 4, 1, 6); px(4, 4, 3, 1); px(4, 6, 2, 1)
             }
+            "study" -> {
+                px(5, 1, 2, 2); px(2, 3, 8, 1); px(1, 4, 10, 2); px(3, 6, 6, 4); px(4, 10, 4, 1)
+            }
             "book" -> {
                 px(1, 2, 4, 1); px(7, 2, 4, 1); px(1, 3, 1, 7); px(10, 3, 1, 7)
                 px(5, 3, 2, 7); px(1, 9, 10, 1)
@@ -378,6 +389,13 @@ fun LcdPixelAppGlyph(
             "maps" -> {
                 px(4, 1, 4, 1); px(3, 2, 1, 4); px(8, 2, 1, 4); px(5, 3, 2, 2)
                 px(4, 6, 1, 2); px(7, 6, 1, 2); px(5, 8, 2, 3)
+            }
+            "car" -> {
+                px(3, 3, 6, 2); px(1, 5, 10, 3); px(2, 8, 2, 2); px(8, 8, 2, 2)
+            }
+            "food" -> {
+                px(2, 2, 1, 4); px(4, 2, 1, 4); px(3, 5, 1, 5)
+                px(8, 2, 2, 4); px(8, 6, 1, 4)
             }
             "compass" -> {
                 px(3, 1, 6, 1); px(1, 3, 1, 6); px(10, 3, 1, 6); px(3, 10, 6, 1)
@@ -430,6 +448,16 @@ fun LcdPixelAppGlyph(
                 px(2, 2, 8, 1); px(1, 3, 1, 6); px(10, 3, 1, 6); px(2, 9, 3, 1); px(7, 9, 3, 1)
                 px(4, 5, 1, 2); px(7, 5, 1, 2)
             }
+            "briefcase" -> {
+                px(4, 2, 4, 1); px(1, 3, 10, 7); px(2, 5, 8, 1)
+            }
+            "social" -> {
+                px(4, 2, 3, 3); px(2, 6, 7, 4); px(8, 3, 2, 2); px(9, 6, 2, 3)
+            }
+            "ghost" -> {
+                px(3, 1, 6, 2); px(2, 3, 8, 6); px(4, 4, 1, 2); px(7, 4, 1, 2)
+                px(2, 9, 2, 1); px(5, 9, 2, 1); px(8, 9, 2, 1)
+            }
             "spark" -> {
                 px(5, 1, 2, 10); px(1, 5, 10, 2); px(3, 3, 6, 6)
             }
@@ -450,12 +478,19 @@ fun LcdPixelAppGlyph(
                 px(2, 4, 8, 1); px(2, 5, 1, 5); px(9, 5, 1, 5); px(2, 10, 8, 1)
                 px(5, 6, 2, 2)
             }
+            "chess" -> {
+                px(3, 2, 6, 1); px(4, 3, 4, 3); px(3, 6, 6, 2); px(2, 8, 8, 2)
+            }
             "game" -> {
                 px(1, 3, 10, 1); px(1, 4, 1, 5); px(10, 4, 1, 5); px(1, 9, 10, 1)
                 px(3, 6, 3, 1); px(4, 5, 1, 3); px(8, 5, 1, 1); px(7, 7, 1, 1)
             }
             "questblock" -> {
                 px(2, 2, 8, 1); px(2, 3, 1, 5); px(9, 3, 1, 5); px(3, 8, 1, 1); px(8, 8, 1, 1); px(4, 9, 4, 1)
+                px(5, 4, 2, 3)
+            }
+            "shield" -> {
+                px(2, 1, 8, 1); px(2, 2, 1, 5); px(9, 2, 1, 5); px(3, 7, 1, 2); px(8, 7, 1, 2); px(4, 9, 4, 1)
                 px(5, 4, 2, 3)
             }
         }

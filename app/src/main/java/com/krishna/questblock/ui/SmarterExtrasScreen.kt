@@ -64,7 +64,22 @@ fun SmarterExtrasScreen(
         "timer" -> TimerExtraView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
         "days" -> DaysExtraView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
         "converter" -> ConverterExtraView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
+        "currency" -> CurrencyExtraView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
         else -> {
+            val allLocks = listOf(
+                Triple("plain", "Plain", "Just the color"),
+                Triple("grid", "Grid", "A striped sun over a floor of lines"),
+                Triple("skyline", "Skyline", "A city at night"),
+                Triple("hills", "Hills", "Rolling hills, low sun"),
+                Triple("moon", "Moon", "A full moon over a calm sea"),
+                Triple("rays", "Rays", "A rising sun"),
+                Triple("cassette", "Cassette", "A tape cassette"),
+                Triple("floppy", "Floppy", "A floppy disk"),
+                Triple("equaliser", "Equaliser", "A hi-fi level display"),
+                Triple("telly", "Telly", "A television test pattern"),
+                Triple("cubes", "Cubes", "Stacked cubes"),
+                Triple("globe", "Globe", "A wire globe"),
+            )
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -78,17 +93,18 @@ fun SmarterExtrasScreen(
                 LcdInvertedPill(text = "APPS", colors = colors)
                 Spacer(Modifier.height(8.dp))
                 val apps = listOf(
-                    Triple("insights", "Insights", "Your phone time and longest break"),
-                    Triple("habits", "Habits", "Three a day, ticked off"),
-                    Triple("checklist", "Checklist", "A plain to-do list"),
-                    Triple("notes", "Notes", "A plain memo pad"),
-                    Triple("converter", "Converter", "Units, length, weight, temp"),
-                    Triple("calculator", "Calculator", "Add, subtract, multiply, divide"),
-                    Triple("timer", "Timer", "A countdown and a stopwatch"),
-                    Triple("days", "Days", "Countdowns to the days ahead"),
+                    Triple("insights", "Insights", "Your phone time and movement") to "INCLUDED",
+                    Triple("habits", "Habits", "Three a day, ticked off") to "INCLUDED",
+                    Triple("checklist", "Checklist", "A plain to-do list") to "OWNED",
+                    Triple("notes", "Notes", "A plain memo pad") to "OWNED",
+                    Triple("converter", "Converter", "Units, for travelers") to "OWNED",
+                    Triple("currency", "Currency", "Exchange rates, for travelers") to "OWNED",
+                    Triple("calculator", "Calculator", "Add, subtract, multiply, divide") to "OWNED",
+                    Triple("timer", "Timer", "A countdown and a stopwatch") to "OWNED",
+                    Triple("days", "Days", "Countdowns to the days ahead") to "OWNED",
                 )
-                apps.forEachIndexed { idx, (id, title, sub) ->
-                    ExtrasRow(title, sub, "INCLUDED", colors) { activeTool = id }
+                apps.forEachIndexed { idx, (triple, badge) ->
+                    ExtrasRow(triple.second, triple.third, badge, colors) { activeTool = triple.first }
                     if (idx < apps.lastIndex) LcdDottedDivider(colors)
                 }
 
@@ -96,28 +112,106 @@ fun SmarterExtrasScreen(
                 LcdInvertedPill(text = "GAMES", colors = colors)
                 Spacer(Modifier.height(8.dp))
                 val games = listOf(
-                    Triple("snake", "Snake", "Keypad controls (best ${SmarterPrefs.snakeHighScore})"),
-                    Triple("bricks", "Bricks", "Paddle and walls (best ${SmarterPrefs.bricksHighScore})"),
-                    Triple("pairs", "Pairs", "Find eight pairs"),
-                    Triple("mines", "Mines", "Clear the board"),
+                    Triple("snake", "Snake", "Keypad controls") to "INCLUDED",
+                    Triple("bricks", "Bricks", "Ten walls, three lives") to "OWNED",
+                    Triple("pairs", "Pairs", "Find ten pairs") to "OWNED",
+                    Triple("mines", "Mines", "Clear the board") to "OWNED",
+                    Triple("raiders", "Raiders", "Ten waves, three lives") to "OWNED",
+                    Triple("solitaire", "Solitaire", "The classic card game") to "OWNED",
+                    Triple("chess", "Chess", "Against the phone or a friend") to "OWNED",
+                    Triple("checkers", "Checkers", "Against the phone or a friend") to "OWNED",
                 )
-                games.forEachIndexed { idx, (id, title, sub) ->
-                    ExtrasRow(title, sub, "PLAY", colors) { onOpenGame(id) }
+                games.forEachIndexed { idx, (triple, badge) ->
+                    ExtrasRow(triple.second, triple.third, badge, colors) { onOpenGame(triple.first) }
                     if (idx < games.lastIndex) LcdDottedDivider(colors)
                 }
 
                 Spacer(Modifier.height(18.dp))
-                LcdInvertedPill(text = "VISUALS", colors = colors)
+                LcdInvertedPill(text = "THEMES", colors = colors)
                 Spacer(Modifier.height(8.dp))
-                ExtrasRow("Lock screens", "12 retro vector lock screen designs", SmarterPrefs.activeLockScreen.uppercase(), colors, onOpenLockScreens)
-                LcdDottedDivider(colors)
-                ExtrasRow("Themes", "9 LCD & backlit keypad palettes", SmarterPrefs.paletteSpec().name.uppercase(), colors, onOpenThemes)
+                SmarterPrefs.PALETTES.forEachIndexed { idx, p ->
+                    val inUse = SmarterPrefs.paletteId == p.id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { SmarterPrefs.setPalette(ctx, p.id) }
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Box(
+                                modifier = Modifier.size(26.dp).border(1.5.dp, colors.ink).background(p.swatch),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(Modifier.size(10.dp).background(p.lightInk))
+                            }
+                            Column {
+                                Text(p.name, color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(p.subtitle, color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp)
+                            }
+                        }
+                        if (inUse) {
+                            LcdInvertedPill("IN USE", colors)
+                        } else {
+                            Text("OWNED", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 0.8.sp)
+                        }
+                    }
+                    if (idx < SmarterPrefs.PALETTES.lastIndex) LcdDottedDivider(colors)
+                }
+
+                Spacer(Modifier.height(18.dp))
+                LcdInvertedPill(text = "LOCK SCREENS", colors = colors)
+                Spacer(Modifier.height(8.dp))
+                allLocks.forEachIndexed { idx, (id, name, sub) ->
+                    val onLock = SmarterPrefs.activeLockScreen == id
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenLockScreens)
+                            .padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Box(modifier = Modifier.size(28.dp).border(1.dp, colors.ink), contentAlignment = Alignment.Center) {
+                                Text(name.take(2).uppercase(), color = colors.ink, fontFamily = LcdMono, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Column {
+                                Text(name, color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(sub, color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp)
+                            }
+                        }
+                        if (onLock) {
+                            LcdInvertedPill("ON LOCK SCREEN", colors)
+                        } else {
+                            Text(if (id == "plain") "INCLUDED" else "OWNED", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 0.8.sp)
+                        }
+                    }
+                    if (idx < allLocks.lastIndex) LcdDottedDivider(colors)
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Box(
+                    modifier = Modifier
+                        .border(1.dp, colors.border)
+                        .clickable { android.widget.Toast.makeText(ctx, "All SmarterPhone extras included with QuestBlock", android.widget.Toast.LENGTH_SHORT).show() }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Text("RESTORE PURCHASES", color = colors.ink, fontFamily = LcdMono, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Each item is included with QuestBlock. No account, no subscription.",
+                    color = colors.muted,
+                    fontFamily = LcdMono,
+                    fontSize = 11.sp,
+                )
                 Spacer(Modifier.height(24.dp))
             }
         }
     }
 }
-
 @Composable
 private fun ExtrasRow(
     title: String,
@@ -643,6 +737,50 @@ private fun ConverterExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
         }
         LcdFrameBox(colors) {
             Text(outText, color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, lineHeight = 22.sp)
+        }
+    }
+}
+
+
+@Composable
+private fun CurrencyExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
+    val pairs = listOf(
+        "USD -> INR" to 84.8,
+        "EUR -> INR" to 89.2,
+        "GBP -> INR" to 107.4,
+        "JPY -> INR" to 0.55,
+    )
+    var pairIdx by remember { mutableIntStateOf(0) }
+    var amountStr by remember { mutableStateOf("10") }
+    val amount = amountStr.toDoubleOrNull() ?: 0.0
+    val (label, rate) = pairs[pairIdx]
+    val result = "%.2f".format(amount * rate)
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LcdBackHeader(title = "Currency", colors = colors, onBack = onBack)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            pairs.forEachIndexed { idx, (pLabel, _) ->
+                LcdToggleBadge(pLabel.substringBefore(" "), pairIdx == idx, colors, { pairIdx = idx }, Modifier.weight(1f).height(34.dp))
+            }
+        }
+        LcdFrameBox(colors) {
+            Text(label, color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp)
+            Spacer(Modifier.height(6.dp))
+            BasicTextField(
+                value = amountStr,
+                onValueChange = { if (it.length <= 10) amountStr = it },
+                singleLine = true,
+                textStyle = TextStyle(color = colors.ink, fontFamily = LcdMono, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                cursorBrush = SolidColor(colors.ink),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            LcdDottedDivider(colors)
+            Spacer(Modifier.height(8.dp))
+            Text("= $result INR", color = colors.ink, fontFamily = LcdMono, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
