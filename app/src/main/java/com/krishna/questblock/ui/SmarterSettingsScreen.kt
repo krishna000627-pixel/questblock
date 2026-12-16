@@ -284,10 +284,39 @@ private fun SmarterAppsSettingsView(colors: SmarterLcdColors, onBack: () -> Unit
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LcdBackHeader(title = "Apps", colors = colors, onBack = onBack)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            LcdToggleBadge("ESSENTIALS (${SmarterPrefs.essentials.size})", tab == "essentials", colors, { tab = "essentials" }, Modifier.weight(1f))
-            LcdToggleBadge("HIDDEN (${SmarterPrefs.hiddenApps.size})", tab == "hidden", colors, { tab = "hidden" }, Modifier.weight(1f))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            LcdToggleBadge("HOME (${SmarterPrefs.essentials.size})", tab == "essentials", colors, { tab = "essentials" }, Modifier.weight(1f))
+            LcdToggleBadge("HIDE (${SmarterPrefs.hiddenApps.size})", tab == "hidden", colors, { tab = "hidden" }, Modifier.weight(1f))
             LcdToggleBadge("RENAME", tab == "rename", colors, { tab = "rename" }, Modifier.weight(1f))
+            LcdToggleBadge("PKGS", tab == "pkgs", colors, { tab = "pkgs" }, Modifier.weight(1f))
+        }
+        if (tab == "pkgs") {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LcdToggleBadge(
+                    label = "COPY ALL (${allApps.size})",
+                    active = true,
+                    colors = colors,
+                    onClick = {
+                        val dump = allApps.joinToString("\n") { (p, l) -> "$l | $p" }
+                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("questblock_all_pkgs", dump))
+                        Toast.makeText(ctx, "Copied ${allApps.size} apps + packages", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                LcdToggleBadge(
+                    label = "PKGS ONLY",
+                    active = false,
+                    colors = colors,
+                    onClick = {
+                        val dump = allApps.joinToString("\n") { (p, _) -> p }
+                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("questblock_pkgs_only", dump))
+                        Toast.makeText(ctx, "Copied ${allApps.size} package names", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         Box(modifier = Modifier.fillMaxWidth().border(1.dp, colors.border).padding(horizontal = 10.dp, vertical = 8.dp)) {
             if (search.isEmpty()) Text("Filter ${allApps.size} apps...", color = colors.muted, fontFamily = LcdMono, fontSize = 12.sp)
@@ -342,6 +371,11 @@ private fun SmarterAppsSettingsView(colors: SmarterLcdColors, onBack: () -> Unit
                             when (tab) {
                                 "essentials" -> SmarterPrefs.toggleEssential(ctx, pkg)
                                 "hidden" -> SmarterPrefs.toggleHiddenApp(ctx, pkg)
+                                "pkgs" -> {
+                                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("pkg", "$shownName | $pkg"))
+                                    Toast.makeText(ctx, "Copied $pkg", Toast.LENGTH_SHORT).show()
+                                }
                                 else -> { renameTarget = pkg to label; renameInput = shownName }
                             }
                         }
@@ -349,11 +383,17 @@ private fun SmarterAppsSettingsView(colors: SmarterLcdColors, onBack: () -> Unit
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(shownName, color = colors.ink, fontFamily = LcdMono, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(shownName, color = colors.ink, fontFamily = LcdMono, fontSize = 13.sp)
+                        if (tab == "pkgs") {
+                            Text(pkg, color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp)
+                        }
+                    }
                     Text(
                         text = when (tab) {
                             "essentials" -> if (marked) "[ON HOME]" else "[ ]"
                             "hidden" -> if (marked) "[HIDDEN]" else "[ ]"
+                            "pkgs" -> "COPY"
                             else -> if (marked) "EDITED" else "EDIT"
                         },
                         color = if (marked) colors.ink else colors.muted,
