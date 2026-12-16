@@ -3,172 +3,597 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>QuestBlock v342 — SmarterPhone LCD Launcher Preview</title>
+<title>QuestBlock × SmarterPhone Retro LCD Theme & Blocker Preview</title>
 <style>
-  :root { --bg:#161a14; --ink:#b8c6a7; --muted:#7b886e; --border:#4a5543; }
-  * { box-sizing:border-box; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  body { margin:0; background:#0d0f0d; color:#e5ebe0; display:flex; flex-direction:column; align-items:center; padding:24px 12px; gap:18px; }
-  .controls { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; max-width:760px; }
-  .btn { background:#181c17; color:#d2dec8; border:1px solid #3c4638; padding:6px 12px; cursor:pointer; font-size:12px; letter-spacing:0.6px; }
-  .btn.active { background:#b8c6a7; color:#161a14; font-weight:bold; }
-  .phone { width:340px; min-height:680px; background:var(--bg); color:var(--ink); border:2px solid var(--border); padding:14px; display:flex; flex-direction:column; justify-content:space-between; transition:background .2s,color .2s; }
-  .pill { display:inline-block; background:var(--ink); color:var(--bg); padding:2px 8px; font-size:11px; font-weight:bold; letter-spacing:0.8px; }
-  .box { border:1px solid var(--border); padding:10px; }
-  .dotted { border-top:1px dotted var(--border); margin:10px 0; }
-  .row { display:flex; justify-content:space-between; align-items:center; }
-  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; border:1px solid var(--border); text-align:center; }
-  .cell { padding:7px 4px; border-right:1px solid var(--border); }
-  .cell:last-child { border-right:none; }
-  .kicker { font-size:9px; color:var(--muted); letter-spacing:1px; }
-  .val { font-size:13px; font-weight:bold; margin-top:2px; }
-  .dock { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; text-align:center; margin-top:8px; }
-  .glyph { width:28px; height:28px; border:1px solid var(--ink); margin:0 auto 5px; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:bold; }
-  .softkeys { border-top:1px solid var(--border); padding-top:8px; display:flex; justify-content:space-between; font-size:11px; font-weight:bold; }
-  .softkeys span { border-bottom:3px solid var(--ink); padding-bottom:3px; cursor:pointer; }
-  .keypad { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:10px; }
-  .key { border:1px solid var(--border); padding:10px 4px; text-align:center; cursor:pointer; }
-  .key small { display:block; font-size:8px; color:var(--muted); }
-  .swatches { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; }
-  .swatch { width:24px; height:24px; border:2px solid #444; cursor:pointer; }
-  .swatch.active { border-color:#fff; transform:scale(1.1); }
+  :root {
+    --bg: #161a14;
+    --surface: #1d221a;
+    --ink: #b8c6a7;
+    --muted: #7c8a6e;
+    --border: #4e5a46;
+  }
+  * { box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+  body {
+    margin: 0;
+    background: #0c0e0b;
+    color: #dfe6d8;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 14px 36px;
+    gap: 16px;
+  }
+  .header { text-align: center; max-width: 780px; }
+  .header h1 { margin: 0; font-size: 16px; letter-spacing: 1.4px; text-transform: uppercase; color: #e8f0e2; }
+  .header p { margin: 6px 0 0; font-size: 12px; color: #8f9e85; }
+
+  .workspace {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 22px;
+    width: 100%;
+    max-width: 920px;
+  }
+
+  .panel {
+    width: 340px;
+    background: #131612;
+    border: 1px solid #2c3428;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .panel-title { font-size: 10px; letter-spacing: 1.4px; color: #8c9c82; text-transform: uppercase; }
+
+  .tab-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ctrl-btn {
+    background: #1a1f18;
+    color: #cdd8c4;
+    border: 1px solid #394435;
+    padding: 8px 10px;
+    font-size: 11px;
+    letter-spacing: 0.8px;
+    cursor: pointer;
+    text-align: center;
+  }
+  .ctrl-btn.active { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: bold; }
+
+  .swatches { display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px; }
+  .swatch {
+    aspect-ratio: 1;
+    border: 1px solid #444;
+    padding: 2px;
+    cursor: pointer;
+    background: transparent;
+  }
+  .swatch span { display: block; width: 100%; height: 100%; }
+  .swatch.active { border: 2px solid #fff; }
+
+  .seg-row { display: flex; align-items: center; gap: 4px; }
+  .seg-step {
+    width: 24px; height: 24px; border: 1px solid #465240; background: #1a1f18; color: #dfe6d8;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; font-weight: bold; font-size: 13px;
+  }
+  .seg-bar { flex: 1; display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+  .seg-cell { height: 14px; border: 1px solid #465240; cursor: pointer; }
+  .seg-cell.on { background: var(--ink); border-color: var(--ink); }
+
+  /* Phone Frame */
+  .phone-bezel {
+    width: 362px;
+    background: #080a08;
+    border: 2px solid #2b3328;
+    padding: 10px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+  }
+  .phone {
+    width: 100%;
+    height: 700px;
+    background: var(--bg);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    transition: background .18s ease, color .18s ease, border-color .18s ease;
+  }
+  .phone-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+  .phone-body::-webkit-scrollbar { width: 3px; }
+  .phone-body::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .pill {
+    display: inline-block;
+    background: var(--ink);
+    color: var(--bg);
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 0.8px;
+  }
+  .badge {
+    border: 1px solid var(--border);
+    padding: 3px 8px;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 0.8px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .badge.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .box { border: 1px solid var(--border); padding: 10px; }
+  .dotted { border-top: 1px dotted var(--border); margin: 8px 0; }
+  .kicker { font-size: 9px; color: var(--muted); letter-spacing: 1.2px; text-transform: uppercase; }
+  .muted { color: var(--muted); font-size: 11px; }
+
+  .telemetry { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--border); text-align: center; }
+  .t-cell { padding: 7px 4px; border-right: 1px solid var(--border); cursor: pointer; }
+  .t-cell:last-child { border-right: none; }
+  .t-val { font-size: 13px; font-weight: bold; margin-top: 2px; }
+  .dots { display: flex; justify-content: center; gap: 3px; margin-top: 3px; }
+  .dots i { width: 3px; height: 3px; display: block; background: var(--muted); }
+  .dots i.on { background: var(--ink); }
+
+  .dock { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; margin-top: 4px; }
+  .glyph {
+    width: 30px; height: 30px; border: 1px solid var(--ink); margin: 0 auto 4px;
+    display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: bold;
+  }
+
+  .softkeys {
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+    margin-top: 8px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 0.9px;
+  }
+  .softkeys span { cursor: pointer; padding-bottom: 3px; border-bottom: 2px solid transparent; }
+  .softkeys span.active { border-bottom: 3px solid var(--ink); }
+
+  .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .key {
+    border: 1px solid var(--border);
+    padding: 8px 4px;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+  }
+  .key:active { background: var(--ink); color: var(--bg); }
+  .key b { display: block; font-size: 15px; }
+  .key small { display: block; font-size: 8px; color: var(--muted); }
+
+  .hold-btn {
+    border: 1px solid var(--ink);
+    padding: 12px;
+    text-align: center;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+    user-select: none;
+  }
+  .hold-fill {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+    background: var(--ink); opacity: 0.25; transition: width .08s linear;
+  }
+  .xp-bar { width: 100%; height: 8px; border: 1px solid var(--border); margin-top: 4px; }
+  .xp-fill { height: 100%; background: var(--ink); }
 </style>
 </head>
 <body>
-  <div style="text-align:center">
-    <div style="font-size:15px;font-weight:bold;letter-spacing:1px">QUESTBLOCK v342 · SMARTERPHONE LCD LAUNCHER</div>
-    <div style="font-size:11px;color:#93a189;margin-top:4px">Fun Limit Removed · 9 LCD Palettes · Code Gate · 12 Lock Screens · T9 Snake</div>
+  <div class="header">
+    <h1>QuestBlock × SmarterPhone Retro LCD Theme Preview</h1>
+    <p>Interactive concept mockup showing how the Retro LCD theme styles QuestBlock's Home, Blocker Gate, Strict Focus Pager, Quests, and Vault.</p>
   </div>
 
-  <div class="controls">
-    <button class="btn active" onclick="setScreen('home',this)">HOME</button>
-    <button class="btn" onclick="setScreen('gate',this)">CODE GATE</button>
-    <button class="btn" onclick="setScreen('lock',this)">LOCK SCREEN</button>
-    <button class="btn" onclick="toggleMode()">LIGHT / DARK</button>
-  </div>
-  <div class="swatches" id="swatches"></div>
+  <div class="workspace">
+    <!-- Controls Panel -->
+    <div class="panel">
+      <div>
+        <div class="panel-title">1. Preview Screen</div>
+        <div class="tab-grid" style="margin-top:8px">
+          <button class="ctrl-btn active" onclick="setView('home', this)">HOME / LAUNCHER</button>
+          <button class="ctrl-btn" onclick="setView('blocker', this)">BLOCKER GATE</button>
+          <button class="ctrl-btn" onclick="setView('focus', this)">STRICT FOCUS</button>
+          <button class="ctrl-btn" onclick="setView('quests', this)">QUESTS &amp; HABITS</button>
+          <button class="ctrl-btn" onclick="setView('vault', this)">VAULT RULES</button>
+          <button class="ctrl-btn" onclick="setView('lock', this)">LOCK SCREEN</button>
+        </div>
+      </div>
 
-  <div class="phone" id="phone"></div>
+      <div>
+        <div class="row">
+          <div class="panel-title">2. LCD Palette</div>
+          <div class="panel-title" id="palName" style="color:#dfe6d8">CLASSIC</div>
+        </div>
+        <div class="swatches" id="swatches" style="margin-top:8px"></div>
+      </div>
+
+      <div>
+        <div class="panel-title">3. Polarity</div>
+        <div class="row" style="margin-top:8px">
+          <button class="ctrl-btn" id="btnLight" style="flex:1" onclick="setDark(false)">LIGHT</button>
+          <button class="ctrl-btn active" id="btnDark" style="flex:1" onclick="setDark(true)">DARK</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="row"><div class="panel-title">4. Tint</div><div class="panel-title" id="tintVal">5</div></div>
+        <div class="seg-row" style="margin-top:6px">
+          <div class="seg-step" onclick="chgTint(-1)">-</div>
+          <div class="seg-bar" id="tintBar"></div>
+          <div class="seg-step" onclick="chgTint(1)">+</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="row"><div class="panel-title">5. Contrast</div><div class="panel-title" id="conVal">5</div></div>
+        <div class="seg-row" style="margin-top:6px">
+          <div class="seg-step" onclick="chgCon(-1)">-</div>
+          <div class="seg-bar" id="conBar"></div>
+          <div class="seg-step" onclick="chgCon(1)">+</div>
+        </div>
+      </div>
+
+      <div class="box" style="border-color:#2d3629;font-size:11px;line-height:1.5;color:#99a88e">
+        <b style="color:#dfe6d8">Blocker Merge Highlight:</b><br>
+        Switch to <b>BLOCKER GATE</b> to test the two-stage LCD Gate: first type the shown T9 code (free friction), then hold to spend Coins—with zero Fun Limit!
+      </div>
+    </div>
+
+    <!-- Live Phone Mockup -->
+    <div class="phone-bezel">
+      <div class="phone" id="phone"></div>
+    </div>
+  </div>
 
 <script>
 const PALETTES = [
-  {id:'classic', name:'Classic', lbg:'#a6b496', link:'#1c2319', dbg:'#161a14', dink:'#b8c6a7', sw:'#a6b496'},
-  {id:'amber',   name:'Amber',   lbg:'#d9a33a', link:'#231607', dbg:'#1f1406', dink:'#e5a93b', sw:'#d99a2e'},
-  {id:'teal',    name:'Teal',    lbg:'#7cb7ad', link:'#0e211e', dbg:'#0e1b19', dink:'#8cd3c7', sw:'#6ab5a9'},
-  {id:'slate',   name:'Slate',   lbg:'#9eaab8', link:'#141b24', dbg:'#12171e', dink:'#b7c5d6', sw:'#7e92a8'},
-  {id:'paper',   name:'Paper',   lbg:'#e3e1d8', link:'#161614', dbg:'#141413', dink:'#e6e4dc', sw:'#e3e1d8'},
-  {id:'emerald', name:'Emerald', lbg:'#7ec98e', link:'#0c2111', dbg:'#0b1a0e', dink:'#6be085', sw:'#39b563'},
-  {id:'indigo',  name:'Indigo',  lbg:'#8c94d6', link:'#13152e', dbg:'#101224', dink:'#a6aef0', sw:'#3b49c6'},
-  {id:'cobalt',  name:'Cobalt',  lbg:'#84b6e8', link:'#0e1d2e', dbg:'#0d1724', dink:'#8cc4ff', sw:'#4f93e6'},
-  {id:'bone',    name:'Bone',    lbg:'#d8d3c2', link:'#221f18', dbg:'#1c1a15', dink:'#e0dac8', sw:'#cfc8b4'},
+  {id:'classic', name:'Classic', lbg:[166,180,150], link:[28,35,25],   dbg:[22,26,20],  dink:[184,198,167], sw:'#a6b496'},
+  {id:'amber',   name:'Amber',   lbg:[217,163,58],  link:[35,22,7],    dbg:[31,20,6],   dink:[229,169,59],  sw:'#d99a2e'},
+  {id:'teal',    name:'Teal',    lbg:[124,183,173], link:[14,33,30],   dbg:[14,27,25],  dink:[140,211,199], sw:'#6ab5a9'},
+  {id:'slate',   name:'Slate',   lbg:[158,170,184], link:[20,27,36],   dbg:[18,23,30],  dink:[183,197,214], sw:'#7e92a8'},
+  {id:'paper',   name:'Paper',   lbg:[227,225,216], link:[22,22,20],   dbg:[20,20,19],  dink:[230,228,220], sw:'#e3e1d8'},
+  {id:'emerald', name:'Emerald', lbg:[126,201,142], link:[12,33,17],   dbg:[11,26,14],  dink:[107,224,133], sw:'#39b563'},
+  {id:'indigo',  name:'Indigo',  lbg:[140,148,214], link:[19,21,46],   dbg:[16,18,36],  dink:[166,174,240], sw:'#3b49c6'},
+  {id:'cobalt',  name:'Cobalt',  lbg:[132,182,232], link:[14,29,46],   dbg:[13,23,36],  dink:[140,196,255], sw:'#4f93e6'},
+  {id:'bone',    name:'Bone',    lbg:[216,211,194], link:[34,31,24],   dbg:[28,26,21],  dink:[224,218,200], sw:'#cfc8b4'},
 ];
-let pal = PALETTES[0], dark = true, screen = 'home', typed = '', code = '7893';
-let habits = [{t:'Read 10 pages',d:true},{t:'Solve 20 PYQs',d:false},{t:'Walk 20 min',d:false}];
 
-function applyTheme(){
+let pal = PALETTES[0], dark = true, tint = 5, contrast = 5, view = 'home';
+let blockerStage = 'code'; // 'code' -> 'coins' -> 'unlocked'
+let typed = '', targetCode = '7893', blocks = 3, holdPct = 0, holdTimer = null;
+let flip1 = false, flip2 = false;
+let habits = [
+  {t:'Read 15 pages', d:true},
+  {t:'Solve 20 Physics PYQs', d:false},
+  {t:'Evening walk 20m', d:false},
+];
+let rules = [
+  {name:'Instagram', mode:'BOTH', mins:'14m'},
+  {name:'YouTube',   mode:'COINS', mins:'22m'},
+  {name:'Reddit',    mode:'CODE', mins:'4m'},
+  {name:'Chrome',    mode:'CODE', mins:'9m'},
+];
+
+function lerp(a,b,t){ return a.map((v,i)=>Math.round(v + (b[i]-v)*t)); }
+function boost(c, amt){
+  const l = 0.299*c[0] + 0.587*c[1] + 0.114*c[2];
+  return c.map(v => Math.max(0, Math.min(255, Math.round(l + (v-l)*(1+amt)))));
+}
+function rgb(c, a=1){ return a<1 ? `rgba(${c[0]},${c[1]},${c[2]},${a})` : `rgb(${c[0]},${c[1]},${c[2]})`; }
+
+function applyColors(){
+  let bg = dark ? [...pal.dbg] : [...pal.lbg];
+  let ink = dark ? [...pal.dink] : [...pal.link];
+  const tf = (tint - 5) / 5;
+  const nBg = dark ? [20,20,20] : [210,210,204];
+  const nInk = dark ? [212,212,206] : [24,24,22];
+  bg = tf < 0 ? lerp(bg, nBg, -tf*0.65) : boost(bg, tf*0.35);
+  ink = tf < 0 ? lerp(ink, nInk, -tf*0.55) : boost(ink, tf*0.25);
+
+  const cf = (contrast - 5) / 5;
+  if (dark) bg = lerp(bg, [0,0,0], Math.max(0, cf*0.45));
+  else bg = lerp(bg, [255,255,255], Math.max(0, cf*0.22));
+  ink = cf < 0 ? lerp(ink, bg, -cf*0.32) : lerp(ink, dark ? [255,255,255] : [0,0,0], cf*0.35);
+
+  const muted = lerp(ink, bg, 0.38);
+  const border = lerp(ink, bg, contrast >= 7 ? 0.14 : 0.30);
   const r = document.documentElement.style;
-  r.setProperty('--bg', dark ? pal.dbg : pal.lbg);
-  r.setProperty('--ink', dark ? pal.dink : pal.link);
-  r.setProperty('--muted', dark ? pal.dink + '99' : pal.link + '99');
-  r.setProperty('--border', dark ? pal.dink + '66' : pal.link + '88');
-  render();
+  r.setProperty('--bg', rgb(bg));
+  r.setProperty('--ink', rgb(ink));
+  r.setProperty('--muted', rgb(muted));
+  r.setProperty('--border', rgb(border));
+  document.getElementById('palName').textContent = pal.name.toUpperCase();
+  document.getElementById('tintVal').textContent = tint;
+  document.getElementById('conVal').textContent = contrast;
+  renderBars();
+  renderPhone();
 }
-function toggleMode(){ dark = !dark; applyTheme(); }
-function setScreen(s, btn){
-  screen = s;
-  document.querySelectorAll('.controls .btn').forEach(b=>b.classList.remove('active'));
-  if(btn) btn.classList.add('active');
-  render();
-}
+
 function renderSwatches(){
-  const el = document.getElementById('swatches');
-  el.innerHTML = PALETTES.map(p=>`<div class="swatch ${p.id===pal.id?'active':''}" title="${p.name}" style="background:${p.sw}" onclick="pickPal('${p.id}')"></div>`).join('');
+  document.getElementById('swatches').innerHTML = PALETTES.map(p =>
+    `<div class="swatch ${p.id===pal.id?'active':''}" title="${p.name}" onclick="pickPal('${p.id}')"><span style="background:${p.sw}"></span></div>`
+  ).join('');
 }
-function pickPal(id){ pal = PALETTES.find(p=>p.id===id); renderSwatches(); applyTheme(); }
-function toggleHabit(i){ habits[i].d = !habits[i].d; render(); }
+function renderBars(){
+  document.getElementById('tintBar').innerHTML = Array.from({length:10}, (_,i) =>
+    `<div class="seg-cell ${i<tint?'on':''}" onclick="tint=${i+1};applyColors()"></div>`
+  ).join('');
+  document.getElementById('conBar').innerHTML = Array.from({length:10}, (_,i) =>
+    `<div class="seg-cell ${i<contrast?'on':''}" onclick="contrast=${i+1};applyColors()"></div>`
+  ).join('');
+}
+function pickPal(id){ pal = PALETTES.find(p=>p.id===id); renderSwatches(); applyColors(); }
+function setDark(d){
+  dark = d;
+  document.getElementById('btnDark').classList.toggle('active', dark);
+  document.getElementById('btnLight').classList.toggle('active', !dark);
+  applyColors();
+}
+function chgTint(d){ tint = Math.max(1, Math.min(10, tint+d)); applyColors(); }
+function chgCon(d){ contrast = Math.max(1, Math.min(10, contrast+d)); applyColors(); }
+function setView(v, btn){
+  view = v;
+  if(v === 'blocker'){ blockerStage = 'code'; typed = ''; holdPct = 0; }
+  document.querySelectorAll('.tab-grid .ctrl-btn').forEach(b=>b.classList.remove('active'));
+  if(btn) btn.classList.add('active');
+  renderPhone();
+}
+
+function toggleHabit(i){ habits[i].d = !habits[i].d; renderPhone(); }
+function cycleRule(i){
+  const order = ['CODE', 'COINS', 'BOTH'];
+  rules[i].mode = order[(order.indexOf(rules[i].mode)+1)%order.length];
+  renderPhone();
+}
 function tapKey(k){
   if(k==='CLR') typed='';
   else if(k==='DEL') typed=typed.slice(0,-1);
   else if(typed.length<4) typed+=k;
-  if(typed===code){ setTimeout(()=>{ alert('Code Gate passed! Launching app...'); typed=''; render(); }, 120); }
-  render();
+  if(typed===targetCode){
+    setTimeout(()=>{ blockerStage='coins'; typed=''; renderPhone(); }, 150);
+  }
+  renderPhone();
 }
-function render(){
+function startHold(){
+  if(holdTimer) return;
+  holdTimer = setInterval(()=>{
+    holdPct += 10;
+    const f = document.getElementById('holdFill');
+    if(f) f.style.width = holdPct + '%';
+    if(holdPct >= 100){
+      clearInterval(holdTimer); holdTimer = null;
+      blockerStage = 'unlocked';
+      renderPhone();
+    }
+  }, 60);
+}
+function stopHold(){
+  if(holdTimer){ clearInterval(holdTimer); holdTimer = null; }
+  if(holdPct < 100){
+    holdPct = 0;
+    const f = document.getElementById('holdFill');
+    if(f) f.style.width = '0%';
+  }
+}
+
+function navBar(active){
+  return `<div class="softkeys">
+    <span class="${active==='home'?'active':''}" onclick="setView('home')">HOME</span>
+    <span class="${active==='quests'?'active':''}" onclick="setView('quests')">HABITS</span>
+    <span class="${active==='focus'?'active':''}" onclick="setView('focus')">FOCUS</span>
+    <span class="${active==='vault'?'active':''}" onclick="setView('vault')">LOCKS</span>
+    <span class="${active==='blocker'?'active':''}" onclick="setView('blocker')">GATE</span>
+  </div>`;
+}
+
+function renderPhone(){
   const p = document.getElementById('phone');
-  if(screen==='home'){
-    const done = habits.filter(h=>h.d).length;
-    p.innerHTML = `
-      <div style="display:flex;flex-direction:column;gap:10px">
-        <div class="row"><span class="pill">Wed Dec 16</span><span style="font-size:11px">[||||] 92%</span></div>
-        <div class="grid3">
-          <div class="cell"><div class="kicker">CALCUTTA</div><div class="val">9:04p</div></div>
-          <div class="cell"><div class="kicker">HABITS</div><div class="val">${done}/${habits.length}</div></div>
-          <div class="cell"><div class="kicker">LONGEST BREAK</div><div class="val">2h 15m</div></div>
+  const done = habits.filter(h=>h.d).length;
+
+  if(view === 'home'){
+    p.innerHTML = `<div class="phone-body">
+      <div class="row"><span class="pill">Wed Dec 16</span><span style="font-size:11px">[||||] 92%</span></div>
+      <div class="telemetry">
+        <div class="t-cell"><div class="kicker">INDORE</div><div class="t-val">9:28p</div></div>
+        <div class="t-cell" onclick="flip1=!flip1;renderPhone()">
+          <div class="kicker">${flip1?'COINS':'HABITS'}</div>
+          <div class="t-val">${flip1?'85 PTS':done+'/'+habits.length}</div>
+          <div class="dots"><i class="${!flip1?'on':''}"></i><i class="${flip1?'on':''}"></i></div>
         </div>
-        <div class="box">
-          <div class="kicker">TODAY</div>
-          <div style="font-size:12px;margin-top:6px">10:00a  Physics Electrostatics</div>
-          <div class="dotted"></div>
-          <div class="row"><span class="kicker">HABITS</span><span class="kicker">${done} of ${habits.length}</span></div>
-          <div style="margin-top:6px;display:flex;flex-direction:column;gap:5px">
-            ${habits.map((h,i)=>`<div style="font-size:12px;cursor:pointer;opacity:${h.d?.65:1}" onclick="toggleHabit(${i})">${h.d?'[x]':'[ ]'} ${h.t}</div>`).join('')}
+        <div class="t-cell" onclick="flip2=!flip2;renderPhone()">
+          <div class="kicker">${flip2?'SCREEN TIME':'LONGEST BREAK'}</div>
+          <div class="t-val">${flip2?'1h 12m':'2h 40m'}</div>
+          <div class="dots"><i class="${!flip2?'on':''}"></i><i class="${flip2?'on':''}"></i></div>
+        </div>
+      </div>
+
+      <div class="box">
+        <div class="row"><span class="kicker">TODAY · QUESTBLOCK</span><span class="kicker">LVL 14 · 9D STREAK</span></div>
+        <div class="xp-bar"><div class="xp-fill" style="width:68%"></div></div>
+        <div class="dotted"></div>
+        <div class="row"><span class="kicker">HABITS</span><span class="kicker">${done} of ${habits.length}</span></div>
+        <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px">
+          ${habits.map((h,i)=>`<div style="font-size:12px;cursor:pointer;opacity:${h.d?.6:1}" onclick="toggleHabit(${i})">${h.d?'[x]':'[ ]'} ${h.t}</div>`).join('')}
+        </div>
+      </div>
+
+      <div class="dock">
+        <div><div class="glyph">CAM</div><div style="font-size:10px">Camera</div></div>
+        <div><div class="glyph">MSG</div><div style="font-size:10px">Messages</div></div>
+        <div><div class="glyph">TEL</div><div style="font-size:10px">Phone</div></div>
+        <div style="cursor:pointer" onclick="setView('focus')"><div class="glyph">FOC</div><div style="font-size:10px">Focus</div></div>
+      </div>
+    </div>${navBar('home')}`;
+  }
+  else if(view === 'blocker'){
+    if(blockerStage === 'code'){
+      const keys = [['1',''],['2','ABC'],['3','DEF'],['4','GHI'],['5','JKL'],['6','MNO'],['7','PQRS'],['8','TUV'],['9','WXYZ'],['CLR',''],['0',''],['DEL','']];
+      p.innerHTML = `<div class="phone-body" style="justify-content:space-between">
+        <div style="text-align:center;margin-top:6px">
+          <div class="row"><span class="pill">STEP 1 · CODE GATE</span><span class="kicker">NO FUN LIMIT</span></div>
+          <div class="glyph" style="width:36px;height:36px;margin-top:14px">IG</div>
+          <div style="font-size:16px;font-weight:bold;margin-top:4px">Instagram</div>
+          <div class="muted">14m today · Blocked app</div>
+        </div>
+        <div style="text-align:center">
+          <div class="kicker">TYPE THIS CODE TO CONTINUE</div>
+          <div style="margin:8px 0"><span class="pill" style="font-size:20px;padding:6px 14px;letter-spacing:3px">${targetCode.split('').join(' ')}</span></div>
+          <div style="display:flex;justify-content:center;gap:10px;margin-top:8px">
+            ${[0,1,2,3].map(i=>`<div style="width:32px;border-bottom:2px solid var(--ink);height:24px;font-size:18px;font-weight:bold">${typed[i]||''}</div>`).join('')}
           </div>
         </div>
-        <div class="dock">
-          <div><div class="glyph">CAM</div><div style="font-size:10px">Camera</div></div>
-          <div><div class="glyph">MSG</div><div style="font-size:10px">Messages</div></div>
-          <div><div class="glyph">TEL</div><div style="font-size:10px">Phone</div></div>
-          <div><div class="glyph">QB</div><div style="font-size:10px">QuestBlock</div></div>
-        </div>
-      </div>
-      <div class="softkeys">
-        <span onclick="setScreen('lock')">SETTINGS</span>
-        <span onclick="setScreen('gate')">QUESTS · FOCUS</span>
-        <span onclick="setScreen('gate')">APPS</span>
-      </div>`;
-  } else if(screen==='gate'){
-    const keys = [['1',''],['2','ABC'],['3','DEF'],['4','GHI'],['5','JKL'],['6','MNO'],['7','PQRS'],['8','TUV'],['9','WXYZ'],['CLR',''],['0',''],['DEL','']];
-    p.innerHTML = `
-      <div style="text-align:center;margin-top:16px">
-        <div class="glyph" style="width:36px;height:36px">APP</div>
-        <div style="font-size:17px;font-weight:bold;margin-top:6px">Instagram</div>
-        <div style="font-size:11px;color:var(--muted)">12m today</div>
-      </div>
-      <div style="text-align:center">
-        <div class="kicker">TYPE THIS CODE</div>
-        <div style="margin:10px 0"><span class="pill" style="font-size:20px;padding:6px 14px;letter-spacing:3px">${code.split('').join(' ')}</span></div>
-        <div style="display:flex;justify-content:center;gap:10px;margin-top:12px">
-          ${[0,1,2,3].map(i=>`<div style="width:34px;border-bottom:2px solid var(--ink);height:26px;font-size:18px;font-weight:bold">${typed[i]||''}</div>`).join('')}
-        </div>
-      </div>
-      <div>
         <div class="keypad">
           ${keys.map(([n,s])=>`<div class="key" onclick="tapKey('${n}')"><b>${n}</b><small>${s||'&nbsp;'}</small></div>`).join('')}
         </div>
-        <div class="softkeys" style="margin-top:10px"><span onclick="setScreen('home')">NOT NOW</span></div>
+      </div>
+      <div class="softkeys">
+        <span class="active" onclick="setView('home')">NOT NOW</span>
+        <span onclick="blockerStage='coins';renderPhone()">SKIP TO COIN STAGE &gt;</span>
       </div>`;
-  } else {
-    p.innerHTML = `
-      <div style="text-align:center;margin-top:34px">
-        <div style="font-size:11px;color:var(--muted)">Wed, Dec 16</div>
-        <div style="font-size:48px;font-weight:300;letter-spacing:2px">9:05</div>
+    } else if(blockerStage === 'coins'){
+      const mins = blocks * 5, cost = blocks * 5;
+      p.innerHTML = `<div class="phone-body" style="justify-content:space-between">
+        <div>
+          <div class="row"><span class="pill">STEP 2 · COIN UNLOCK</span><span class="kicker">85 PTS</span></div>
+          <div style="text-align:center;margin-top:22px">
+            <div class="glyph" style="width:42px;height:42px">IG</div>
+            <div style="font-size:18px;font-weight:bold;margin-top:8px">Instagram</div>
+            <div class="muted">14m today · Code passed</div>
+          </div>
+        </div>
+        <div class="box">
+          <div class="row"><span class="kicker">UNLOCK DURATION</span><span class="kicker">COST</span></div>
+          <div class="row" style="margin-top:10px">
+            <div class="row">
+              <span class="badge" onclick="blocks=Math.max(1,blocks-1);renderPhone()">-</span>
+              <b style="font-size:18px;min-width:56px;text-align:center">${mins}m</b>
+              <span class="badge" onclick="blocks=Math.min(12,blocks+1);renderPhone()">+</span>
+            </div>
+            <span class="pill">${cost} PTS</span>
+          </div>
+          <div class="dotted"></div>
+          <div class="muted">"Five focused minutes beat fifty scrolled ones."</div>
+        </div>
+        <div class="hold-btn" onmousedown="startHold()" onmouseup="stopHold()" onmouseleave="stopHold()" ontouchstart="startHold()" ontouchend="stopHold()">
+          <div class="hold-fill" id="holdFill"></div>
+          <span style="position:relative">HOLD TO UNLOCK (${cost} PTS)</span>
+        </div>
       </div>
-      <div style="margin:auto 0;text-align:center">
-        <svg viewBox="0 0 240 150" width="240" height="150" style="stroke:var(--ink);fill:none;stroke-width:2.5">
-          <rect x="12" y="12" width="216" height="126"/>
-          <rect x="28" y="28" width="184" height="62"/>
-          <circle cx="80" cy="59" r="16"/><circle cx="80" cy="59" r="7"/>
-          <circle cx="160" cy="59" r="16"/><circle cx="160" cy="59" r="7"/>
-          <rect x="104" y="48" width="32" height="22"/>
-          <path d="M50 138 L62 108 L178 108 L190 138"/>
-          <circle cx="86" cy="124" r="4"/><circle cx="154" cy="124" r="4"/>
-        </svg>
-        <div class="kicker" style="margin-top:10px">CASSETTE · ${pal.name.toUpperCase()} (${dark?'DARK':'LIGHT'})</div>
+      <div class="softkeys">
+        <span class="active" onclick="setView('home')">NOT NOW</span>
+        <span onclick="blockerStage='code';renderPhone()">&lt; BACK TO CODE</span>
+      </div>`;
+    } else {
+      p.innerHTML = `<div class="phone-body" style="justify-content:center;align-items:center;text-align:center;gap:14px">
+        <span class="pill">UNLOCKED · ${blocks*5} MIN</span>
+        <div style="font-size:20px;font-weight:bold">Instagram Ready</div>
+        <div class="muted">Timer runs in background. Zero Fun Limit cuts.</div>
+        <span class="badge on" style="padding:8px 16px" onclick="blockerStage='code';holdPct=0;renderPhone()">TEST GATE AGAIN</span>
+      </div>${navBar('blocker')}`;
+    }
+  }
+  else if(view === 'focus'){
+    p.innerHTML = `<div class="phone-body" style="justify-content:space-between">
+      <div class="row"><span class="pill">STRICT FOCUS · PAGER</span><span class="kicker">NO ESCAPE</span></div>
+      <div style="text-align:center;margin:24px 0">
+        <div class="kicker">TIME REMAINING</div>
+        <div style="font-size:52px;font-weight:bold;letter-spacing:2px;margin:6px 0">44:12</div>
+        <div class="muted">Physics Electrostatics · +35 PTS on finish</div>
       </div>
-      <div class="softkeys"><span onclick="setScreen('home')">BACK HOME</span><span>SET AS LOCK SCREEN</span></div>`;
+      <div class="box">
+        <div class="kicker">SUITCASE STUDY APPS (3 + DIALER)</div>
+        <div class="dock" style="margin-top:10px">
+          <div><div class="glyph">PDF</div><div style="font-size:10px">Notes</div></div>
+          <div><div class="glyph">YT</div><div style="font-size:10px">Lectures</div></div>
+          <div><div class="glyph">CAL</div><div style="font-size:10px">Calc</div></div>
+          <div><div class="glyph">TEL</div><div style="font-size:10px">Phone</div></div>
+        </div>
+      </div>
+      <div class="muted" style="text-align:center">Home, Recents, Settings &amp; Play Store snap back here until 00:00.</div>
+    </div>${navBar('focus')}`;
+  }
+  else if(view === 'quests'){
+    p.innerHTML = `<div class="phone-body">
+      <div class="row"><span class="pill">QUESTS &amp; HABITS</span><span class="kicker">85 PTS</span></div>
+      <div class="box">
+        <div class="kicker">DAILY HABITS (RESET AT DAWN)</div>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+          ${habits.map((h,i)=>`<div class="row" style="cursor:pointer" onclick="toggleHabit(${i})">
+            <span style="font-size:12px;opacity:${h.d?.6:1}">${h.d?'[x]':'[ ]'} ${h.t}</span>
+            <span class="kicker">+10 PTS</span>
+          </div>`).join('')}
+        </div>
+      </div>
+      <div class="box">
+        <div class="kicker">STUDY QUESTS</div>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;font-size:12px">
+          <div class="row"><span>[ ] Electrostatics Ch.1 (45m)</span><span class="pill">+25</span></div>
+          <div class="dotted"></div>
+          <div class="row"><span>[ ] Organic Chemistry Notes</span><span class="pill">+15</span></div>
+          <div class="dotted"></div>
+          <div class="row"><span>[x] Morning Attendance</span><span class="kicker">DONE</span></div>
+        </div>
+      </div>
+    </div>${navBar('quests')}`;
+  }
+  else if(view === 'vault'){
+    p.innerHTML = `<div class="phone-body">
+      <div class="row"><span class="pill">APP LOCKS · VAULT</span><span class="kicker">TAP MODE TO CYCLE</span></div>
+      <div class="box">
+        <div class="kicker">PER-APP FRICTION (FUN LIMIT REMOVED)</div>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+          ${rules.map((r,i)=>`<div class="row">
+            <div><div style="font-size:13px;font-weight:bold">${r.name}</div><div class="kicker">${r.mins} today</div></div>
+            <span class="badge ${r.mode==='BOTH'?'on':''}" onclick="cycleRule(${i})">${r.mode}</span>
+          </div>${i<rules.length-1?'<div class="dotted"></div>':''}`).join('')}
+        </div>
+      </div>
+      <div class="box">
+        <div class="kicker">MODES</div>
+        <div class="muted" style="margin-top:6px;line-height:1.5">
+          <b>CODE</b> = Free T9 friction only<br>
+          <b>COINS</b> = Hold-to-Unlock with PTS<br>
+          <b>BOTH</b> = Type T9 code first, then Coins
+        </div>
+      </div>
+    </div>${navBar('vault')}`;
+  }
+  else {
+    p.innerHTML = `<div class="phone-body" style="justify-content:space-between;align-items:center;text-align:center">
+      <div style="margin-top:24px">
+        <div class="muted">Wed, Dec 16</div>
+        <div style="font-size:48px;font-weight:300;letter-spacing:2px">9:28</div>
+      </div>
+      <svg viewBox="0 0 240 150" width="230" height="144" style="stroke:var(--ink);fill:none;stroke-width:2.5">
+        <rect x="12" y="12" width="216" height="126"/>
+        <rect x="28" y="28" width="184" height="62"/>
+        <circle cx="80" cy="59" r="16"/><circle cx="80" cy="59" r="7"/>
+        <circle cx="160" cy="59" r="16"/><circle cx="160" cy="59" r="7"/>
+        <rect x="104" y="48" width="32" height="22"/>
+        <path d="M50 138 L62 108 L178 108 L190 138"/>
+        <circle cx="86" cy="124" r="4"/><circle cx="154" cy="124" r="4"/>
+      </svg>
+      <div class="kicker">CASSETTE · ${pal.name.toUpperCase()} (${dark?'DARK':'LIGHT'})</div>
+    </div>
+    <div class="softkeys"><span class="active" onclick="setView('home')">HOME</span><span>SET AS LOCK SCREEN</span></div>`;
   }
 }
+
 renderSwatches();
-applyTheme();
+applyColors();
 </script>
 </body>
 </html>

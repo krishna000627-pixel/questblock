@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.krishna.questblock.data.SmarterLcdColors
-import kotlin.random.Random
+import kotlinx.coroutines.delay
 
 val LcdMono = FontFamily.Monospace
 
@@ -279,7 +279,6 @@ fun LcdPixelAppGlyph(
                 px(5, 4, 2, 3)
             }
             else -> {
-                // Crisp monochrome letter monogram inside a pixel frame
                 px(1, 1, 10, 1); px(1, 10, 10, 1); px(1, 2, 1, 8); px(10, 2, 1, 8)
                 px(4, 4, 4, 4)
             }
@@ -288,33 +287,47 @@ fun LcdPixelAppGlyph(
 }
 
 /**
- * SmarterPhone "TYPE THIS CODE" Mindful Friction Gate with authentic T9 numeric keypad.
- * Reusable in both LauncherActivity (before non-essential apps) and BlockActivity.
+ * Retro LCD Vault Blocker Gate:
+ * 1. Asks how many minutes you want (5m / 15m / 30m / 60m or -/+ 5m)
+ * 2. Calculates the exact Coins (PTS) cost
+ * 3. Displays that exact coin number and requires typing it on the T9 keypad to pay & unlock.
  */
 @Composable
-fun SmarterCodeGateView(
+fun SmarterCoinPayGateView(
     appLabel: String,
     appPkg: String,
     todayMinutes: Int,
-    codeLength: Int,
+    blocks: Int,
+    costCoins: Int,
+    playerCoins: Int,
+    surchargePct: Int,
+    paying: Boolean,
+    statusMsg: String?,
     colors: SmarterLcdColors,
-    onPassed: () -> Unit,
+    onChangeBlocks: (Int) -> Unit,
+    onConfirmPay: () -> Unit,
     onCancel: () -> Unit,
+    onOpenQuests: () -> Unit,
 ) {
-    val len = if (codeLength in listOf(4, 6, 8)) codeLength else 4
-    val targetCode = remember(appPkg, len) {
-        buildString { repeat(len) { append(Random.nextInt(0, 10)) } }
-    }
-    var typed by remember(targetCode) { mutableStateOf("") }
+    val targetStr = costCoins.coerceAtLeast(0).toString()
+    val canAfford = playerCoins >= costCoins
+    var typed by remember(targetStr) { mutableStateOf("") }
     var wrongFlash by remember { mutableStateOf(false) }
 
-    LaunchedEffect(typed) {
-        if (typed.length == len) {
-            if (typed == targetCode) {
-                onPassed()
+    LaunchedEffect(typed, targetStr, canAfford, paying) {
+        if (!paying && typed.length == targetStr.length && targetStr.isNotEmpty()) {
+            if (typed == targetStr) {
+                if (canAfford) {
+                    onConfirmPay()
+                } else {
+                    wrongFlash = true
+                    delay(300)
+                    typed = ""
+                    wrongFlash = false
+                }
             } else {
                 wrongFlash = true
-                kotlinx.coroutines.delay(220)
+                delay(240)
                 typed = ""
                 wrongFlash = false
             }
@@ -332,70 +345,116 @@ fun SmarterCodeGateView(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
-            .padding(horizontal = 18.dp, vertical = 20.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Top app identity + today's usage
+        // Top status bar: VAULT LOCK + Balance
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LcdInvertedPill("VAULT LOCK", colors)
+            Text(
+                text = "BAL: $playerCoins COINS",
+                color = colors.ink,
+                fontFamily = LcdMono,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        // App identity + today's usage
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(top = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            LcdPixelAppGlyph(label = appLabel, pkg = appPkg, colors = colors, modifier = Modifier.size(34.dp))
+            LcdPixelAppGlyph(label = appLabel, pkg = appPkg, colors = colors, modifier = Modifier.size(32.dp))
             Text(
                 text = appLabel,
                 color = colors.ink,
                 fontFamily = LcdMono,
                 fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${todayMinutes}m today",
-                color = colors.muted,
-                fontFamily = LcdMono,
-                fontSize = 12.sp,
-            )
-        }
-
-        // Center code prompt + underline slots
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = if (wrongFlash) "TRY AGAIN" else "TYPE THIS CODE",
+                text = "${todayMinutes}m today" + if (surchargePct > 0) " · +$surchargePct% routine" else "",
                 color = colors.muted,
                 fontFamily = LcdMono,
                 fontSize = 11.sp,
-                letterSpacing = 1.6.sp,
+            )
+        }
+
+        // Minutes selector -> Live calculated Coins
+        LcdFrameBox(colors = colors, padding = 10.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("HOW MANY MIN?", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
+                Text("${blocks * 5} MIN = $costCoins COINS", color = colors.ink, fontFamily = LcdMono, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LcdToggleBadge("-", false, colors, { if (blocks > 1) onChangeBlocks(blocks - 1) }, Modifier.width(36.dp).height(32.dp))
+                listOf(1 to "5m", 3 to "15m", 6 to "30m", 12 to "60m").forEach { (b, lbl) ->
+                    LcdToggleBadge(lbl, blocks == b, colors, { onChangeBlocks(b) }, Modifier.weight(1f).height(32.dp))
+                }
+                LcdToggleBadge("+", false, colors, { if (blocks < 24) onChangeBlocks(blocks + 1) }, Modifier.width(36.dp).height(32.dp))
+            }
+        }
+
+        // Type exact calculated coin number to pay
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val promptText = when {
+                paying -> "UNLOCKING..."
+                !statusMsg.isNullOrBlank() -> statusMsg.uppercase()
+                !canAfford -> "NEED $costCoins COINS (HAVE $playerCoins)"
+                wrongFlash -> "TYPE $targetStr TO PAY"
+                else -> "TYPE COIN AMOUNT TO PAY"
+            }
+            Text(
+                text = promptText,
+                color = colors.muted,
+                fontFamily = LcdMono,
+                fontSize = 11.sp,
+                letterSpacing = 1.2.sp,
+                textAlign = TextAlign.Center,
             )
             Box(
                 modifier = Modifier
                     .background(colors.pillBg)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 18.dp, vertical = 6.dp),
             ) {
                 Text(
-                    text = targetCode.toCharArray().joinToString(" "),
+                    text = targetStr.toCharArray().joinToString(" "),
                     color = colors.pillFg,
                     fontFamily = LcdMono,
-                    fontSize = if (len <= 4) 22.sp else 18.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.sp,
                 )
             }
-            Spacer(Modifier.height(6.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                for (i in 0 until len) {
+                for (i in targetStr.indices) {
                     val ch = typed.getOrNull(i)?.toString() ?: ""
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.width(if (len <= 4) 36.dp else 24.dp),
+                        modifier = Modifier.width(34.dp),
                     ) {
                         Text(
                             text = ch,
@@ -403,7 +462,7 @@ fun SmarterCodeGateView(
                             fontFamily = LcdMono,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.height(26.dp),
+                            modifier = Modifier.height(24.dp),
                         )
                         Box(
                             modifier = Modifier
@@ -416,27 +475,27 @@ fun SmarterCodeGateView(
             }
         }
 
-        // Bottom T9 keypad + NOT NOW soft-key
+        // T9 keypad + bottom soft keys
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             keys.forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     row.forEach { (num, sub) ->
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(50.dp)
+                                .height(46.dp)
                                 .border(1.dp, colors.border)
-                                .clickable {
+                                .clickable(enabled = !paying && canAfford) {
                                     when (num) {
                                         "CLR" -> typed = ""
                                         "DEL" -> if (typed.isNotEmpty()) typed = typed.dropLast(1)
-                                        else -> if (typed.length < len) typed += num
+                                        else -> if (typed.length < targetStr.length) typed += num
                                     }
                                 },
                             contentAlignment = Alignment.Center,
@@ -444,52 +503,37 @@ fun SmarterCodeGateView(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
                                     text = if (num == "DEL") "<X" else num,
-                                    color = colors.ink,
+                                    color = if (canAfford) colors.ink else colors.muted,
                                     fontFamily = LcdMono,
-                                    fontSize = if (num == "CLR" || num == "DEL") 13.sp else 17.sp,
+                                    fontSize = if (num == "CLR" || num == "DEL") 12.sp else 16.sp,
                                     fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
                                 )
                                 if (sub.isNotEmpty()) {
-                                    Text(
-                                        text = sub,
-                                        color = colors.muted,
-                                        fontFamily = LcdMono,
-                                        fontSize = 9.sp,
-                                        letterSpacing = 1.sp,
-                                    )
+                                    Text(sub, color = colors.muted, fontFamily = LcdMono, fontSize = 8.sp, letterSpacing = 0.8.sp)
                                 }
                             }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(colors.border),
-            )
+            Spacer(Modifier.height(4.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.Start,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(
-                    modifier = Modifier.clickable(onClick = onCancel).padding(vertical = 4.dp),
-                ) {
-                    Text(
-                        text = "NOT NOW",
-                        color = colors.ink,
-                        fontFamily = LcdMono,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp,
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Box(Modifier.width(56.dp).height(3.dp).background(colors.ink))
+                Column(modifier = Modifier.clickable(onClick = onCancel).padding(vertical = 2.dp)) {
+                    Text("NOT NOW", color = colors.ink, fontFamily = LcdMono, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Spacer(Modifier.height(2.dp))
+                    Box(Modifier.width(52.dp).height(3.dp).background(colors.ink))
+                }
+                if (!canAfford) {
+                    Column(modifier = Modifier.clickable(onClick = onOpenQuests).padding(vertical = 2.dp)) {
+                        Text("EARN COINS", color = colors.ink, fontFamily = LcdMono, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Box(Modifier.width(68.dp).height(3.dp).background(colors.ink))
+                    }
                 }
             }
         }

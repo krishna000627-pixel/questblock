@@ -15,6 +15,9 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.*
 import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -145,7 +148,59 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             } },
             snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
-                if (!strict) NavigationBar(
+                if (!strict && ShopTheme == "theme_ds_pocket") {
+                    val lcd = com.krishna.questblock.data.SmarterPrefs.resolveColors()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(lcd.bg)
+                            .navigationBarsPadding(),
+                    ) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(lcd.border))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            NAV_ITEMS.forEach { item ->
+                                val sel = activeTab == item.route
+                                val key = when (item.route) {
+                                    "home" -> "homeTab"
+                                    "quests" -> "questsTab"
+                                    "focus" -> "focusTab"
+                                    "vault" -> "vaultTab"
+                                    else -> "profileTab"
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .clickable {
+                                            if (!sel) com.krishna.questblock.util.Sounds.uiTab()
+                                            navController.goTab(item.route)
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        text = ThemeCopy.word(key, item.label).uppercase(),
+                                        color = if (sel) lcd.ink else lcd.muted,
+                                        fontFamily = LcdMono,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                        letterSpacing = 0.8.sp,
+                                        maxLines = 1,
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Box(
+                                        Modifier
+                                            .width(34.dp)
+                                            .height(3.dp)
+                                            .background(if (sel) lcd.ink else androidx.compose.ui.graphics.Color.Transparent),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (!strict) NavigationBar(
                     containerColor = if (com.krishna.questblock.data.Flags.get("theme_ux_v2") && !isHabitica) ColorCard else ColorSurface,
                     tonalElevation = if (com.krishna.questblock.data.Flags.get("theme_ux_v2")) 4.dp else 0.dp,
                     modifier = if (com.krishna.questblock.data.Flags.get("theme_ux_v2") && (FxOn || Fx2X.on)) {

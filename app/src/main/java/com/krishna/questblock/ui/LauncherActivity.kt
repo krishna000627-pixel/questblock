@@ -37,8 +37,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,9 +58,13 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.krishna.questblock.data.GameRepository
+import com.krishna.questblock.data.Player
 import com.krishna.questblock.data.SmarterLcdColors
 import com.krishna.questblock.data.SmarterPrefs
+import com.krishna.questblock.data.TaskEntity
 import com.krishna.questblock.data.UsageTracker
+import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -68,6 +72,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import javax.inject.Inject
 
 private data class LaunchableApp(
     val pkg: String,
@@ -81,15 +86,18 @@ private sealed class LauncherPage {
     data class Extras(val tool: String? = null) : LauncherPage()
     data object LockScreens : LauncherPage()
     data class Game(val id: String) : LauncherPage()
-    data class CodeGate(val app: LaunchableApp) : LauncherPage()
 }
 
 /**
- * SmarterPhone-inspired Monochrome LCD Android Home Launcher merged into QuestBlock.
- * Replaces QuestPhone as the default HOME screen while keeping QuestBlock's RPG, Focus,
- * Study Suite, and Blocker one tap away.
+ * 100% faithful SmarterPhone monochrome LCD Android Home Launcher, synced live with QuestBlock:
+ * - Header telemetry replaces STEPS with live COINS (tap to flip to STREAK)
+ * - Main box shows TODAY's Calendar + Top 3 live QuestBlock Quests
+ * - Exact 2-item bottom soft-key bar: SETTINGS (left) and APPS (right)
  */
+@AndroidEntryPoint
 class LauncherActivity : ComponentActivity() {
+    @Inject lateinit var repo: GameRepository
+
     private var page by mutableStateOf<LauncherPage>(LauncherPage.Home)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,12 +118,21 @@ class LauncherActivity : ComponentActivity() {
 
         setContent {
             val colors = SmarterPrefs.resolveColors()
+            val player by repo.player.collectAsState(initial = Player())
+            val tasks by repo.tasks.collectAsState(initial = emptyList())
+            val scope = rememberCoroutineScope()
+
             LaunchedEffect(SmarterPrefs.hideStatusBar, colors.isDark) {
                 applySystemBars()
             }
             LauncherRoot(
                 page = page,
                 colors = colors,
+                player = player,
+                tasks = tasks,
+                onCompleteQuest = { task ->
+                    if (!task.done) scope.launch { runCatching { repo.completeTask(task) } }
+                },
                 onNavigate = { page = it },
                 onOpenQuestBlock = { route -> openQuestBlockHub(route) },
                 onLaunchPkg = { pkg -> launchPackage(pkg) },
@@ -127,7 +144,6 @@ class LauncherActivity : ComponentActivity() {
         super.onResume()
         SmarterPrefs.ensureLoaded(this)
         applySystemBars()
-        // If Strict Focus is active, snap straight into QuestBlock's Focus screen
         if (StrictFocusGuard.strictNow(this)) {
             openQuestBlockHub("focus")
         }
@@ -178,6 +194,9 @@ class LauncherActivity : ComponentActivity() {
 private fun LauncherRoot(
     page: LauncherPage,
     colors: SmarterLcdColors,
+    player: Player,
+    tasks: List<TaskEntity>,
+    onCompleteQuest: (TaskEntity) -> Unit,
     onNavigate: (LauncherPage) -> Unit,
     onOpenQuestBlock: (String?) -> Unit,
     onLaunchPkg: (String) -> Unit,
@@ -200,6 +219,7 @@ private fun LauncherRoot(
             showGoodMorning && !dismissedMorning && page is LauncherPage.Home -> {
                 GoodMorningOverlay(
                     colors = colors,
+                    topQuests = tasks.take(3),
                     onContinue = {
                         SmarterPrefs.markGoodMorningSeen(ctx)
                         dismissedMorning = true
@@ -217,7 +237,10 @@ private fun LauncherRoot(
                 } else {
                     SmarterHomeScreen(
                         colors = colors,
+                        player = player,
+                        tasks = tasks,
                         allApps = allApps,
+                        onCompleteQuest = onCompleteQuest,
                         onOpenDrawer = { onNavigate(LauncherPage.Drawer) },
                         onOpenSettings = { sub -> onNavigate(LauncherPage.Settings(sub)) },
                         onOpenExtras = { tool -> onNavigate(LauncherPage.Extras(tool)) },
@@ -233,29 +256,10 @@ private fun LauncherRoot(
                     onBack = { onNavigate(LauncherPage.Home) },
                     onOpenExtras = { onNavigate(LauncherPage.Extras()) },
                     onPickApp = { app ->
-                        val isEssential = app.pkg in SmarterPrefs.essentials || app.pkg == ctx.packageName
-                        if (SmarterPrefs.codeGateEnabled && !isEssential) {
-                            onNavigate(LauncherPage.CodeGate(app))
-                        } else {
-                            onLaunchPkg(app.pkg)
-                            onNavigate(LauncherPage.Home)
-                        }
-                    },
-                )
-            }
-            page is LauncherPage.CodeGate -> {
-                val minsToday = remember(page.app.pkg) { readAppMinutesToday(ctx, page.app.pkg) }
-                SmarterCodeGateView(
-                    appLabel = page.app.label,
-                    appPkg = page.app.pkg,
-                    todayMinutes = minsToday,
-                    codeLength = SmarterPrefs.codeLength,
-                    colors = colors,
-                    onPassed = {
-                        onLaunchPkg(page.app.pkg)
+                        // Non-vault apps open directly; Vault apps are intercepted by BlockActivity
+                        onLaunchPkg(app.pkg)
                         onNavigate(LauncherPage.Home)
                     },
-                    onCancel = { onNavigate(LauncherPage.Home) },
                 )
             }
             page is LauncherPage.Settings -> {
@@ -292,7 +296,10 @@ private fun LauncherRoot(
 @Composable
 private fun SmarterHomeScreen(
     colors: SmarterLcdColors,
+    player: Player,
+    tasks: List<TaskEntity>,
     allApps: List<LaunchableApp>,
+    onCompleteQuest: (TaskEntity) -> Unit,
     onOpenDrawer: () -> Unit,
     onOpenSettings: (String?) -> Unit,
     onOpenExtras: (String?) -> Unit,
@@ -335,8 +342,8 @@ private fun SmarterHomeScreen(
         }
     }
 
-    val activeHabits = SmarterPrefs.habits.mapIndexedNotNull { idx, h -> if (h.isNotBlank()) idx to h else null }
-    val doneHabits = activeHabits.count { (idx, _) -> SmarterPrefs.isHabitDone(idx) }
+    val topQuests = remember(tasks) { tasks.take(3) }
+    val doneQuestsCount = topQuests.count { it.done }
 
     Column(
         modifier = Modifier
@@ -345,7 +352,7 @@ private fun SmarterHomeScreen(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Top bar: inverted date tag + battery indicator
+            // Top bar: inverted date pill + battery icon (exact SmarterPhone layout)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -355,7 +362,7 @@ private fun SmarterHomeScreen(
                 LcdBatteryIcon(percent = batteryPct, colors = colors)
             }
 
-            // 3-column telemetry bar
+            // 3-column telemetry bar: LOCAL TIME | COINS (replaces STEPS) | LONGEST BREAK / SCREEN TIME
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -363,7 +370,6 @@ private fun SmarterHomeScreen(
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Cell 1: Local Time
                 TelemetryCell(
                     title = cityTag,
                     value = timeLabel,
@@ -376,8 +382,8 @@ private fun SmarterHomeScreen(
                 if (SmarterPrefs.showStepsCell) {
                     Box(Modifier.width(1.dp).height(34.dp).background(colors.border))
                     TelemetryCell(
-                        title = if (col2Flip) "HABITS" else "QUESTBLOCK",
-                        value = if (col2Flip) "$doneHabits/${activeHabits.size.coerceAtLeast(1)}" else "RPG",
+                        title = if (col2Flip) "STREAK" else "COINS",
+                        value = if (col2Flip) "${player.streak}d" else "${player.coins}",
                         showDots = true,
                         flipped = col2Flip,
                         colors = colors,
@@ -399,7 +405,7 @@ private fun SmarterHomeScreen(
                 }
             }
 
-            // Dual Widget Box (up to 2 widgets from Calendar, Habits, Checklist, Notes)
+            // Main bordered widget box (TODAY + Top 3 QuestBlock Quests, exact SmarterPhone layout)
             if (SmarterPrefs.homeWidgets.isNotEmpty()) {
                 LcdFrameBox(colors = colors, padding = 12.dp) {
                     SmarterPrefs.homeWidgets.forEachIndexed { idx, wid ->
@@ -429,38 +435,51 @@ private fun SmarterHomeScreen(
                                 }
                             }
                             "habits" -> {
+                                // Synced live with QuestBlock's Top 3 Quests
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(
-                                        modifier = Modifier.fillMaxWidth().clickable { onOpenExtras("habits") },
+                                        modifier = Modifier.fillMaxWidth().clickable { onOpenQuestBlock("quests") },
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text("HABITS", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.2.sp)
-                                        if (activeHabits.isNotEmpty()) {
-                                            Text("$doneHabits of ${activeHabits.size}", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp)
+                                        Text("QUESTS", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.2.sp)
+                                        if (topQuests.isNotEmpty()) {
+                                            Text("$doneQuestsCount of ${topQuests.size}", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp)
                                         }
                                     }
-                                    if (activeHabits.isEmpty()) {
+                                    if (topQuests.isEmpty()) {
                                         Text(
-                                            "Add up to three habits",
+                                            "Add up to three quests",
                                             color = colors.muted,
                                             fontFamily = LcdMono,
                                             fontSize = 12.sp,
-                                            modifier = Modifier.clickable { onOpenExtras("habits") },
+                                            modifier = Modifier.clickable { onOpenQuestBlock("quests") },
                                         )
                                     } else {
-                                        activeHabits.forEach { (hIdx, hText) ->
-                                            val done = SmarterPrefs.isHabitDone(hIdx)
+                                        topQuests.forEach { q ->
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clickable { SmarterPrefs.toggleHabitDone(ctx, hIdx) }
+                                                    .clickable { onCompleteQuest(q) }
                                                     .padding(vertical = 2.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
-                                                Text(if (done) "[x]" else "[ ]", color = colors.ink, fontFamily = LcdMono, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                                Text(hText, color = if (done) colors.muted else colors.ink, fontFamily = LcdMono, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(
+                                                    text = if (q.done) "[x]" else "[ ]",
+                                                    color = colors.ink,
+                                                    fontFamily = LcdMono,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                                Text(
+                                                    text = q.title,
+                                                    color = if (q.done) colors.muted else colors.ink,
+                                                    fontFamily = LcdMono,
+                                                    fontSize = 13.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
                                             }
                                         }
                                     }
@@ -508,7 +527,7 @@ private fun SmarterHomeScreen(
                 }
             }
 
-            // Essentials dock (4 columns, long-press any icon to edit Essentials)
+            // Essentials dock (exact SmarterPhone icon row; long-press any icon to edit Essentials)
             Spacer(Modifier.height(4.dp))
             val dockRows = essentialApps.chunked(4)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -547,7 +566,7 @@ private fun SmarterHomeScreen(
             }
         }
 
-        // Bottom soft-key bar: SETTINGS | QUESTBLOCK | APPS
+        // Exact 2-item SmarterPhone bottom bar: SETTINGS (left) and APPS (right) ONLY
         Column {
             Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
             Spacer(Modifier.height(8.dp))
@@ -557,7 +576,6 @@ private fun SmarterHomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SoftKeyLabel("SETTINGS", colors) { onOpenSettings(null) }
-                SoftKeyLabel("QUESTS · FOCUS", colors) { onOpenQuestBlock(null) }
                 SoftKeyLabel("APPS", colors) { onOpenDrawer() }
             }
         }
@@ -621,7 +639,7 @@ private fun PagerHomeScreen(
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             LcdInvertedPill("PAGER MODE", colors)
-            LcdToggleBadge("EXIT", false, colors) { SmarterPrefs.setPager(ctx, false) }
+            LcdToggleBadge(label = "EXIT", active = false, colors = colors, onClick = { SmarterPrefs.setPager(ctx, false) })
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(dateStr, color = colors.muted, fontFamily = LcdMono, fontSize = 13.sp)
@@ -646,10 +664,10 @@ private fun PagerHomeScreen(
 @Composable
 private fun GoodMorningOverlay(
     colors: SmarterLcdColors,
+    topQuests: List<TaskEntity>,
     onContinue: () -> Unit,
 ) {
     val dateStr = remember { SimpleDateFormat("EEEE, MMM d", Locale.US).format(Date()) }
-    val habits = SmarterPrefs.habits.filter { it.isNotBlank() }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(20.dp),
@@ -658,16 +676,16 @@ private fun GoodMorningOverlay(
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             LcdInvertedPill("GOOD MORNING", colors)
             Text(dateStr, color = colors.ink, fontFamily = LcdMono, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("Start calm. Focus on what matters before opening feeds.", color = colors.muted, fontFamily = LcdMono, fontSize = 12.sp)
+            Text("Start calm. Focus on your top quests before opening feeds.", color = colors.muted, fontFamily = LcdMono, fontSize = 12.sp)
             Spacer(Modifier.height(8.dp))
             LcdFrameBox(colors) {
-                Text("TODAY'S HABITS", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
+                Text("TOP QUESTS", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
                 Spacer(Modifier.height(8.dp))
-                if (habits.isEmpty()) {
-                    Text("No habits set yet.", color = colors.muted, fontFamily = LcdMono, fontSize = 13.sp)
+                if (topQuests.isEmpty()) {
+                    Text("No quests planned yet.", color = colors.muted, fontFamily = LcdMono, fontSize = 13.sp)
                 } else {
-                    habits.forEach { h ->
-                        Text("[ ] $h", color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, modifier = Modifier.padding(vertical = 3.dp))
+                    topQuests.forEach { q ->
+                        Text("${if (q.done) "[x]" else "[ ]"} ${q.title}", color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, modifier = Modifier.padding(vertical = 3.dp))
                     }
                 }
             }
@@ -709,7 +727,6 @@ private fun SmarterDrawerScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        // Extras row pinned at top
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -724,7 +741,6 @@ private fun SmarterDrawerScreen(
         LcdDottedDivider(colors)
         Spacer(Modifier.height(6.dp))
 
-        // Main app list + right A-Z index rail
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
@@ -751,7 +767,6 @@ private fun SmarterDrawerScreen(
                 }
             }
 
-            // Right A-Z scrub column
             Column(
                 modifier = Modifier.width(20.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -774,7 +789,6 @@ private fun SmarterDrawerScreen(
         }
 
         Spacer(Modifier.height(8.dp))
-        // Bottom search bar + HOME back tap
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -798,7 +812,7 @@ private fun SmarterDrawerScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            LcdToggleBadge("HOME", false, colors, onBack, Modifier.height(40.dp))
+            LcdToggleBadge(label = "HOME", active = false, colors = colors, onClick = onBack, modifier = Modifier.height(40.dp))
         }
     }
 }
@@ -821,12 +835,6 @@ private fun loadInstalledApps(ctx: Context): List<LaunchableApp> {
 private fun startOfTodayMs(): Long = Calendar.getInstance().apply {
     set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
 }.timeInMillis
-
-private fun readAppMinutesToday(ctx: Context, pkg: String): Int {
-    if (!UsageTracker.hasAccess(ctx)) return 0
-    val res = UsageTracker.foreground(ctx, startOfTodayMs(), System.currentTimeMillis())
-    return ((res.perPkg[pkg] ?: 0L) / 60_000L).toInt()
-}
 
 private fun readTotalScreenMinutesToday(ctx: Context): Int {
     if (!UsageTracker.hasAccess(ctx)) return -1

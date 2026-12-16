@@ -96,6 +96,9 @@ private val DURATIONS = listOf(15, 25, 30, 45, 60, 90)
 
 @Composable
 fun FocusModeScreen(vm: FocusViewModel = hiltViewModel()) {
+    SmarterFocusPagerScreen(vm = vm)
+    return
+
     val player by vm.player.collectAsStateWithLifecycle()
     val tasks  by vm.tasks.collectAsStateWithLifecycle()
     val logs   by vm.logs.collectAsStateWithLifecycle()

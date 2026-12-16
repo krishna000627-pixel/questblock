@@ -373,16 +373,16 @@ private fun SmarterWidgetsSettingsView(colors: SmarterLcdColors, onBack: () -> U
             Spacer(Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Quests & coins", color = colors.ink, fontFamily = LcdMono, fontSize = 13.sp)
-                LcdToggleBadge(if (SmarterPrefs.showStepsCell) "SHOW" else "HIDE", SmarterPrefs.showStepsCell, colors) {
+                LcdToggleBadge(if (SmarterPrefs.showStepsCell) "SHOW" else "HIDE", SmarterPrefs.showStepsCell, colors, onClick = {
                     SmarterPrefs.setShowSteps(ctx, !SmarterPrefs.showStepsCell)
-                }
+                })
             }
             Spacer(Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Longest break & screen time", color = colors.ink, fontFamily = LcdMono, fontSize = 13.sp)
-                LcdToggleBadge(if (SmarterPrefs.showBreakCell) "SHOW" else "HIDE", SmarterPrefs.showBreakCell, colors) {
+                LcdToggleBadge(if (SmarterPrefs.showBreakCell) "SHOW" else "HIDE", SmarterPrefs.showBreakCell, colors, onClick = {
                     SmarterPrefs.setShowBreak(ctx, !SmarterPrefs.showBreakCell)
-                }
+                })
             }
         }
         LcdFrameBox(colors) {
@@ -421,9 +421,9 @@ private fun SmarterFocusSettingsView(colors: SmarterLcdColors, onBack: () -> Uni
         LcdFrameBox(colors) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Code before non-essential apps", color = colors.ink, fontFamily = LcdMono, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                LcdToggleBadge(if (SmarterPrefs.codeGateEnabled) "ON" else "OFF", SmarterPrefs.codeGateEnabled, colors) {
+                LcdToggleBadge(if (SmarterPrefs.codeGateEnabled) "ON" else "OFF", SmarterPrefs.codeGateEnabled, colors, onClick = {
                     SmarterPrefs.setCodeGate(ctx, !SmarterPrefs.codeGateEnabled)
-                }
+                })
             }
             Spacer(Modifier.height(6.dp))
             Text(
@@ -445,18 +445,18 @@ private fun SmarterFocusSettingsView(colors: SmarterLcdColors, onBack: () -> Uni
             Spacer(Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Code before Coin Unlock too", color = colors.ink, fontFamily = LcdMono, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                LcdToggleBadge(if (SmarterPrefs.codeBeforeBlocked) "ON" else "OFF", SmarterPrefs.codeBeforeBlocked, colors) {
+                LcdToggleBadge(if (SmarterPrefs.codeBeforeBlocked) "ON" else "OFF", SmarterPrefs.codeBeforeBlocked, colors, onClick = {
                     SmarterPrefs.setCodeBeforeBlockedApps(ctx, !SmarterPrefs.codeBeforeBlocked)
-                }
+                })
             }
             Spacer(Modifier.height(12.dp))
             LcdDottedDivider(colors)
             Spacer(Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Good morning screen", color = colors.ink, fontFamily = LcdMono, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                LcdToggleBadge(if (SmarterPrefs.goodMorningEnabled) "ON" else "OFF", SmarterPrefs.goodMorningEnabled, colors) {
+                LcdToggleBadge(if (SmarterPrefs.goodMorningEnabled) "ON" else "OFF", SmarterPrefs.goodMorningEnabled, colors, onClick = {
                     SmarterPrefs.setGoodMorning(ctx, !SmarterPrefs.goodMorningEnabled)
-                }
+                })
             }
             Spacer(Modifier.height(4.dp))
             Text("Your day at a glance first thing in the morning.", color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp)
@@ -472,9 +472,9 @@ private fun SmarterPagerSettingsView(colors: SmarterLcdColors, onBack: () -> Uni
         LcdFrameBox(colors) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Pager", color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp)
-                LcdToggleBadge(if (SmarterPrefs.pagerEnabled) "ON" else "OFF", SmarterPrefs.pagerEnabled, colors) {
+                LcdToggleBadge(if (SmarterPrefs.pagerEnabled) "ON" else "OFF", SmarterPrefs.pagerEnabled, colors, onClick = {
                     SmarterPrefs.setPager(ctx, !SmarterPrefs.pagerEnabled)
-                }
+                })
             }
             Spacer(Modifier.height(8.dp))
             Text(

@@ -273,26 +273,6 @@ fun BlockScreen(
         LaunchedEffect(Unit) { onHome() }
         return
     }
-    val smarterCtx = LocalContext.current
-    com.krishna.questblock.data.SmarterPrefs.ensureLoaded(smarterCtx)
-    var codeGateCleared by remember(pkg, nonce) { mutableStateOf(!com.krishna.questblock.data.SmarterPrefs.codeBeforeBlocked) }
-    if (!codeGateCleared) {
-        val gateLabel = remember(pkg) {
-            runCatching {
-                smarterCtx.packageManager.getApplicationLabel(smarterCtx.packageManager.getApplicationInfo(pkg, 0)).toString()
-            }.getOrDefault(pkg)
-        }
-        SmarterCodeGateView(
-            appLabel = gateLabel,
-            appPkg = pkg,
-            todayMinutes = 0,
-            codeLength = com.krishna.questblock.data.SmarterPrefs.codeLength,
-            colors = com.krishna.questblock.data.SmarterPrefs.resolveColors(),
-            onPassed = { codeGateCleared = true },
-            onCancel = onHome,
-        )
-        return
-    }
     val ctx = LocalContext.current
     val blocked by vm.blocked.collectAsStateWithLifecycle()
     val player by vm.player.collectAsStateWithLifecycle()
@@ -355,6 +335,50 @@ fun BlockScreen(
         }
     }
     val unlockLeftMs = if (unlockedUntil > nowMs) unlockedUntil - nowMs else 0L
+    var lcdStatus by remember(pkg, nonce) { mutableStateOf<String?>(null) }
+    if (unlockLeftMs == 0L) {
+        com.krishna.questblock.data.SmarterPrefs.ensureLoaded(ctx)
+        val todayMins = remember(pkg) {
+            if (!com.krishna.questblock.data.UsageTracker.hasAccess(ctx)) 0 else {
+                val cal = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                }
+                val res = com.krishna.questblock.data.UsageTracker.foreground(ctx, cal.timeInMillis, System.currentTimeMillis())
+                ((res.perPkg[pkg] ?: 0L) / 60_000L).toInt()
+            }
+        }
+        SmarterCoinPayGateView(
+            appLabel = label,
+            appPkg = pkg,
+            todayMinutes = todayMins,
+            blocks = blocks,
+            costCoins = cost,
+            playerCoins = player.coins,
+            surchargePct = vm.surcharge,
+            paying = paying,
+            statusMsg = lcdStatus,
+            colors = com.krishna.questblock.data.SmarterPrefs.resolveColors(),
+            onChangeBlocks = { blocks = it.coerceIn(1, 24) },
+            onConfirmPay = {
+                if (!paying) {
+                    paying = true
+                    lcdStatus = null
+                    vm.unlock(pkg, blocksNow) { res, err ->
+                        if (res.ok) {
+                            com.krishna.questblock.util.Sounds.unlock()
+                            onUnlocked()
+                        } else {
+                            paying = false
+                            lcdStatus = err ?: "Not enough coins"
+                        }
+                    }
+                }
+            },
+            onCancel = onHome,
+            onOpenQuests = onQuests,
+        )
+        return
+    }
 
     LaunchedEffect(isHolding) {
         if (isHolding) {

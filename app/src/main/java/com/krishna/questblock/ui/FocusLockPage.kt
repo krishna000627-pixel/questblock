@@ -24,6 +24,9 @@ import androidx.compose.ui.unit.dp
 /** v204: a Focus session is running and this app was not picked for it. No coins, no unlock: finish the session or go back. */
 @Composable
 fun FocusLockPage(pkg: String, onHome: () -> Unit, onQuests: () -> Unit) {
+    SmarterFocusLockPagerView(pkg = pkg, onReturnFocus = onQuests)
+    return
+
     val ctx = LocalContext.current
     val label = remember(pkg) {
         runCatching { ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
