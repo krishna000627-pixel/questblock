@@ -183,7 +183,7 @@ object SmarterPrefs {
     /** 0 = BOTH, 1 = C, 2 = F */
     var tempUnit by mutableIntStateOf(0)
     var extraTimeZone by mutableStateOf("")
-    var activeLockScreen by mutableStateOf("cassette")
+    var activeLockScreen by mutableStateOf("bonsai")
 
     // Habits (up to 3, reset each morning)
     var habits by mutableStateOf(listOf("", "", ""))
@@ -241,7 +241,7 @@ object SmarterPrefs {
         pagerEnabled = p.getBoolean("pager_enabled", false)
         tempUnit = p.getInt("temp_unit", 0).coerceIn(0, 2)
         extraTimeZone = p.getString("extra_tz", "").orEmpty()
-        activeLockScreen = p.getString("active_lock_screen", "cassette") ?: "cassette"
+        activeLockScreen = p.getString("active_lock_screen", "bonsai") ?: "cassette"
 
         habits = listOf(
             p.getString("habit_0", "").orEmpty(),

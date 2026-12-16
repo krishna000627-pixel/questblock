@@ -1363,7 +1363,7 @@ private fun ChessCheckersLcdGame(isChess: Boolean, colors: SmarterLcdColors, onB
             return out
         }
 
-        val kind = p.lowercaseChar()
+        val kind = Character.toLowerCase(p[0])
         fun slide(dirs: List<Pair<Int, Int>>) {
             for ((dr, dc) in dirs) {
                 var nr = r + dr; var nc = c + dc
@@ -1507,7 +1507,7 @@ private fun ChessCheckersLcdGame(isChess: Boolean, colors: SmarterLcdColors, onB
                                     val wPiece = isWhitePiece(piece)
                                     val drawColor = if (isSel) colors.pillFg else colors.ink
                                     if (isChess) {
-                                        val mask = CHESS_MASKS[piece[0].lowercaseChar()]
+                                        val mask = CHESS_MASKS[Character.toLowerCase(piece[0])]
                                         if (mask != null) {
                                             if (wPiece) {
                                                 // White piece: crisp badge outline + inner mask

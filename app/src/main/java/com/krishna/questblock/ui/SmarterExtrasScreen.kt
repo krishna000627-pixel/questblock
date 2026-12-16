@@ -1,5 +1,9 @@
 package com.krishna.questblock.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,11 +13,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +39,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.krishna.questblock.data.ChecklistItem
@@ -68,20 +76,6 @@ fun SmarterExtrasScreen(
         "converter" -> ConverterExtraView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
         "currency" -> CurrencyExtraView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
         else -> {
-            val allLocks = listOf(
-                Triple("plain", "Plain", "Just the color"),
-                Triple("grid", "Grid", "A striped sun over a floor of lines"),
-                Triple("skyline", "Skyline", "A city at night"),
-                Triple("hills", "Hills", "Rolling hills, low sun"),
-                Triple("moon", "Moon", "A full moon over a calm sea"),
-                Triple("rays", "Rays", "A rising sun"),
-                Triple("cassette", "Cassette", "A tape cassette"),
-                Triple("floppy", "Floppy", "A floppy disk"),
-                Triple("equaliser", "Equaliser", "A hi-fi level display"),
-                Triple("telly", "Telly", "A television test pattern"),
-                Triple("cubes", "Cubes", "Stacked cubes"),
-                Triple("globe", "Globe", "A wire globe"),
-            )
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -116,7 +110,7 @@ fun SmarterExtrasScreen(
                 val games = listOf(
                     Triple("snake", "Snake", "Keypad controls") to "INCLUDED",
                     Triple("bricks", "Bricks", "Ten walls, three lives") to "OWNED",
-                    Triple("pairs", "Pairs", "Find ten pairs") to "OWNED",
+                    Triple("pairs", "Pairs", "Find eight pairs") to "OWNED",
                     Triple("mines", "Mines", "Clear the board") to "OWNED",
                     Triple("raiders", "Raiders", "Ten waves, three lives") to "OWNED",
                     Triple("solitaire", "Solitaire", "The classic card game") to "OWNED",
@@ -165,8 +159,8 @@ fun SmarterExtrasScreen(
                 Spacer(Modifier.height(18.dp))
                 LcdInvertedPill(text = "LOCK SCREENS", colors = colors)
                 Spacer(Modifier.height(8.dp))
-                allLocks.forEachIndexed { idx, (id, name, sub) ->
-                    val onLock = SmarterPrefs.activeLockScreen == id
+                LOCK_SCREEN_ARTS.forEachIndexed { idx, art ->
+                    val onLock = SmarterPrefs.activeLockScreen == art.id
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -176,28 +170,28 @@ fun SmarterExtrasScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Canvas(modifier = Modifier.size(30.dp).border(1.dp, colors.ink)) {
-                                drawLockScreenArtCompose(id, colors.ink)
+                            Canvas(modifier = Modifier.size(34.dp).border(1.dp, colors.ink).padding(2.dp)) {
+                                drawLockScreenArtCompose(art.id, colors.ink)
                             }
                             Column {
-                                Text(name, color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text(sub, color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp)
+                                Text(art.title, color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                Text(art.subtitle, color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp)
                             }
                         }
                         if (onLock) {
                             LcdInvertedPill("ON LOCK SCREEN", colors)
                         } else {
-                            Text(if (id == "plain") "INCLUDED" else "OWNED", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 0.8.sp)
+                            Text(if (art.id == "plain") "INCLUDED" else "OWNED", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 0.8.sp)
                         }
                     }
-                    if (idx < allLocks.lastIndex) LcdDottedDivider(colors)
+                    if (idx < LOCK_SCREEN_ARTS.lastIndex) LcdDottedDivider(colors)
                 }
 
                 Spacer(Modifier.height(14.dp))
                 Box(
                     modifier = Modifier
                         .border(1.dp, colors.border)
-                        .clickable { android.widget.Toast.makeText(ctx, "All SmarterPhone extras included with QuestBlock", android.widget.Toast.LENGTH_SHORT).show() }
+                        .clickable { Toast.makeText(ctx, "All SmarterPhone extras included with QuestBlock", Toast.LENGTH_SHORT).show() }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
                     Text("RESTORE PURCHASES", color = colors.ink, fontFamily = LcdMono, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
@@ -214,6 +208,7 @@ fun SmarterExtrasScreen(
         }
     }
 }
+
 @Composable
 private fun ExtrasRow(
     title: String,
@@ -238,6 +233,7 @@ private fun ExtrasRow(
     }
 }
 
+// ── 1. HABITS EDITOR ──
 @Composable
 fun HabitsEditorView(
     colors: SmarterLcdColors,
@@ -264,19 +260,21 @@ fun HabitsEditorView(
                 fontFamily = LcdMono,
                 fontSize = 12.sp,
             )
-            Spacer(Modifier.height(20.dp))
-            HabitInputRow(1, "e.g. Read 10 pages", h0, colors) { h0 = it }
-            LcdDottedDivider(colors)
-            HabitInputRow(2, "e.g. Walk 20 minutes", h1, colors) { h1 = it }
-            LcdDottedDivider(colors)
-            HabitInputRow(3, "e.g. Call someone", h2, colors) { h2 = it }
-            LcdDottedDivider(colors)
+            Spacer(Modifier.height(16.dp))
+            LcdFrameBox(colors) {
+                HabitInputRow(1, "e.g. Read 10 pages", h0, colors) { h0 = it }
+                LcdDottedDivider(colors)
+                HabitInputRow(2, "e.g. Walk 20 minutes", h1, colors) { h1 = it }
+                LcdDottedDivider(colors)
+                HabitInputRow(3, "e.g. Call someone", h2, colors) { h2 = it }
+            }
         }
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.border)
+                .border(1.5.dp, colors.ink)
+                .background(colors.pillBg)
                 .clickable {
                     SmarterPrefs.saveHabits(ctx, h0, h1, h2)
                     onBack()
@@ -284,7 +282,7 @@ fun HabitsEditorView(
                 .padding(vertical = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text("DONE", color = colors.ink, fontFamily = LcdMono, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+            Text("DONE", color = colors.pillFg, fontFamily = LcdMono, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
         }
     }
 }
@@ -298,14 +296,14 @@ private fun HabitInputRow(
     onChange: (String) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("$num", color = colors.muted, fontFamily = LcdMono, fontSize = 13.sp)
+        LcdInvertedPill("$num", colors)
         Box(modifier = Modifier.weight(1f)) {
             if (value.isEmpty()) {
-                Text(placeholder, color = colors.muted, fontFamily = LcdMono, fontSize = 14.sp)
+                Text(placeholder, color = colors.muted, fontFamily = LcdMono, fontSize = 13.sp)
             }
             BasicTextField(
                 value = value,
@@ -319,6 +317,7 @@ private fun HabitInputRow(
     }
 }
 
+// ── 2. INSIGHTS (Visual LCD Bar Chart + Daily Budget) ──
 @Composable
 private fun InsightsExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -332,7 +331,7 @@ private fun InsightsExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
             res.perPkg.entries
                 .filter { it.value >= 60_000L && it.key != ctx.packageName }
                 .sortedByDescending { it.value }
-                .take(12)
+                .take(10)
                 .map { (pkg, ms) ->
                     val label = runCatching {
                         ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
@@ -342,6 +341,8 @@ private fun InsightsExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
         }
     }
     val totalMin = todayStats.sumOf { it.second }
+    val maxAppMin = (todayStats.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
+    val budgetMin = 120 // 2h daily target
 
     Column(
         modifier = Modifier
@@ -353,15 +354,34 @@ private fun InsightsExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
         LcdBackHeader(title = "Insights", colors = colors, onBack = onBack)
         Spacer(Modifier.height(10.dp))
         LcdFrameBox(colors) {
-            Text("TODAY'S SCREEN TIME", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
-            Spacer(Modifier.height(4.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("TODAY'S SCREEN TIME", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
+                LcdInvertedPill("${((totalMin.toFloat() / budgetMin) * 100).toInt()}% OF 2H", colors)
+            }
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = if (!hasUsage) "Grant Usage Access in Settings" else "${totalMin / 60}h ${totalMin % 60}m",
                 color = colors.ink,
                 fontFamily = LcdMono,
-                fontSize = 24.sp,
+                fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
             )
+            if (hasUsage) {
+                Spacer(Modifier.height(10.dp))
+                val segs = 16
+                val filled = ((totalMin.toFloat() / budgetMin) * segs).toInt().coerceIn(0, segs)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    for (i in 0 until segs) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(10.dp)
+                                .border(1.dp, colors.ink)
+                                .background(if (i < filled) colors.ink else Color.Transparent),
+                        )
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(14.dp))
         if (todayStats.isEmpty()) {
@@ -369,14 +389,17 @@ private fun InsightsExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
         } else {
             LcdFrameBox(colors) {
                 Text("TOP APPS TODAY", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 todayStats.forEachIndexed { idx, (label, mins) ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(label, color = colors.ink, fontFamily = LcdMono, fontSize = 13.sp)
-                        Text("${mins}m", color = colors.muted, fontFamily = LcdMono, fontSize = 13.sp)
+                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(label, color = colors.ink, fontFamily = LcdMono, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("${mins}m", color = colors.ink, fontFamily = LcdMono, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        val frac = (mins.toFloat() / maxAppMin).coerceIn(0.06f, 1f)
+                        Box(modifier = Modifier.fillMaxWidth().height(8.dp).border(1.dp, colors.border)) {
+                            Box(modifier = Modifier.fillMaxWidth(frac).fillMaxHeight().background(colors.ink))
+                        }
                     }
                     if (idx < todayStats.lastIndex) LcdDottedDivider(colors)
                 }
@@ -385,22 +408,28 @@ private fun InsightsExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
     }
 }
 
+// ── 3. CHECKLIST (Drawn 14.dp Square Checkboxes + Progress + Clear Done) ──
 @Composable
 private fun ChecklistExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
     val ctx = LocalContext.current
     var input by remember { mutableStateOf("") }
     val items = SmarterPrefs.checklist
+    val doneCount = items.count { it.done }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .padding(16.dp),
+        modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp),
     ) {
-        LcdBackHeader(title = "Checklist", colors = colors, onBack = onBack)
+        LcdBackHeader(
+            title = "Checklist",
+            colors = colors,
+            onBack = onBack,
+            trailing = {
+                if (items.isNotEmpty()) LcdInvertedPill("$doneCount/${items.size}", colors)
+            },
+        )
         Spacer(Modifier.height(10.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().border(1.dp, colors.border).padding(horizontal = 10.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().border(1.5.dp, colors.ink).padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -440,8 +469,19 @@ private fun ChecklistExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                        Text(if (item.done) "[x]" else "[ ]", color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text(item.text, color = if (item.done) colors.muted else colors.ink, fontFamily = LcdMono, fontSize = 14.sp)
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .border(1.5.dp, colors.ink)
+                                .background(if (item.done) colors.ink else Color.Transparent),
+                        )
+                        Text(
+                            text = item.text,
+                            color = if (item.done) colors.muted else colors.ink,
+                            fontFamily = LcdMono,
+                            fontSize = 14.sp,
+                            textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None,
+                        )
                     }
                     Text(
                         "DEL",
@@ -456,71 +496,147 @@ private fun ChecklistExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
                 if (idx < items.lastIndex) LcdDottedDivider(colors)
             }
         }
+        if (doneCount > 0) {
+            Spacer(Modifier.height(8.dp))
+            LcdToggleBadge(
+                label = "CLEAR $doneCount COMPLETED",
+                active = false,
+                colors = colors,
+                onClick = { SmarterPrefs.saveChecklist(ctx, items.filterNot { it.done }) },
+                modifier = Modifier.fillMaxWidth().height(42.dp),
+            )
+        }
     }
 }
 
+// ── 4. NOTES (Word/Char Count + Copy/Clear + Pocket Memo Frame) ──
 @Composable
 private fun NotesExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
     val ctx = LocalContext.current
     var text by remember { mutableStateOf(SmarterPrefs.notesText) }
+    val words = remember(text) { if (text.isBlank()) 0 else text.trim().split(Regex("\\s+")).size }
+    val lines = remember(text) { if (text.isEmpty()) 0 else text.count { it == '\n' } + 1 }
 
     Column(
         modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         LcdBackHeader(
             title = "Notes",
             colors = colors,
             onBack = { SmarterPrefs.saveNotes(ctx, text); onBack() },
             trailing = {
-                LcdToggleBadge("SAVE", true, colors, onClick = { SmarterPrefs.saveNotes(ctx, text) })
+                Text("${text.length}C · ${words}W · ${lines}L", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp)
             },
         )
-        Spacer(Modifier.height(10.dp))
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .border(1.dp, colors.border)
+                .fillMaxWidth()
+                .weight(1f)
+                .border(1.5.dp, colors.ink)
                 .padding(12.dp),
         ) {
             if (text.isEmpty()) Text("Plain memo pad...", color = colors.muted, fontFamily = LcdMono, fontSize = 14.sp)
             BasicTextField(
                 value = text,
                 onValueChange = { text = it; SmarterPrefs.saveNotes(ctx, it) },
-                textStyle = TextStyle(color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, lineHeight = 20.sp),
+                textStyle = TextStyle(color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, lineHeight = 22.sp),
                 cursorBrush = SolidColor(colors.ink),
                 modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LcdToggleBadge(
+                label = "COPY",
+                active = false,
+                colors = colors,
+                onClick = {
+                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("Notes", text))
+                    Toast.makeText(ctx, "Copied to clipboard", Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.weight(1f).height(42.dp),
+            )
+            LcdToggleBadge(
+                label = "CLEAR",
+                active = false,
+                colors = colors,
+                onClick = { text = ""; SmarterPrefs.saveNotes(ctx, "") },
+                modifier = Modifier.weight(1f).height(42.dp),
+            )
+            LcdToggleBadge(
+                label = "SAVE",
+                active = true,
+                colors = colors,
+                onClick = { SmarterPrefs.saveNotes(ctx, text); Toast.makeText(ctx, "Saved", Toast.LENGTH_SHORT).show() },
+                modifier = Modifier.weight(1f).height(42.dp),
             )
         }
     }
 }
 
+// ── 5. CALCULATOR (Double-Bezel Casio LCD + Expression Tape + Full 5x4 Keypad) ──
 @Composable
 private fun CalculatorExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
     var display by remember { mutableStateOf("0") }
+    var tape by remember { mutableStateOf("") }
     var acc by remember { mutableStateOf<Double?>(null) }
     var op by remember { mutableStateOf<String?>(null) }
     var fresh by remember { mutableStateOf(true) }
+    var lastAns by remember { mutableStateOf(0.0) }
+
+    fun fmt(v: Double): String {
+        if (v.isNaN() || v.isInfinite()) return "ERR"
+        return if (v % 1.0 == 0.0 && kotlin.math.abs(v) < 1e12) v.toLong().toString()
+        else "%.6f".format(v).trimEnd('0').trimEnd('.')
+    }
+
+    fun compute(a: Double, b: Double, oper: String): Double = when (oper) {
+        "+" -> a + b
+        "-" -> a - b
+        "*" -> a * b
+        "/" -> if (b == 0.0) Double.NaN else a / b
+        else -> b
+    }
 
     fun press(k: String) {
         when (k) {
-            "C" -> { display = "0"; acc = null; op = null; fresh = true }
+            "C" -> { display = "0"; tape = ""; acc = null; op = null; fresh = true }
             "DEL" -> { display = if (display.length > 1) display.dropLast(1) else "0" }
+            "+/-" -> {
+                val cur = display.toDoubleOrNull() ?: return
+                display = fmt(-cur)
+            }
+            "%" -> {
+                val cur = display.toDoubleOrNull() ?: return
+                display = fmt(cur / 100.0)
+                fresh = true
+            }
+            "ANS" -> {
+                display = fmt(lastAns)
+                fresh = false
+            }
             "+", "-", "*", "/" -> {
-                acc = display.toDoubleOrNull() ?: 0.0
+                val cur = display.toDoubleOrNull() ?: 0.0
+                if (acc != null && op != null && !fresh) {
+                    val res = compute(acc!!, cur, op!!)
+                    acc = res
+                    display = fmt(res)
+                } else {
+                    acc = cur
+                }
                 op = k
+                tape = "${fmt(acc!!)} $k"
                 fresh = true
             }
             "=" -> {
                 val a = acc ?: return
                 val b = display.toDoubleOrNull() ?: 0.0
-                val res = when (op) {
-                    "+" -> a + b
-                    "-" -> a - b
-                    "*" -> a * b
-                    "/" -> if (b == 0.0) 0.0 else a / b
-                    else -> b
-                }
-                display = if (res % 1.0 == 0.0) res.toLong().toString() else "%.4f".format(res).trimEnd('0').trimEnd('.')
+                val curOp = op ?: return
+                val res = compute(a, b, curOp)
+                tape = "${fmt(a)} $curOp ${fmt(b)} ="
+                display = fmt(res)
+                if (!res.isNaN()) lastAns = res
                 acc = null; op = null; fresh = true
             }
             "." -> {
@@ -535,53 +651,77 @@ private fun CalculatorExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
     }
 
     val rows = listOf(
-        listOf("C", "DEL", "/", "*"),
-        listOf("7", "8", "9", "-"),
-        listOf("4", "5", "6", "+"),
-        listOf("1", "2", "3", "="),
-        listOf("0", ".", "", ""),
+        listOf("C", "+/-", "%", "/"),
+        listOf("7", "8", "9", "*"),
+        listOf("4", "5", "6", "-"),
+        listOf("1", "2", "3", "+"),
+        listOf("0", ".", "DEL", "="),
     )
 
     Column(
         modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        LcdBackHeader(title = "Calculator", colors = colors, onBack = onBack)
-        LcdFrameBox(colors, padding = 16.dp) {
-            Text(op ?: "", color = colors.muted, fontFamily = LcdMono, fontSize = 12.sp)
-            Text(
-                text = display,
-                color = colors.ink,
-                fontFamily = LcdMono,
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.fillMaxWidth(),
-            )
+        LcdBackHeader(
+            title = "Calculator",
+            colors = colors,
+            onBack = onBack,
+            trailing = {
+                LcdToggleBadge("ANS", false, colors, onClick = { press("ANS") })
+            },
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(2.dp, colors.ink)
+                .padding(4.dp)
+                .border(1.dp, colors.border)
+                .padding(14.dp),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                Text(
+                    text = tape.ifEmpty { "READY" },
+                    color = colors.muted,
+                    fontFamily = LcdMono,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = display,
+                    color = colors.ink,
+                    fontFamily = LcdMono,
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             rows.forEach { r ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     r.forEach { k ->
-                        if (k.isEmpty()) {
-                            Spacer(Modifier.weight(1f))
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(54.dp)
-                                    .border(1.dp, colors.border)
-                                    .background(if (k == "=") colors.pillBg else colors.bg)
-                                    .clickable { press(k) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = k,
-                                    color = if (k == "=") colors.pillFg else colors.ink,
-                                    fontFamily = LcdMono,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
+                        val isEq = k == "="
+                        val isOp = k in listOf("/", "*", "-", "+", "C", "+/-", "%", "DEL")
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(54.dp)
+                                .border(if (isEq || isOp) 1.5.dp else 1.dp, if (isEq) colors.ink else colors.border)
+                                .background(if (isEq) colors.pillBg else if (isOp) colors.surface else colors.bg)
+                                .clickable { press(k) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = k,
+                                color = if (isEq) colors.pillFg else colors.ink,
+                                fontFamily = LcdMono,
+                                fontSize = if (k == "DEL" || k == "+/-") 13.sp else 18.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                     }
                 }
@@ -590,25 +730,49 @@ private fun CalculatorExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
     }
 }
 
+// ── 6. TIMER (16-Segment LCD Progress + Fine-Tune + Centisecond Stopwatch + Laps) ──
 @Composable
 private fun TimerExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
+    val ctx = LocalContext.current
     var modeStopwatch by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
+    var targetSeconds by remember { mutableLongStateOf(300L) }
     var seconds by remember { mutableLongStateOf(300L) }
+    var elapsedMs by remember { mutableLongStateOf(0L) }
+    var laps by remember { mutableStateOf<List<Long>>(emptyList()) }
 
     LaunchedEffect(running, modeStopwatch) {
-        while (running) {
-            delay(1000L)
-            if (modeStopwatch) {
-                seconds++
-            } else {
-                if (seconds > 0) seconds-- else running = false
+        if (modeStopwatch) {
+            var last = System.currentTimeMillis()
+            while (running) {
+                delay(50L)
+                val now = System.currentTimeMillis()
+                elapsedMs += (now - last)
+                last = now
+            }
+        } else {
+            while (running) {
+                delay(1000L)
+                if (seconds > 0) {
+                    seconds--
+                    if (seconds == 0L) {
+                        running = false
+                        Toast.makeText(ctx, "Timer finished", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    running = false
+                }
             }
         }
     }
 
-    val mm = seconds / 60
-    val ss = seconds % 60
+    fun fmtMs(ms: Long): String {
+        val totalSec = ms / 1000L
+        val mm = totalSec / 60L
+        val ss = totalSec % 60L
+        val cs = (ms % 1000L) / 10L
+        return "%02d:%02d.%02d".format(mm, ss, cs)
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp),
@@ -616,34 +780,80 @@ private fun TimerExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
     ) {
         LcdBackHeader(title = "Timer", colors = colors, onBack = onBack)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LcdToggleBadge("COUNTDOWN", !modeStopwatch, colors, { modeStopwatch = false; running = false; seconds = 300L }, Modifier.weight(1f).height(38.dp))
-            LcdToggleBadge("STOPWATCH", modeStopwatch, colors, { modeStopwatch = true; running = false; seconds = 0L }, Modifier.weight(1f).height(38.dp))
+            LcdToggleBadge("COUNTDOWN", !modeStopwatch, colors, { modeStopwatch = false; running = false }, Modifier.weight(1f).height(38.dp))
+            LcdToggleBadge("STOPWATCH", modeStopwatch, colors, { modeStopwatch = true; running = false }, Modifier.weight(1f).height(38.dp))
         }
-        LcdFrameBox(colors, padding = 24.dp) {
-            Text(
-                text = "%02d:%02d".format(mm, ss),
-                color = colors.ink,
-                fontFamily = LcdMono,
-                fontSize = 48.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
-            if (!modeStopwatch) {
-                Spacer(Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1, 5, 15, 25).forEach { m ->
-                        LcdToggleBadge("${m}M", seconds == m * 60L, colors, { running = false; seconds = m * 60L }, Modifier.weight(1f))
+
+        Box(
+            modifier = Modifier.fillMaxWidth().border(2.dp, colors.ink).padding(4.dp).border(1.dp, colors.border).padding(18.dp),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (!modeStopwatch) {
+                    val mm = seconds / 60L; val ss = seconds % 60L
+                    Text("%02d:%02d".format(mm, ss), color = colors.ink, fontFamily = LcdMono, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(12.dp))
+                    val segs = 16
+                    val ratio = if (targetSeconds > 0L) seconds.toFloat() / targetSeconds.toFloat() else 0f
+                    val filled = (ratio * segs).toInt().coerceIn(0, segs)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        for (i in 0 until segs) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(10.dp)
+                                    .border(1.dp, colors.ink)
+                                    .background(if (i < filled) colors.ink else Color.Transparent),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(1, 5, 15, 25, 45).forEach { m ->
+                            LcdToggleBadge("${m}M", targetSeconds == m * 60L && !running, colors, {
+                                running = false; targetSeconds = m * 60L; seconds = m * 60L
+                            }, Modifier.weight(1f))
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LcdToggleBadge("-1M", false, colors, { running = false; seconds = (seconds - 60L).coerceAtLeast(10L); targetSeconds = seconds }, Modifier.weight(1f))
+                        LcdToggleBadge("+30S", false, colors, { running = false; seconds += 30L; targetSeconds = maxOf(targetSeconds, seconds) }, Modifier.weight(1f))
+                        LcdToggleBadge("+1M", false, colors, { running = false; seconds += 60L; targetSeconds = maxOf(targetSeconds, seconds) }, Modifier.weight(1f))
+                    }
+                } else {
+                    Text(fmtMs(elapsedMs), color = colors.ink, fontFamily = LcdMono, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                    if (laps.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        LcdDottedDivider(colors)
+                        Spacer(Modifier.height(8.dp))
+                        Column(modifier = Modifier.fillMaxWidth().height(130.dp).verticalScroll(rememberScrollState())) {
+                            laps.forEachIndexed { idx, lMs ->
+                                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("LAP ${laps.size - idx}", color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp)
+                                    Text(fmtMs(lMs), color = colors.ink, fontFamily = LcdMono, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LcdToggleBadge(if (running) "PAUSE" else "START", running, colors, { running = !running }, Modifier.weight(1f).height(46.dp))
-            LcdToggleBadge("RESET", false, colors, { running = false; seconds = if (modeStopwatch) 0L else 300L }, Modifier.weight(1f).height(46.dp))
+            if (modeStopwatch) {
+                LcdToggleBadge("LAP", false, colors, { if (elapsedMs > 0L) laps = listOf(elapsedMs) + laps }, Modifier.weight(1f).height(46.dp))
+            }
+            LcdToggleBadge("RESET", false, colors, {
+                running = false
+                if (modeStopwatch) { elapsedMs = 0L; laps = emptyList() }
+                else { seconds = targetSeconds }
+            }, Modifier.weight(1f).height(46.dp))
         }
     }
 }
 
+// ── 7. DAYS (Quick Presets + Visual Countdown Progress) ──
 @Composable
 private fun DaysExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -685,104 +895,187 @@ private fun DaysExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
                     }
                 })
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        list.forEachIndexed { idx, item ->
-            val left = (item.targetEpochDay - todayEpochDay).coerceAtLeast(0L)
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(item.title, color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LcdInvertedPill("${left}D LEFT", colors)
-                    Text("DEL", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, modifier = Modifier.clickable {
-                        SmarterPrefs.saveDays(ctx, list.filterNot { it.id == item.id })
-                    })
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("7", "30", "90", "365").forEach { preset ->
+                    LcdToggleBadge("${preset}D", daysAhead == preset, colors, { daysAhead = preset }, Modifier.weight(1f))
                 }
             }
-            if (idx < list.lastIndex) LcdDottedDivider(colors)
+        }
+        Spacer(Modifier.height(12.dp))
+        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            if (list.isEmpty()) Text("No countdowns yet.", color = colors.muted, fontFamily = LcdMono, fontSize = 12.sp)
+            list.forEachIndexed { idx, item ->
+                val left = (item.targetEpochDay - todayEpochDay).coerceAtLeast(0L)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(item.title, color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LcdInvertedPill(if (left == 0L) "TODAY" else "${left}D LEFT", colors)
+                        Text("DEL", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, modifier = Modifier.clickable {
+                            SmarterPrefs.saveDays(ctx, list.filterNot { it.id == item.id })
+                        })
+                    }
+                }
+                if (idx < list.lastIndex) LcdDottedDivider(colors)
+            }
         }
     }
 }
 
+// ── 8. CONVERTER (Built-in LCD Keypad + 4 Categories) ──
 @Composable
 private fun ConverterExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
-    var mode by remember { mutableIntStateOf(0) } // 0=Temp, 1=Length, 2=Weight
+    var mode by remember { mutableIntStateOf(0) } // 0=Temp, 1=Length, 2=Weight, 3=Data
     var input by remember { mutableStateOf("25") }
     val v = input.toDoubleOrNull() ?: 0.0
-    val outText = when (mode) {
-        0 -> "${"%.1f".format(v)} C = ${"%.1f".format(v * 9.0 / 5.0 + 32.0)} F\n${"%.1f".format(v)} F = ${"%.1f".format((v - 32.0) * 5.0 / 9.0)} C"
-        1 -> "${"%.2f".format(v)} km = ${"%.2f".format(v * 0.621371)} mi\n${"%.2f".format(v)} cm = ${"%.2f".format(v / 2.54)} in"
-        else -> "${"%.2f".format(v)} kg = ${"%.2f".format(v * 2.20462)} lb\n${"%.2f".format(v)} lb = ${"%.2f".format(v / 2.20462)} kg"
+    val outLines = when (mode) {
+        0 -> listOf(
+            "${"%.1f".format(v)} C  ->  ${"%.1f".format(v * 9.0 / 5.0 + 32.0)} F",
+            "${"%.1f".format(v)} F  ->  ${"%.1f".format((v - 32.0) * 5.0 / 9.0)} C",
+            "${"%.1f".format(v)} C  ->  ${"%.2f".format(v + 273.15)} K",
+        )
+        1 -> listOf(
+            "${"%.2f".format(v)} km ->  ${"%.2f".format(v * 0.621371)} mi",
+            "${"%.2f".format(v)} m  ->  ${"%.2f".format(v * 3.28084)} ft",
+            "${"%.2f".format(v)} cm ->  ${"%.2f".format(v / 2.54)} in",
+        )
+        2 -> listOf(
+            "${"%.2f".format(v)} kg ->  ${"%.2f".format(v * 2.20462)} lb",
+            "${"%.2f".format(v)} lb ->  ${"%.2f".format(v / 2.20462)} kg",
+            "${"%.2f".format(v)} g  ->  ${"%.2f".format(v / 28.3495)} oz",
+        )
+        else -> listOf(
+            "${"%.2f".format(v)} GB ->  ${"%.0f".format(v * 1024)} MB",
+            "${"%.2f".format(v)} MB ->  ${"%.3f".format(v / 1024)} GB",
+            "${"%.2f".format(v)} TB ->  ${"%.0f".format(v * 1024)} GB",
+        )
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
         LcdBackHeader(title = "Converter", colors = colors, onBack = onBack)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LcdToggleBadge("TEMP", mode == 0, colors, { mode = 0 }, Modifier.weight(1f))
-            LcdToggleBadge("LENGTH", mode == 1, colors, { mode = 1 }, Modifier.weight(1f))
-            LcdToggleBadge("WEIGHT", mode == 2, colors, { mode = 2 }, Modifier.weight(1f))
-        }
-        LcdFrameBox(colors) {
-            Text("VALUE", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp)
-            Spacer(Modifier.height(6.dp))
-            BasicTextField(
-                value = input,
-                onValueChange = { input = it.filter { c -> c.isDigit() || c == '.' || c == '-' }.take(10) },
-                singleLine = true,
-                textStyle = TextStyle(color = colors.ink, fontFamily = LcdMono, fontSize = 24.sp, fontWeight = FontWeight.Bold),
-                cursorBrush = SolidColor(colors.ink),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        LcdFrameBox(colors) {
-            Text(outText, color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, lineHeight = 22.sp)
-        }
-    }
-}
-
-
-@Composable
-private fun CurrencyExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
-    val pairs = listOf(
-        "USD -> INR" to 84.8,
-        "EUR -> INR" to 89.2,
-        "GBP -> INR" to 107.4,
-        "JPY -> INR" to 0.55,
-    )
-    var pairIdx by remember { mutableIntStateOf(0) }
-    var amountStr by remember { mutableStateOf("10") }
-    val amount = amountStr.toDoubleOrNull() ?: 0.0
-    val (label, rate) = pairs[pairIdx]
-    val result = "%.2f".format(amount * rate)
-
-    Column(
-        modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        LcdBackHeader(title = "Currency", colors = colors, onBack = onBack)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            pairs.forEachIndexed { idx, (pLabel, _) ->
-                LcdToggleBadge(pLabel.substringBefore(" "), pairIdx == idx, colors, { pairIdx = idx }, Modifier.weight(1f).height(34.dp))
+            listOf("TEMP", "LENGTH", "WEIGHT", "DATA").forEachIndexed { idx, lbl ->
+                LcdToggleBadge(lbl, mode == idx, colors, { mode = idx }, Modifier.weight(1f))
             }
         }
         LcdFrameBox(colors) {
-            Text(label, color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp)
-            Spacer(Modifier.height(6.dp))
-            BasicTextField(
-                value = amountStr,
-                onValueChange = { if (it.length <= 10) amountStr = it },
-                singleLine = true,
-                textStyle = TextStyle(color = colors.ink, fontFamily = LcdMono, fontSize = 22.sp, fontWeight = FontWeight.Bold),
-                cursorBrush = SolidColor(colors.ink),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Text("INPUT: $input", color = colors.ink, fontFamily = LcdMono, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             LcdDottedDivider(colors)
             Spacer(Modifier.height(8.dp))
-            Text("= $result INR", color = colors.ink, fontFamily = LcdMono, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            outLines.forEach { line ->
+                Text(line, color = colors.ink, fontFamily = LcdMono, fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp))
+            }
+        }
+        LcdNumericKeypad(
+            colors = colors,
+            onKey = { k ->
+                input = when (k) {
+                    "C" -> "0"
+                    "DEL" -> if (input.length > 1) input.dropLast(1) else "0"
+                    "." -> if ('.' in input) input else "$input."
+                    else -> if (input == "0") k else (input + k).take(10)
+                }
+            },
+        )
+    }
+}
+
+// ── 9. CURRENCY (Built-in LCD Keypad + 6 Currencies + Swap) ──
+@Composable
+private fun CurrencyExtraView(colors: SmarterLcdColors, onBack: () -> Unit) {
+    // Base rates relative to 1 USD
+    val rates = listOf(
+        "INR" to 84.8,
+        "USD" to 1.0,
+        "EUR" to 0.95,
+        "GBP" to 0.79,
+        "JPY" to 154.0,
+        "AED" to 3.67,
+    )
+    var fromIdx by remember { mutableIntStateOf(1) } // USD
+    var toIdx by remember { mutableIntStateOf(0) } // INR
+    var amountStr by remember { mutableStateOf("10") }
+
+    val amount = amountStr.toDoubleOrNull() ?: 0.0
+    val (fromCode, fromPerUsd) = rates[fromIdx]
+    val (toCode, toPerUsd) = rates[toIdx]
+    val converted = (amount / fromPerUsd) * toPerUsd
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(colors.bg).padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        LcdBackHeader(
+            title = "Currency",
+            colors = colors,
+            onBack = onBack,
+            trailing = {
+                LcdToggleBadge("SWAP", false, colors, { val t = fromIdx; fromIdx = toIdx; toIdx = t })
+            },
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("FROM", color = colors.muted, fontFamily = LcdMono, fontSize = 9.sp, letterSpacing = 1.sp)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                rates.forEachIndexed { idx, (code, _) ->
+                    LcdToggleBadge(code, fromIdx == idx, colors, { fromIdx = idx }, Modifier.weight(1f))
+                }
+            }
+            Text("TO", color = colors.muted, fontFamily = LcdMono, fontSize = 9.sp, letterSpacing = 1.sp)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                rates.forEachIndexed { idx, (code, _) ->
+                    LcdToggleBadge(code, toIdx == idx, colors, { toIdx = idx }, Modifier.weight(1f))
+                }
+            }
+        }
+        LcdFrameBox(colors) {
+            Text("$amountStr $fromCode", color = colors.muted, fontFamily = LcdMono, fontSize = 14.sp)
+            Spacer(Modifier.height(4.dp))
+            Text("= ${"%.2f".format(converted)} $toCode", color = colors.ink, fontFamily = LcdMono, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        }
+        LcdNumericKeypad(
+            colors = colors,
+            onKey = { k ->
+                amountStr = when (k) {
+                    "C" -> "0"
+                    "DEL" -> if (amountStr.length > 1) amountStr.dropLast(1) else "0"
+                    "." -> if ('.' in amountStr) amountStr else "$amountStr."
+                    else -> if (amountStr == "0") k else (amountStr + k).take(10)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun LcdNumericKeypad(colors: SmarterLcdColors, onKey: (String) -> Unit) {
+    val rows = listOf(
+        listOf("7", "8", "9"),
+        listOf("4", "5", "6"),
+        listOf("1", "2", "3"),
+        listOf(".", "0", "DEL"),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        rows.forEach { r ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                r.forEach { k ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .border(1.dp, colors.border)
+                            .background(if (k == "DEL") colors.surface else colors.bg)
+                            .clickable { onKey(k) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(k, color = colors.ink, fontFamily = LcdMono, fontSize = if (k == "DEL") 12.sp else 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
     }
 }
