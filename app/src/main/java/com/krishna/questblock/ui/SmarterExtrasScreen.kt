@@ -1,5 +1,6 @@
 package com.krishna.questblock.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -141,10 +143,10 @@ fun SmarterExtrasScreen(
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             Box(
-                                modifier = Modifier.size(26.dp).border(1.5.dp, colors.ink).background(p.swatch),
+                                modifier = Modifier.size(26.dp).border(1.5.dp, colors.ink).background(Color(p.swatchHex)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Box(Modifier.size(10.dp).background(p.lightInk))
+                                Box(Modifier.size(10.dp).background(Color(p.lightInk)))
                             }
                             Column {
                                 Text(p.name, color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -174,8 +176,8 @@ fun SmarterExtrasScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Box(modifier = Modifier.size(28.dp).border(1.dp, colors.ink), contentAlignment = Alignment.Center) {
-                                Text(name.take(2).uppercase(), color = colors.ink, fontFamily = LcdMono, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Canvas(modifier = Modifier.size(30.dp).border(1.dp, colors.ink)) {
+                                drawLockScreenArtCompose(id, colors.ink)
                             }
                             Column {
                                 Text(name, color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp, fontWeight = FontWeight.Medium)

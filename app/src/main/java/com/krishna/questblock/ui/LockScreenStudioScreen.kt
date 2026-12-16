@@ -289,7 +289,7 @@ private fun LockScreenDetailView(
     }
 }
 
-private fun DrawScope.drawLockScreenArtCompose(artId: String, ink: Color) {
+fun DrawScope.drawLockScreenArtCompose(artId: String, ink: Color) {
     val w = size.width
     val h = size.height
     val strokeW = (size.minDimension * 0.022f).coerceIn(1.2f, 4f)
