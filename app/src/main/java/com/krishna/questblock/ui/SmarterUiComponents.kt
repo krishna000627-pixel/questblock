@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import com.krishna.questblock.data.SmarterPrefs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -882,23 +883,52 @@ private fun SmarterT9Keypad(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = key,
-                                color = colors.ink,
-                                fontFamily = LcdMono,
-                                fontSize = if (isAction) 13.sp else 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = if (isAction) 1.sp else 0.sp,
-                            )
-                            if (sub.isNotEmpty()) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            if (isAction) {
+                                Canvas(modifier = Modifier.size(16.dp)) {
+                                    val u = size.minDimension / 12f
+                                    fun px(x: Int, y: Int, w: Int = 1, h: Int = 1) {
+                                        drawRect(colors.ink, Offset(x * u, y * u), Size(w * u, h * u))
+                                    }
+                                    if (key == "DLT") {
+                                        // Pixel backspace tag: pointed left arrow + X
+                                        px(4, 2, 7, 1); px(4, 9, 7, 1); px(10, 3, 1, 6)
+                                        px(3, 3, 1, 1); px(2, 4, 1, 1); px(1, 5, 1, 2); px(2, 7, 1, 1); px(3, 8, 1, 1)
+                                        px(6, 4, 1, 1); px(8, 4, 1, 1); px(7, 5, 1, 2); px(6, 7, 1, 1); px(8, 7, 1, 1)
+                                    } else {
+                                        // Pixel clear/reset: framed X
+                                        px(2, 2, 8, 1); px(2, 9, 8, 1); px(2, 3, 1, 6); px(9, 3, 1, 6)
+                                        px(4, 4, 1, 1); px(7, 4, 1, 1); px(5, 5, 2, 2); px(4, 7, 1, 1); px(7, 7, 1, 1)
+                                    }
+                                }
                                 Text(
-                                    text = sub,
+                                    text = key,
                                     color = colors.muted,
                                     fontFamily = LcdMono,
-                                    fontSize = 7.sp,
-                                    letterSpacing = 0.8.sp,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.9.sp,
                                 )
+                            } else {
+                                Text(
+                                    text = key,
+                                    color = colors.ink,
+                                    fontFamily = LcdMono,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                if (sub.isNotEmpty()) {
+                                    Text(
+                                        text = sub,
+                                        color = colors.muted,
+                                        fontFamily = LcdMono,
+                                        fontSize = 7.sp,
+                                        letterSpacing = 0.8.sp,
+                                    )
+                                }
                             }
                         }
                     }

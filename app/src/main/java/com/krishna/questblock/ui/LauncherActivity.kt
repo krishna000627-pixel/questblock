@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -228,7 +229,6 @@ private fun LauncherRoot(
     onNavigate: (LauncherPage) -> Unit,
     onOpenQuestBlock: (String?) -> Unit,
     onLaunchPkg: (String) -> Unit,
-    onLongPressApp: (LaunchableApp) -> Unit,
 ) {
     val ctx = LocalContext.current
     val allApps = remember { loadInstalledApps(ctx) }
@@ -365,6 +365,7 @@ private fun SmarterHomeScreen(
     onOpenExtras: (String?) -> Unit,
     onOpenQuestBlock: (String?) -> Unit,
     onLaunchPkg: (String) -> Unit,
+    onLongPressApp: (LaunchableApp) -> Unit,
 ) {
     val ctx = LocalContext.current
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
