@@ -736,7 +736,7 @@ private fun SmarterDrawerScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Extras", color = colors.ink, fontFamily = LcdMono, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text(">", color = colors.muted, fontFamily = LcdMono, fontSize = 14.sp)
+            Text("▸", color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp)
         }
         LcdDottedDivider(colors)
         Spacer(Modifier.height(6.dp))
@@ -790,16 +790,15 @@ private fun SmarterDrawerScreen(
 
         Spacer(Modifier.height(8.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, colors.border)
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .border(1.dp, colors.border)
-                    .padding(horizontal = 12.dp, vertical = 11.dp),
-            ) {
+            Text("Q", color = colors.muted, fontFamily = LcdMono, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Box(modifier = Modifier.weight(1f)) {
                 if (query.isEmpty()) {
                     Text("Search all ${allApps.size} apps", color = colors.muted, fontFamily = LcdMono, fontSize = 13.sp)
                 }
@@ -812,7 +811,6 @@ private fun SmarterDrawerScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            LcdToggleBadge(label = "HOME", active = false, colors = colors, onClick = onBack, modifier = Modifier.height(40.dp))
         }
     }
 }

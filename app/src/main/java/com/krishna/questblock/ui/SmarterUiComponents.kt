@@ -248,39 +248,132 @@ fun LcdPixelAppGlyph(
     label: String,
     pkg: String,
     colors: SmarterLcdColors,
-    modifier: Modifier = Modifier.size(32.dp),
+    modifier: Modifier = Modifier.size(30.dp),
 ) {
     val lower = (label + " " + pkg).lowercase()
+    val iconKey = when {
+        "camera" in lower -> "camera"
+        "message" in lower || "sms" in lower || "mms" in lower || "whatsapp" in lower || "telegram" in lower || "signal" in lower || "chat" in lower -> "messages"
+        "phone" in lower || "dialer" in lower || "telecom" in lower || "call" in lower -> "phone"
+        "contact" in lower -> "contacts"
+        "chrome" in lower || "browser" in lower || "firefox" in lower || "brave" in lower || "edge" in lower || "opera" in lower || "duckduckgo" in lower -> "browser"
+        "gmail" in lower || "mail" in lower || "outlook" in lower -> "mail"
+        "calendar" in lower -> "calendar"
+        "clock" in lower || "alarm" in lower || "timer" in lower -> "clock"
+        "music" in lower || "spotify" in lower || "audio" in lower || "podcast" in lower -> "music"
+        "note" in lower || "keep" in lower || "memo" in lower || "docs" in lower || "pdf" in lower || "reader" in lower || "journal" in lower -> "notes"
+        "calc" in lower -> "calc"
+        "gallery" in lower || "photo" in lower -> "gallery"
+        "maps" in lower || "navigation" in lower || "waze" in lower -> "maps"
+        "setting" in lower -> "settings"
+        "file" in lower || "drive" in lower || "folder" in lower -> "files"
+        "youtube" in lower || "video" in lower || "vlc" in lower -> "video"
+        "play" in lower || "store" in lower || "vending" in lower || "shop" in lower -> "store"
+        "snake" in lower || "brick" in lower || "game" in lower -> "game"
+        "questblock" in lower || "focus" in lower -> "questblock"
+        else -> null
+    }
+
+    if (iconKey == null) {
+        val initial = label.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Text(
+                text = initial,
+                color = colors.ink,
+                fontFamily = LcdMono,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+        }
+        return
+    }
+
     Canvas(modifier = modifier) {
         val u = size.minDimension / 12f
         fun px(x: Int, y: Int, w: Int = 1, h: Int = 1) {
             drawRect(colors.ink, Offset(x * u, y * u), Size(w * u, h * u))
         }
-        when {
-            "camera" in lower -> {
+        when (iconKey) {
+            "camera" -> {
                 px(4, 2, 4, 1); px(1, 3, 10, 1); px(1, 4, 1, 6); px(10, 4, 1, 6); px(1, 9, 10, 1)
                 px(5, 5, 2, 1); px(4, 6, 1, 2); px(7, 6, 1, 2); px(5, 8, 2, 1)
             }
-            "message" in lower || "sms" in lower || "chat" in lower || "whatsapp" in lower -> {
+            "messages" -> {
                 px(1, 2, 10, 1); px(1, 3, 1, 5); px(10, 3, 1, 5); px(1, 8, 3, 1); px(6, 8, 5, 1)
                 px(3, 9, 1, 2); px(4, 9, 2, 1)
                 px(3, 4, 6, 1); px(3, 6, 4, 1)
             }
-            "phone" in lower || "dialer" in lower || "call" in lower -> {
+            "phone" -> {
                 px(2, 3, 8, 2); px(1, 4, 2, 2); px(9, 4, 2, 2)
                 px(4, 6, 4, 1); px(3, 7, 6, 3)
             }
-            "snake" in lower || "game" in lower -> {
+            "contacts" -> {
+                px(4, 2, 4, 3); px(2, 7, 8, 3); px(3, 6, 6, 1)
+            }
+            "browser" -> {
+                px(3, 1, 6, 1); px(2, 2, 1, 1); px(9, 2, 1, 1); px(1, 3, 1, 6); px(10, 3, 1, 6)
+                px(2, 9, 1, 1); px(9, 9, 1, 1); px(3, 10, 6, 1)
+                px(2, 5, 8, 1); px(5, 2, 2, 8)
+            }
+            "mail" -> {
+                px(1, 2, 10, 1); px(1, 3, 1, 7); px(10, 3, 1, 7); px(1, 9, 10, 1)
+                px(2, 4, 2, 1); px(4, 5, 1, 1); px(5, 6, 2, 1); px(7, 5, 1, 1); px(8, 4, 2, 1)
+            }
+            "calendar" -> {
+                px(3, 1, 1, 2); px(8, 1, 1, 2)
+                px(1, 2, 10, 2); px(1, 4, 1, 7); px(10, 4, 1, 7); px(1, 10, 10, 1)
+                px(3, 6, 2, 1); px(7, 6, 2, 1); px(3, 8, 2, 1); px(7, 8, 2, 1)
+            }
+            "clock" -> {
+                px(3, 1, 6, 1); px(2, 2, 1, 1); px(9, 2, 1, 1); px(1, 3, 1, 6); px(10, 3, 1, 6)
+                px(2, 9, 1, 1); px(9, 9, 1, 1); px(3, 10, 6, 1)
+                px(5, 3, 1, 4); px(5, 6, 4, 1)
+            }
+            "music" -> {
+                px(5, 2, 5, 2); px(5, 4, 1, 5); px(9, 4, 1, 4)
+                px(3, 8, 3, 2); px(7, 7, 3, 2)
+            }
+            "notes" -> {
+                px(2, 1, 8, 1); px(2, 2, 1, 9); px(9, 2, 1, 9); px(2, 10, 8, 1)
+                px(4, 4, 4, 1); px(4, 6, 4, 1); px(4, 8, 3, 1)
+            }
+            "calc" -> {
+                px(2, 1, 8, 1); px(2, 2, 1, 9); px(9, 2, 1, 9); px(2, 10, 8, 1)
+                px(4, 3, 4, 2); px(4, 6, 1, 1); px(6, 6, 1, 1); px(4, 8, 1, 1); px(6, 8, 1, 1)
+            }
+            "gallery" -> {
+                px(1, 2, 10, 1); px(1, 3, 1, 7); px(10, 3, 1, 7); px(1, 9, 10, 1)
+                px(3, 4, 2, 2); px(2, 8, 3, 1); px(4, 7, 2, 1); px(6, 6, 2, 2); px(8, 7, 2, 2)
+            }
+            "maps" -> {
+                px(4, 1, 4, 1); px(3, 2, 1, 4); px(8, 2, 1, 4); px(5, 3, 2, 2)
+                px(4, 6, 1, 2); px(7, 6, 1, 2); px(5, 8, 2, 3)
+            }
+            "settings" -> {
+                px(5, 1, 2, 2); px(5, 9, 2, 2); px(1, 5, 2, 2); px(9, 5, 2, 2)
+                px(3, 3, 6, 1); px(3, 8, 6, 1); px(3, 4, 1, 4); px(8, 4, 1, 4)
+                px(5, 5, 2, 2)
+            }
+            "files" -> {
+                px(1, 2, 4, 2); px(1, 4, 10, 1); px(1, 5, 1, 5); px(10, 5, 1, 5); px(1, 9, 10, 1)
+            }
+            "video" -> {
+                px(1, 2, 10, 1); px(1, 3, 1, 7); px(10, 3, 1, 7); px(1, 9, 10, 1)
+                px(5, 4, 1, 4); px(6, 5, 1, 2); px(7, 5, 1, 1)
+            }
+            "store" -> {
+                px(4, 1, 4, 1); px(3, 2, 1, 2); px(8, 2, 1, 2)
+                px(2, 4, 8, 1); px(2, 5, 1, 5); px(9, 5, 1, 5); px(2, 10, 8, 1)
+                px(5, 6, 2, 2)
+            }
+            "game" -> {
                 px(1, 3, 10, 1); px(1, 4, 1, 5); px(10, 4, 1, 5); px(1, 9, 10, 1)
                 px(3, 6, 3, 1); px(4, 5, 1, 3); px(8, 5, 1, 1); px(7, 7, 1, 1)
             }
-            "questblock" in lower -> {
+            "questblock" -> {
                 px(2, 2, 8, 1); px(2, 3, 1, 5); px(9, 3, 1, 5); px(3, 8, 1, 1); px(8, 8, 1, 1); px(4, 9, 4, 1)
                 px(5, 4, 2, 3)
-            }
-            else -> {
-                px(1, 1, 10, 1); px(1, 10, 10, 1); px(1, 2, 1, 8); px(10, 2, 1, 8)
-                px(4, 4, 4, 4)
             }
         }
     }
