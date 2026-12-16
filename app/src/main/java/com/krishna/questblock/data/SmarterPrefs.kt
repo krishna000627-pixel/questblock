@@ -166,6 +166,7 @@ object SmarterPrefs {
     var essentials by mutableStateOf<List<String>>(emptyList())
     var hiddenApps by mutableStateOf<Set<String>>(emptySet())
     var renamedApps by mutableStateOf<Map<String, String>>(emptyMap())
+    var customAppIcons by mutableStateOf<Map<String, String>>(emptyMap())
 
     var showStepsCell by mutableStateOf(true)
     var showBreakCell by mutableStateOf(true)
@@ -225,6 +226,7 @@ object SmarterPrefs {
 
         hiddenApps = p.getStringSet("hidden_apps", emptySet())?.toSet() ?: emptySet()
         renamedApps = parseMap(p.getString("renamed_apps", "").orEmpty())
+        customAppIcons = parseMap(p.getString("custom_app_icons", "").orEmpty())
 
         showStepsCell = p.getBoolean("show_steps_cell", true)
         showBreakCell = p.getBoolean("show_break_cell", true)
@@ -418,6 +420,13 @@ object SmarterPrefs {
         if (newName.isBlank()) next.remove(pkg) else next[pkg] = newName.trim()
         renamedApps = next
         sp(ctx).edit().putString("renamed_apps", encodeMap(next)).apply()
+    }
+
+    fun setAppIcon(ctx: Context, pkg: String, iconKey: String) {
+        val next = customAppIcons.toMutableMap()
+        if (iconKey.isBlank()) next.remove(pkg) else next[pkg] = iconKey.trim()
+        customAppIcons = next
+        sp(ctx).edit().putString("custom_app_icons", encodeMap(next)).apply()
     }
 
     fun setShowSteps(ctx: Context, v: Boolean) {

@@ -228,6 +228,7 @@ private fun LauncherRoot(
     onNavigate: (LauncherPage) -> Unit,
     onOpenQuestBlock: (String?) -> Unit,
     onLaunchPkg: (String) -> Unit,
+    onLongPressApp: (LaunchableApp) -> Unit,
 ) {
     val ctx = LocalContext.current
     val allApps = remember { loadInstalledApps(ctx) }
@@ -237,6 +238,7 @@ private fun LauncherRoot(
     }
     var dismissedMorning by remember { mutableStateOf(false) }
     var pendingCodeGateApp by remember { mutableStateOf<LaunchableApp?>(null) }
+    var longPressApp by remember { mutableStateOf<LaunchableApp?>(null) }
 
     Box(
         modifier = Modifier
@@ -290,6 +292,7 @@ private fun LauncherRoot(
                         onOpenExtras = { tool -> onNavigate(LauncherPage.Extras(tool)) },
                         onOpenQuestBlock = onOpenQuestBlock,
                         onLaunchPkg = onLaunchPkg,
+                        onLongPressApp = { app -> longPressApp = app },
                     )
                 }
             }
@@ -308,6 +311,7 @@ private fun LauncherRoot(
                             onNavigate(LauncherPage.Home)
                         }
                     },
+                    onLongPressApp = { app -> longPressApp = app },
                 )
             }
             page is LauncherPage.Settings -> {
@@ -336,6 +340,14 @@ private fun LauncherRoot(
                     onBack = { onNavigate(LauncherPage.Extras()) },
                 )
             }
+        }
+        val actionTarget = longPressApp
+        if (actionTarget != null) {
+            SmarterAppActionModal(
+                app = actionTarget,
+                colors = colors,
+                onDismiss = { longPressApp = null },
+            )
         }
     }
 }
@@ -640,7 +652,7 @@ private fun SmarterHomeScreen(
                                     .weight(1f)
                                     .combinedClickable(
                                         onClick = { onLaunchPkg(app.pkg) },
-                                        onLongClick = { onOpenSettings("apps") },
+                                        onLongClick = { onLongPressApp(app) },
                                     )
                                     .padding(vertical = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -797,6 +809,7 @@ private fun GoodMorningOverlay(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SmarterDrawerScreen(
     colors: SmarterLcdColors,
@@ -804,6 +817,7 @@ private fun SmarterDrawerScreen(
     onBack: () -> Unit,
     onOpenExtras: () -> Unit,
     onPickApp: (LaunchableApp) -> Unit,
+    onLongPressApp: (LaunchableApp) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -848,7 +862,10 @@ private fun SmarterDrawerScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onPickApp(app) }
+                            .combinedClickable(
+                                onClick = { onPickApp(app) },
+                                onLongClick = { onLongPressApp(app) },
+                            )
                             .padding(vertical = 11.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
@@ -1000,4 +1017,148 @@ private fun readTodayCalendarTitles(ctx: Context): List<String> {
         }
         out
     }.getOrDefault(emptyList())
+}
+
+
+@Composable
+private fun SmarterAppActionModal(
+    app: LaunchableApp,
+    colors: SmarterLcdColors,
+    onDismiss: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val currentName = SmarterPrefs.renamedApps[app.pkg] ?: app.label
+    val isHome = app.pkg in SmarterPrefs.essentials
+    val isHidden = app.pkg in SmarterPrefs.hiddenApps
+    var editingRename by remember { mutableStateOf(false) }
+    var renameText by remember { mutableStateOf(currentName) }
+    var pickingIcon by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+            .clickable(onClick = onDismiss)
+            .padding(20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colors.bg)
+                .border(2.dp, colors.ink)
+                .clickable(enabled = false) {}
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                LcdPixelAppGlyph(label = currentName, pkg = app.pkg, colors = colors, modifier = Modifier.size(32.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(currentName, color = colors.ink, fontFamily = LcdMono, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(app.pkg, color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text("X", color = colors.muted, fontFamily = LcdMono, fontSize = 14.sp, modifier = Modifier.clickable(onClick = onDismiss).padding(4.dp))
+            }
+            LcdDottedDivider(colors)
+
+            if (editingRename) {
+                Text("RENAME APP", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
+                androidx.compose.foundation.text.BasicTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = colors.ink, fontFamily = LcdMono, fontSize = 14.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(colors.ink),
+                    modifier = Modifier.fillMaxWidth().border(1.dp, colors.border).padding(10.dp),
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LcdToggleBadge("SAVE", true, colors, {
+                        SmarterPrefs.renameApp(ctx, app.pkg, renameText)
+                        editingRename = false
+                        onDismiss()
+                    }, Modifier.weight(1f))
+                    LcdToggleBadge("RESET", false, colors, {
+                        SmarterPrefs.renameApp(ctx, app.pkg, "")
+                        editingRename = false
+                        onDismiss()
+                    }, Modifier.weight(1f))
+                }
+            } else if (pickingIcon) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("CHOOSE ICON", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
+                    Text("DEFAULT", color = colors.ink, fontFamily = LcdMono, fontSize = 10.sp, modifier = Modifier.clickable {
+                        SmarterPrefs.setAppIcon(ctx, app.pkg, "")
+                        pickingIcon = false
+                        onDismiss()
+                    })
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                        .border(1.dp, colors.border)
+                        .verticalScroll(rememberScrollState())
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AVAILABLE_ICON_KEYS.chunked(6).forEach { rowKeys ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowKeys.forEach { key ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(1f)
+                                        .border(1.dp, colors.border)
+                                        .clickable {
+                                            SmarterPrefs.setAppIcon(ctx, app.pkg, key)
+                                            pickingIcon = false
+                                            onDismiss()
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    LcdPixelAppGlyph(label = currentName, pkg = app.pkg, colors = colors, modifier = Modifier.size(22.dp), overrideIconKey = key)
+                                }
+                            }
+                            repeat(6 - rowKeys.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            } else {
+                LcdToggleBadge(if (isHome) "REMOVE FROM HOME" else "PIN TO HOME", isHome, colors, {
+                    SmarterPrefs.toggleEssential(ctx, app.pkg)
+                    onDismiss()
+                }, Modifier.fillMaxWidth().height(38.dp))
+                LcdToggleBadge("RENAME", false, colors, { editingRename = true }, Modifier.fillMaxWidth().height(38.dp))
+                LcdToggleBadge("CHANGE ICON", false, colors, { pickingIcon = true }, Modifier.fillMaxWidth().height(38.dp))
+                LcdToggleBadge(if (isHidden) "UNHIDE FROM DRAWER" else "HIDE FROM DRAWER", isHidden, colors, {
+                    SmarterPrefs.toggleHiddenApp(ctx, app.pkg)
+                    onDismiss()
+                }, Modifier.fillMaxWidth().height(38.dp))
+                LcdToggleBadge("APP INFO", false, colors, {
+                    runCatching {
+                        ctx.startActivity(
+                            Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${app.pkg}"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                    onDismiss()
+                }, Modifier.fillMaxWidth().height(38.dp))
+                if (app.pkg != ctx.packageName) {
+                    LcdToggleBadge("UNINSTALL", false, colors, {
+                        runCatching {
+                            ctx.startActivity(
+                                Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:${app.pkg}"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                        onDismiss()
+                    }, Modifier.fillMaxWidth().height(38.dp))
+                }
+            }
+        }
+    }
 }

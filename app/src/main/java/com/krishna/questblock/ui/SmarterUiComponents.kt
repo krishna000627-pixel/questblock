@@ -365,15 +365,29 @@ private val EXACT_PKG_ICONS: Map<String, String> = mapOf(
     "ru.zdevs.zarchiver" to "archive",
 )
 
+val AVAILABLE_ICON_KEYS: List<String> = listOf(
+    "questblock", "questphone", "smarterphone", "apphub", "flow", "tiledeck", "shima", "sentinel",
+    "notally", "storypad", "trackit", "videowall", "wanotifier", "gscholar", "calllog", "battery",
+    "chatgpt", "claude", "gemini", "loci", "antigravity", "ariareply", "whatsapp", "telegram",
+    "messages", "phone", "contacts", "mail", "chrome", "browser", "youtube", "ytmusic", "spotify",
+    "music", "camera", "gallery", "maps", "calendar", "clock", "calc", "notes", "book", "pdf",
+    "study", "atom", "cards", "files", "drive", "playstore", "store", "wallet", "chart", "code",
+    "github", "terminal", "shizuku", "rethink", "shield", "wrench", "settings", "keyboard", "mic",
+    "speaker", "radio", "tv", "home_iot", "bell", "cloud", "car", "racing", "action", "star_badge",
+    "web", "game", "chess", "pin", "paint", "moon", "volume", "weather", "heart", "reddit",
+    "briefcase", "download", "archive", "compass", "spark", "grid", "minimaa", "olauncher", "smartlauncher"
+)
+
 @Composable
 fun LcdPixelAppGlyph(
     label: String,
     pkg: String,
     colors: SmarterLcdColors,
     modifier: Modifier = Modifier.size(30.dp),
+    overrideIconKey: String? = null,
 ) {
     val lower = (label + " " + pkg).lowercase()
-    val iconKey = EXACT_PKG_ICONS[pkg] ?: when {
+    val iconKey = overrideIconKey ?: SmarterPrefs.customAppIcons[pkg]?.takeIf { it.isNotEmpty() } ?: EXACT_PKG_ICONS[pkg] ?: when {
         "camera" in lower -> "camera"
         "whatsapp" in lower || "telegram" in lower || "signal" in lower -> "chat"
         "message" in lower || "sms" in lower || "mms" in lower || "chat" in lower -> "messages"
