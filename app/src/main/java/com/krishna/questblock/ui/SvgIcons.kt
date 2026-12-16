@@ -66,6 +66,7 @@ object SvgIcons {
     "ds_neumorph" to SvgIcon(listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 7.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9z", "M12 11.5a.5.5 0 1 0 0 1a.5.5 0 1 0 0-1z")),
     "ds_cyber" to SvgIcon(listOf("M4 8V4h4", "M16 4h4v4", "M20 16v4h-4", "M8 20H4v-4", "M9 9h6v6H9z", "M12 5v2", "M12 17v2", "M5 12h2", "M17 12h2")),
     "ds_swiss" to SvgIcon(listOf("M3 3h18v18H3z", "M10 3v18", "M3 11h18", "M13.5 14.5h4v3h-4z")),
+    "ds_pocket" to SvgIcon(listOf("M5 2h14v20H5z", "M7 5h10v7H7z", "M7 15h2v2H7z", "M11 15h2v2h-2z", "M15 15h2v2h-2z", "M7 19h10")),
     "bolt" to SvgIcon(listOf("M13 3v7h6l-8 11v-7H5l8-11z")),
     "check" to SvgIcon(listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M8 12l3 3 5-6")),
     "target" to SvgIcon(listOf("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z", "M12 11.5a.5.5 0 1 0 0 1a.5.5 0 1 0 0-1z")),
@@ -441,6 +442,7 @@ object SvgIcons {
         "NEU" to "ds_neumorph",
         "CYBR" to "ds_cyber",
         "SWIS" to "ds_swiss",
+        "PKT" to "ds_pocket",
     )
 
     /** Icons that stand for an emoji (the rest are page-title icons). */

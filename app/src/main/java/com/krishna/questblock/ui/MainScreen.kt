@@ -267,9 +267,37 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
                     onOpenAbout = { navController.openPage("about") },
                     onOpenThemePreview = { navController.openPage("theme_preview") },
                     onOpenSyncHub = { navController.openPage("sync_hub") },
+                    onOpenSmarterSettings = { navController.openPage("smarter_settings") },
+                    onOpenLockScreens = { navController.openPage("lock_screens") },
+                    onOpenExtras = { navController.openPage("extras_hub") },
                 )
             }
             composable("sync_hub") { SyncHubScreen(onBack = { navController.popBackStack() }) }
+            composable("smarter_settings") {
+                SmarterSettingsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenLockScreens = { navController.openPage("lock_screens") },
+                    onOpenQuestBlockApp = { navController.goTab("home") },
+                )
+            }
+            composable("lock_screens") { LockScreenStudioScreen(onBack = { navController.popBackStack() }) }
+            composable("extras_hub") {
+                SmarterExtrasScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenLockScreens = { navController.openPage("lock_screens") },
+                    onOpenThemes = { navController.openPage("smarter_settings") },
+                    onOpenGame = { gid -> navController.openPage("smarter_game/$gid") },
+                )
+            }
+            composable(
+                route = "smarter_game/{id}",
+                arguments = listOf(navArgument("id") { type = NavType.StringType }),
+            ) { e ->
+                SmarterGameHostScreen(
+                    gameId = e.arguments?.getString("id") ?: "snake",
+                    onBack = { navController.popBackStack() },
+                )
+            }
             composable("theme_preview") { ThemeFxFlagsPage(onBack = { navController.popBackStack() }) }
             composable("versions") { VersionScreen(onBack = { navController.popBackStack() }) }
             composable("selftest") { SelfTestScreen(onBack = { navController.popBackStack() }) }

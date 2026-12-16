@@ -311,6 +311,11 @@ private val SHOP_PALETTES = mapOf(
         longArrayOf(0xFFF4F4F4, 0xFFFFFFFF, 0xFFEAEAEA, 0xFFFFFFFF, 0xFF0A0A0A),
         longArrayOf(0xFFFAFAFA, 0xFFA3A3A3, 0xFFF59E0B, 0xFFFBBF24, 0xFF34D399),
         longArrayOf(0xFF0A0A0A, 0xFF525252, 0xFFB45309, 0xFF92400E, 0xFF047857)),
+    "theme_ds_pocket" to ShopPalette(0xFFB8C6A7,
+        longArrayOf(0xFF161A14, 0xFF1E241B, 0xFF272E23, 0xFF1B2018, 0xFF475241),
+        longArrayOf(0xFFA6B496, 0xFFB0BD9F, 0xFF9AA88A, 0xFFAEBC9E, 0xFF2B3527),
+        longArrayOf(0xFFB8C6A7, 0xFF839175, 0xFFE5A93B, 0xFFD9B85B, 0xFF8CD3C7),
+        longArrayOf(0xFF1C2319, 0xFF3F4B3B, 0xFF8A5A10, 0xFF6B4C0B, 0xFF1F4E46)),
 )
 private fun tone(i: Int): Color? = SHOP_PALETTES[ShopTheme]?.let { Color(if (LightMode) it.lTone[i] else it.dTone[i]) }
 private fun themed(i: Int): Color? = SHOP_PALETTES[ShopTheme]?.let { Color(if (LightMode) it.light[i] else it.dark[i]) }

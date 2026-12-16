@@ -71,6 +71,10 @@ object ThemeCopy {
             "homeTab" to "Index", "questsTab" to "Agenda", "focusTab" to "Clock", "vaultTab" to "Locks", "profileTab" to "Dossier", "settingsTab" to "Edition",
             "coinsLabel" to "Units", "streakLabel" to "Series", "homeKicker" to "GRID DISCIPLINE", "focusTitle" to "Focus Clock", "vaultTitle" to "Restricted Apps", "gateKicker" to "RESTRICTED ACCESS", "settingsTitle" to "Edition Settings"
         ),
+        "theme_ds_pocket" to mapOf(
+            "homeTab" to "HOME", "questsTab" to "HABITS", "focusTab" to "FOCUS", "vaultTab" to "LOCKS", "profileTab" to "STATS", "settingsTab" to "SETUP",
+            "coinsLabel" to "PTS", "streakLabel" to "DAYS", "homeKicker" to "POCKET ORGANIZER", "focusTitle" to "FOCUS PAGER", "vaultTitle" to "CODE GATE", "gateKicker" to "TYPE THIS CODE", "settingsTitle" to "SMARTER SETTINGS"
+        ),
     )
 
     fun word(key: String, default: String): String {

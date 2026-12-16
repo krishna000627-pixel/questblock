@@ -68,6 +68,7 @@ object ShopCatalog {
         ShopItem("theme_ds_neumorph",   "Neumorphism",        "NEU",  "Design system: extruded soft slate cards, debossed tactile wells", 5, "cosmetic_theme", isConsumable = false),
         ShopItem("theme_ds_cyber",      "Cyber HUD",          "CYBR", "Design system: tactical monospace telemetry, neon cyan grid, ops copy", 6, "cosmetic_theme", isConsumable = false),
         ShopItem("theme_ds_swiss",      "Swiss Editorial",    "SWIS", "Design system: international typographic grid, stark red and jet black", 5, "cosmetic_theme", isConsumable = false),
+        ShopItem("theme_ds_pocket",     "Pocket LCD",         "PKT",  "SmarterPhone monochrome LCD organizer with 9 palettes, live tint and contrast", 0, "cosmetic_theme", isConsumable = false),
         // ─── Badges ───────────────────────────────────────────────────────
         ShopItem("badge_star",   "Star Badge",        "⭐", "Show off your star badge",      150, "cosmetic_badge", isConsumable = false),
         ShopItem("badge_crown",  "Crown Badge",       "👑", "You are royalty",               250, "cosmetic_badge", isConsumable = false),

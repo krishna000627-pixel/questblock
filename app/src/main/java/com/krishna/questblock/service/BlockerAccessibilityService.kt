@@ -252,6 +252,8 @@ class BlockerAccessibilityService : AccessibilityService() {
      *   with a 5 minute window to come back to a game already under way (notification glance, phone lock)
      */
     private suspend fun checkFunLimit(pkg: String): Boolean {
+        FunSignal.leave()
+        return false // v342: Fun Limit removed
         // Quiet hours / study hours / exam mode: fun apps are locked. A game already under way is not cut (same rule as the daily limit).
         if (prefs.funBlockedNow() && AppCategorizer.categoryOf(prefs, packageManager, pkg) == "fun") {
             val safeNow = prefs.isFunSafe(pkg)
@@ -1152,6 +1154,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun showFunLimit(pkg: String) {
+        return // v342: Fun Limit removed
         val now = SystemClock.uptimeMillis()
         if (BlockActivity.showingFor == pkg) return
         if (lastBlockPkg == pkg && now - lastBlockAt < RELAUNCH_GUARD_MS) return

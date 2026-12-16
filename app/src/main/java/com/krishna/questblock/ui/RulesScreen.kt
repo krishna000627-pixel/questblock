@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -129,18 +130,23 @@ fun RulesScreen(onBack: () -> Unit, onOpenSites: () -> Unit, vm: RulesViewModel 
             }
         }
         item {
-            RpgPanel("🎮 Fun time", accent = ColorCoin) {
+            val rCtx = LocalContext.current
+            com.krishna.questblock.data.SmarterPrefs.ensureLoaded(rCtx)
+            RpgPanel("Mindful Code Gate & Rules", accent = ColorCoin) {
                 Text(
-                    if (vm.funMin == 0) "Off. Set a daily cap for Fun & Games apps."
-                    else "Fun & Games apps lock when you reach it. Apps marked 🛡 (Free Fire) are never cut mid-use; they lock the next time you open them. Needs Usage access.",
+                    "Fun Limit has been removed. Control distractions using SmarterPhone Code Gate, explicit Coin/Hold blocks, and Strict Focus.",
                     style = MaterialTheme.typography.bodySmall, color = ColorMuted)
-                StepRow("Daily limit", if (vm.funMin == 0) "off" else "${vm.funMin} min",
-                    { vm.updateFunLimit(vm.funMin - 15) }, { vm.updateFunLimit(vm.funMin + 15) })
-                StepRow("Weekend limit", if (vm.weekendMin == 0) "same" else "${vm.weekendMin} min",
-                    { vm.updateWeekend(vm.weekendMin - 15) }, { vm.updateWeekend(vm.weekendMin + 15) })
-                SwitchRow("Exam mode", "Fun max $EXAM_FUN_LIMIT_MIN min, locked 08:00–20:00", vm.examOn) { vm.updateExam(it) }
-                SwitchRow("Pause fun music at limit", "🎧 Ghost time stops when Fun is used up", vm.pauseMusicOn) { vm.updatePauseMusic(it) }
-                SwitchRow("Routine first", "📋 Fun unlocks cost +50% until today's routine is done", vm.routineFirstOn) { vm.updateRoutineFirst(it) }
+                SwitchRow(
+                    "Code before non-essential apps",
+                    "Type a ${com.krishna.questblock.data.SmarterPrefs.codeLength}-digit code in the drawer before opening non-Home apps",
+                    com.krishna.questblock.data.SmarterPrefs.codeGateEnabled,
+                ) { com.krishna.questblock.data.SmarterPrefs.setCodeGate(rCtx, it) }
+                SwitchRow(
+                    "Code before Coin Unlock",
+                    "Require typing the T9 code before the Hold-to-Unlock button appears",
+                    com.krishna.questblock.data.SmarterPrefs.codeBeforeBlocked,
+                ) { com.krishna.questblock.data.SmarterPrefs.setCodeBeforeBlockedApps(rCtx, it) }
+                SwitchRow("Routine first", "Unlocks cost +50% until today's routine is done", vm.routineFirstOn) { vm.updateRoutineFirst(it) }
             }
         }
         item {

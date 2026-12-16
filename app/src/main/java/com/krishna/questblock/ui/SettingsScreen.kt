@@ -111,7 +111,7 @@ class SettingsViewModel @Inject constructor(
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCategories: () -> Unit, onOpenUsage: () -> Unit, onOpenDebug: () -> Unit = {}, onOpenVersions: () -> Unit = {}, onOpenWeekly: () -> Unit = {}, onOpenSelfTest: () -> Unit = {}, onOpenIdeas: () -> Unit = {}, onOpenAbout: () -> Unit = {}, onOpenThemePreview: () -> Unit = {}, onOpenSyncHub: () -> Unit = {}, vm: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCategories: () -> Unit, onOpenUsage: () -> Unit, onOpenDebug: () -> Unit = {}, onOpenVersions: () -> Unit = {}, onOpenWeekly: () -> Unit = {}, onOpenSelfTest: () -> Unit = {}, onOpenIdeas: () -> Unit = {}, onOpenAbout: () -> Unit = {}, onOpenThemePreview: () -> Unit = {}, onOpenSyncHub: () -> Unit = {}, onOpenSmarterSettings: () -> Unit = {}, onOpenLockScreens: () -> Unit = {}, onOpenExtras: () -> Unit = {}, vm: SettingsViewModel = hiltViewModel()) {
     val ctx = LocalContext.current
     val prefs = vm.prefs
     val player by vm.player.collectAsStateWithLifecycle()
@@ -125,6 +125,34 @@ fun SettingsScreen(onBack: () -> Unit, onOpenReliability: () -> Unit, onOpenCate
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = ColorText) }
             TitleWithIcon("\u2699\uFE0F", "Settings")
+        }
+
+        // ── SmarterPhone LCD Launcher & Extras (v342) ─────────────────────
+        Section("SmarterPhone Launcher & Pocket LCD") {
+            Text(
+                "Use QuestBlock as your monochrome LCD Home Launcher with 9 palettes, live tint/contrast, Code Gate, 12 Lock Screens, and T9 Snake.",
+                style = MaterialTheme.typography.bodySmall,
+                color = ColorMuted,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onOpenSmarterSettings, modifier = Modifier.weight(1f)) {
+                    Text("LCD Settings")
+                }
+                OutlinedButton(onClick = onOpenLockScreens, modifier = Modifier.weight(1f)) {
+                    Text("Lock Screens")
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onOpenExtras, modifier = Modifier.weight(1f)) {
+                    Text("Extras & Snake")
+                }
+                OutlinedButton(
+                    onClick = { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_HOME_SETTINGS)) } },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Set Home App")
+                }
+            }
         }
 
         // ── Profile ──────────────────────────────────────────────────────
@@ -392,30 +420,13 @@ internal fun OptionalFeaturesSection(prefs: Prefs, ctx: Context) {
     Section("🧪 Experiments") {
         Text("Switches you turn on yourself. Nothing here changes on its own.", style = MaterialTheme.typography.bodySmall, color = ColorMuted)
 
-        // ── Fun limit ──
-        Text("🎮 Fun limit", color = ColorText, fontWeight = FontWeight.SemiBold)
+        // ── Shorts & Reels overlay (Fun limit removed in v342) ──
         var note by remember { mutableStateOf(prefs.pendingSummary()) }
-        var ghost by remember { mutableStateOf(prefs.pendingFlag("opt:ghost_counts") ?: prefs.ghostCountsOn) }
-        ToggleRow("Music from Fun apps counts toward the limit", "Off: only time on screen counts", ghost) {
-            prefs.changeGhostCounts(it)
-            ghost = prefs.pendingFlag("opt:ghost_counts") ?: prefs.ghostCountsOn
-            note = prefs.pendingSummary()
-        }
-        if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall, color = ColorWarning, fontWeight = FontWeight.SemiBold)
-        Text("🔒 Turning these off waits until midnight, like the other fun rules.", style = MaterialTheme.typography.bodySmall, color = ColorMuted)
         var counter by remember { mutableStateOf(prefs.optCounter) }
-        ToggleRow("Shorts and Reels counter over the app", "Videos swiped, live. Needs Draw over other apps. Totals and minutes are on the Stats page.", counter) {
+        ToggleRow("Shorts and Reels counter over the app", "Videos swiped, live. Needs Draw over other apps.", counter) {
             if (it && !Perms.overlayGranted(ctx)) {
-                Toast.makeText(ctx, "Allow \"Draw over other apps\" first (Settings → Reliability → Permissions)", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, "Allow \"Draw over other apps\" first (Settings -> Reliability -> Permissions)", Toast.LENGTH_LONG).show()
             } else { counter = it; prefs.optCounter = it }
-        }
-        var warn80 by remember { mutableStateOf(prefs.optWarn80) }
-        ToggleRow("Warn at 80% of the limit", "One notification a day", warn80) { warn80 = it; prefs.optWarn80 = it }
-        var bubble by remember { mutableStateOf(prefs.optBubble) }
-        ToggleRow("Time-left bubble", "Small bubble over fun apps and Shorts. Needs Draw over other apps.", bubble) {
-            if (it && !Perms.overlayGranted(ctx)) {
-                Toast.makeText(ctx, "Allow \"Draw over other apps\" first (Settings → Reliability → Permissions)", Toast.LENGTH_LONG).show()
-            } else { bubble = it; prefs.optBubble = it }
         }
 
         HorizontalDivider(color = ColorDivider)

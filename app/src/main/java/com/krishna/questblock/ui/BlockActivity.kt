@@ -270,7 +270,27 @@ fun BlockScreen(
         return
     }
     if (funLimit) {
-        FunLimitPage(pkg = pkg, onHome = onHome, onQuests = onQuests)
+        LaunchedEffect(Unit) { onHome() }
+        return
+    }
+    val smarterCtx = LocalContext.current
+    com.krishna.questblock.data.SmarterPrefs.ensureLoaded(smarterCtx)
+    var codeGateCleared by remember(pkg, nonce) { mutableStateOf(!com.krishna.questblock.data.SmarterPrefs.codeBeforeBlocked) }
+    if (!codeGateCleared) {
+        val gateLabel = remember(pkg) {
+            runCatching {
+                smarterCtx.packageManager.getApplicationLabel(smarterCtx.packageManager.getApplicationInfo(pkg, 0)).toString()
+            }.getOrDefault(pkg)
+        }
+        SmarterCodeGateView(
+            appLabel = gateLabel,
+            appPkg = pkg,
+            todayMinutes = 0,
+            codeLength = com.krishna.questblock.data.SmarterPrefs.codeLength,
+            colors = com.krishna.questblock.data.SmarterPrefs.resolveColors(),
+            onPassed = { codeGateCleared = true },
+            onCancel = onHome,
+        )
         return
     }
     val ctx = LocalContext.current

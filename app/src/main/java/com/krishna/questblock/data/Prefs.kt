@@ -196,7 +196,7 @@ class Prefs @Inject constructor(@ApplicationContext ctx: Context) {
     }
 
     /** Any fun rule in force? Then loosening one is a commitment break. */
-    val funRulesActive: Boolean get() = effectiveFunLimitMin > 0 || quietEnabled || studyBlockEnabled || examMode
+    val funRulesActive: Boolean get() = false
 
     // ── Weekly category lock: one change per app per week, starting at a time you choose (15 min steps) ──
     /** pkg -> (category or "" for automatic, start time in ms). Stored as "pkg<TAB>cat<TAB>startMs". */
@@ -343,8 +343,8 @@ class Prefs @Inject constructor(@ApplicationContext ctx: Context) {
     // ── Fun & Games daily limit ──
     /** Minutes allowed per day in the Fun & Games category. 0 = off. */
     var funLimitMin: Int
-        get() { applyDue(); return sp.getInt("fun_limit_min", 0) }
-        set(value) { commitLimit("limit", "fun_limit_min", value) }
+        get() = 0
+        set(_) { sp.edit().putInt("fun_limit_min", 0).apply() }
 
     /** Apps that are never cut in the middle of use (locked only the next time they are opened). Free Fire by default. */
     private fun readSafe(): Set<String> {
@@ -473,16 +473,10 @@ class Prefs @Inject constructor(@ApplicationContext ctx: Context) {
         set(value) { commitFlag("exam", "exam_mode", value) }
     /** Fun & Games limit used on Saturday and Sunday. 0 = same as the normal limit. */
     var weekendFunLimitMin: Int
-        get() { applyDue(); return sp.getInt("weekend_fun_limit", 0) }
-        set(value) { commitLimit("weekend", "weekend_fun_limit", value) }
-    /** The limit actually enforced today: weekend value, then exam mode, on top of the normal limit. */
-    val effectiveFunLimitMin: Int get() {
-        var l = funLimitMin
-        val dow = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK)
-        if ((dow == java.util.Calendar.SATURDAY || dow == java.util.Calendar.SUNDAY) && weekendFunLimitMin > 0) l = weekendFunLimitMin
-        if (examMode) l = if (l > 0) minOf(l, EXAM_FUN_LIMIT_MIN) else EXAM_FUN_LIMIT_MIN
-        return l
-    }
+        get() = 0
+        set(_) { sp.edit().putInt("weekend_fun_limit", 0).apply() }
+    /** v342: Fun Limit removed completely. */
+    val effectiveFunLimitMin: Int get() = 0
     /** Minutes of a category already used by auto quest verification today, so one minute is never paid twice. */
     fun autoUsed(day: Long, cat: String): Int = if (sp.getLong("auto_${cat}_day", 0L) == day) sp.getInt("auto_${cat}_used", 0) else 0
     fun setAutoUsed(day: Long, cat: String, min: Int) { sp.edit().putLong("auto_${cat}_day", day).putInt("auto_${cat}_used", min).apply() }
@@ -515,6 +509,7 @@ class Prefs @Inject constructor(@ApplicationContext ctx: Context) {
 
     /** True while Fun & Games apps must stay locked: quiet hours, study hours, or exam mode (08:00-20:00 unless study hours are set). */
     fun funBlockedNow(): Boolean {
+        return false // v342: Fun Limit removed
         val cal = java.util.Calendar.getInstance()
         val m = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
         fun inWin(s: Int, e: Int) = if (s == e) false else if (s < e) m in s until e else (m >= s || m < e)
