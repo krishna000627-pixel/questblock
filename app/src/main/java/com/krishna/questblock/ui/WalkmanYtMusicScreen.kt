@@ -21,6 +21,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -588,7 +589,7 @@ private fun EchoHomeTab(
                 isSaved = YtMusicEngine.isDownloaded(ctx, t.id),
                 dlPct = YtMusicEngine.downloadingIds[t.id],
                 onPlay = {
-                    YtMusicEngine.playFromList(ctx, YtMusicEngine.searchResults.toList(), idx)
+                    YtMusicEngine.playWithRadio(ctx, t, fallbackList = YtMusicEngine.searchResults.toList())
                     onOpenPlayer()
                 },
                 onAddPlaylist = { onAddToPlaylist(t) },
@@ -709,7 +710,7 @@ private fun EchoSearchTab(
                     isSaved = YtMusicEngine.isDownloaded(ctx, t.id),
                     dlPct = YtMusicEngine.downloadingIds[t.id],
                     onPlay = {
-                        YtMusicEngine.playFromList(ctx, YtMusicEngine.searchResults.toList(), idx)
+                        YtMusicEngine.playWithRadio(ctx, t, fallbackList = YtMusicEngine.searchResults.toList())
                         onOpenPlayer()
                     },
                     onAddPlaylist = { onAddToPlaylist(t) },
@@ -1164,9 +1165,17 @@ private fun EchoNowPlayingSheet(
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // 1. Top Segmented Mode Pill (Song | Queue | Browse)
+            // 1. Top Segmented Mode Pill (Song | Queue | Browse) — swipe down to collapse
             Row(
                 modifier = Modifier
+                    .pointerInput(Unit) {
+                        var totalDy = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { totalDy = 0f },
+                            onVerticalDrag = { _, dragAmount -> totalDy += dragAmount },
+                            onDragEnd = { if (totalDy > 60f) onCollapse() },
+                        )
+                    }
                     .clip(RoundedCornerShape(50))
                     .background(npPalette.glassFill)
                     .border(1.dp, npPalette.glassBorder, RoundedCornerShape(50))
@@ -2035,9 +2044,28 @@ private fun EchoQueueScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             EchoGlassIconButton(Icons.Rounded.ArrowBack, "Back", onClick = onBack)
-            Column {
-                Text("Up Next", color = EchoInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("${YtMusicEngine.queue.size} tracks in queue", color = EchoMuted, fontSize = 12.sp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Up Next", color = EchoInk, fontFamily = FontFamily.Serif, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                val qSub = if (YtMusicEngine.isLoadingRadio) {
+                    "Fetching YT Music Radio recommendations..."
+                } else {
+                    "${YtMusicEngine.queueSourceLabel} · ${pluralTracks(YtMusicEngine.queue.size)}"
+                }
+                Text(qSub, color = EchoMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(EchoAccent)
+                    .clickable { YtMusicEngine.loadRadioForCurrent() }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            ) {
+                Text(
+                    text = if (YtMusicEngine.isLoadingRadio) "..." else "Radio +",
+                    color = EchoBg,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
             }
         }
 
@@ -2218,6 +2246,13 @@ private fun WalkmanSettingsViewContent(
         // Album Art Display Card
         EchoGlassCard {
             Text("ALBUM ART DISPLAY", color = EchoMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Spacer(Modifier.height(10.dp))
+            EchoSettingToggleRow(
+                title = "Auto-Queue YT Music Radio",
+                subtitle = if (YtMusicEngine.autoRadioEnabled) "Pulls real algorithmic Up Next picks when playing a song" else "Queues the list you tapped directly",
+                checked = YtMusicEngine.autoRadioEnabled,
+                onToggle = { YtMusicEngine.setAutoRadio(ctx, !YtMusicEngine.autoRadioEnabled) },
+            )
             Spacer(Modifier.height(10.dp))
             val themeLabel = YtMusicEngine.THEME_MODES.getOrElse(YtMusicEngine.themeMode) { "AUTO" }
             EchoGlassCard(

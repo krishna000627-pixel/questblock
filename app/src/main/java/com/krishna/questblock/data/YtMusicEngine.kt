@@ -91,6 +91,7 @@ object YtMusicEngine {
     private const val KEY_CACHED_FEED = "ytm_cached_feed"
     private const val KEY_CACHED_MOOD = "ytm_cached_mood"
     private const val KEY_CACHED_LOCAL = "ytm_cached_local"
+    private const val KEY_AUTO_RADIO = "ytm_auto_radio"
 
     private const val ORIGIN_YTM = "https://music.youtube.com"
     private const val ORIGIN_YT = "https://www.youtube.com"
@@ -294,6 +295,13 @@ object YtMusicEngine {
         private set
     var activeMood by mutableStateOf("Trending IN")
         private set
+    var autoRadioEnabled by mutableStateOf(true)
+        private set
+    var isLoadingRadio by mutableStateOf(false)
+        private set
+    var queueSourceLabel by mutableStateOf("Queue")
+        private set
+    private var radioJob: Job? = null
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -317,6 +325,12 @@ object YtMusicEngine {
 
     fun artCacheTotalBytes(ctx: Context): Long =
         artCacheDir(ctx).listFiles()?.sumOf { it.length() } ?: 0L
+
+    fun savedPositionsCount(): Int = trackPositions.size
+
+    fun trimMemory() {
+        artCache.evictAll()
+    }
 
     fun clearArtAndFeedCache(ctx: Context) {
         artCache.evictAll()
@@ -367,6 +381,7 @@ object YtMusicEngine {
         rawCookiePreview = if (isLoggedIn) cookieHeader.take(48) + "..." else ""
         lcdArtTint = !p.getBoolean(KEY_FULL_COLOR_ART, true)
         themeMode = p.getInt(KEY_THEME_MODE, 0).coerceIn(0, THEME_MODES.lastIndex)
+        autoRadioEnabled = p.getBoolean(KEY_AUTO_RADIO, true)
         val cachedMood = p.getString(KEY_CACHED_MOOD, null)
         if (!cachedMood.isNullOrBlank()) activeMood = cachedMood
         val cachedFeed = decodeTrackList(p.getString(KEY_CACHED_FEED, "[]"))
@@ -462,6 +477,136 @@ object YtMusicEngine {
 
     fun cycleCoverStyle() {
         coverStyleIndex = (coverStyleIndex + 1) % COVER_STYLES.size
+    }
+
+    fun setAutoRadio(ctx: Context, enabled: Boolean) {
+        autoRadioEnabled = enabled
+        sp(ctx).edit().putBoolean(KEY_AUTO_RADIO, enabled).apply()
+        statusText = if (enabled) "AUTO RADIO ON" else "AUTO RADIO OFF"
+    }
+
+    fun playWithRadio(ctx: Context, track: YtTrack, fallbackList: List<YtTrack> = emptyList()) {
+        if (currentTrack?.id == track.id && (isPlaying || isBuffering || (player != null && isPrepared))) {
+            if (!isPlaying && !isBuffering && isPrepared) resumeOrPlay(ctx, fromWalkmanUi = true)
+            return
+        }
+        radioJob?.cancel()
+        radioJob = null
+        queue.clear()
+        queue.add(track)
+        queueSourceLabel = if (track.localUri.isNotBlank()) "Local" else "YT Radio"
+        playAtIndex(ctx, 0)
+        if (track.localUri.isBlank() && autoRadioEnabled) {
+            fetchAndAppendRadio(track, fallbackList)
+        } else if (fallbackList.isNotEmpty()) {
+            fallbackList.filterNot { it.id == track.id }.forEach { queue.add(it) }
+            queueSourceLabel = "Search"
+        }
+    }
+
+    fun loadRadioForCurrent() {
+        val track = currentTrack ?: return
+        if (track.localUri.isNotBlank()) {
+            statusText = "LOCAL TRACK"
+            return
+        }
+        fetchAndAppendRadio(track, searchResults.toList())
+    }
+
+    private fun fetchAndAppendRadio(seedTrack: YtTrack, fallbackList: List<YtTrack> = emptyList()) {
+        radioJob?.cancel()
+        isLoadingRadio = true
+        radioJob = scope.launch {
+            val recs = withContext(Dispatchers.IO) { fetchRadioRecommendations(seedTrack.id) }
+            isLoadingRadio = false
+            if (currentTrack?.id != seedTrack.id) return@launch
+            val existingIds = queue.map { it.id }.toMutableSet()
+            var added = 0
+            val source = if (recs.isNotEmpty()) recs else fallbackList
+            source.forEach { t ->
+                if (existingIds.add(t.id)) {
+                    queue.add(t)
+                    added++
+                }
+            }
+            if (recs.isNotEmpty()) {
+                queueSourceLabel = "YT Radio"
+                statusText = if (isPlaying) "PLAY · RADIO +$added" else statusText
+            } else if (added > 0) {
+                queueSourceLabel = "Related"
+            }
+        }
+    }
+
+    private fun fetchRadioRecommendations(videoId: String): List<YtTrack> {
+        val ctxObj = JSONObject().put(
+            "client",
+            JSONObject()
+                .put("clientName", "WEB_REMIX")
+                .put("clientVersion", "1.20250101.01.00")
+                .put("hl", "en")
+                .put("gl", "IN"),
+        )
+        val payload = JSONObject()
+            .put("context", ctxObj)
+            .put("videoId", videoId)
+            .put("playlistId", "RDAMVM$videoId")
+            .put("enablePersistentPlaylistPanel", true)
+            .put("isAudioOnly", true)
+        val json = postInnerTube("next", payload, useAuth = isLoggedIn) ?: return emptyList()
+        val parsed = mutableListOf<YtTrack>()
+        collectPlaylistPanelItems(json, parsed)
+        if (parsed.isEmpty()) {
+            collectMusicItems(json, parsed)
+        }
+        return parsed.filterNot { it.id == videoId }.distinctBy { it.id }.take(20)
+    }
+
+    private fun collectPlaylistPanelItems(node: Any?, out: MutableList<YtTrack>) {
+        when (node) {
+            is JSONObject -> {
+                val item = node.optJSONObject("playlistPanelVideoRenderer")
+                if (item != null) parsePlaylistPanelItem(item)?.let { out.add(it) }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    if (k != "playlistPanelVideoRenderer") collectPlaylistPanelItems(node.opt(k), out)
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) collectPlaylistPanelItems(node.opt(i), out)
+            }
+        }
+    }
+
+    private fun parsePlaylistPanelItem(obj: JSONObject): YtTrack? {
+        val videoId = obj.optString("videoId").takeIf { it.isNotBlank() } ?: return null
+        val title = readRunsText(obj.optJSONObject("title"))
+        if (title.isBlank()) return null
+        val byline = readRunsText(obj.optJSONObject("shortBylineText"))
+            .ifBlank { readRunsText(obj.optJSONObject("longBylineText")) }
+        val parts = byline.split("•", "·").map { it.trim() }.filter { it.isNotBlank() }
+        val artist = parts.firstOrNull() ?: "Unknown Artist"
+        val album = parts.getOrNull(1) ?: ""
+        val durText = obj.optJSONObject("lengthText")?.let { lt ->
+            lt.optString("simpleText").ifBlank { readRunsText(lt) }
+        } ?: ""
+        val durSec = if (durText.isNotBlank()) parseDurationSec(durText) else 0
+        val thumbs = obj.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+        val rawThumb = if (thumbs != null && thumbs.length() > 0) {
+            thumbs.optJSONObject(thumbs.length() - 1)?.optString("url") ?: ""
+        } else ""
+        val thumbUrl = if (rawThumb.isNotBlank()) {
+            rawThumb.replace(Regex("""=w\d+-h\d+[^"&]*"""), "=w720-h720-l90-rj")
+        } else ""
+        return YtTrack(
+            id = videoId,
+            title = title,
+            artist = artist,
+            album = album,
+            durationSec = durSec,
+            thumbnailUrl = thumbUrl,
+        )
     }
 
     fun cycleThemeMode(ctx: Context) {
@@ -916,6 +1061,7 @@ object YtMusicEngine {
         }
         queue.clear()
         queue.addAll(list)
+        queueSourceLabel = if (list.firstOrNull()?.localUri?.isNotBlank() == true) "Local" else "List"
         playAtIndex(ctx, index)
     }
 
@@ -2158,7 +2304,7 @@ object YtMusicEngine {
             thumbs.optJSONObject(thumbs.length() - 1)?.optString("url") ?: ""
         } else ""
         val thumbUrl = if (rawThumb.isNotBlank()) {
-            rawThumb.replace(Regex("=w\\d+-h\\d+[^\"&]*"), "=w720-h720-l90-rj")
+            rawThumb.replace(Regex("""=w\d+-h\d+[^"&]*"""), "=w720-h720-l90-rj")
         } else ""
 
         return YtTrack(
