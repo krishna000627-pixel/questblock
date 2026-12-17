@@ -94,114 +94,23 @@ fun SmarterFocusPagerScreen(vm: FocusViewModel) {
     }
 
     if (active) {
-        val totalSec = (leftMs / 1000L).toInt()
-        val mins = totalSec / 60
-        val secs = totalSec % 60
-        val allowedSet = remember(player.focusModeUntil) { vm.allowed().take(MAX_FOCUS_SUITCASE_APPS) }
-        val byPkg = remember(installed) { installed.associateBy { it.pkg } }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.bg)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            val isTest = remember(player.focusModeUntil) { vm.isTestSession() }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LcdInvertedPill(if (isTest) "TEST FOCUS · PAGER" else "STRICT FOCUS · PAGER", colors)
-                Text(if (isTest) "FREE GIVE UP" else "NO ESCAPE", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
-            }
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("TIME REMAINING", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.4.sp)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "%02d:%02d".format(mins, secs),
-                    color = colors.ink,
-                    fontFamily = LcdMono,
-                    fontSize = 56.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "+${vm.bonus()} COINS ON FINISH",
-                    color = colors.muted,
-                    fontFamily = LcdMono,
-                    fontSize = 11.sp,
-                    letterSpacing = 0.8.sp,
-                )
-            }
-
-            LcdFrameBox(colors = colors, padding = 12.dp) {
-                Text("SUITCASE APPS (3 + DIALER)", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    allowedSet.forEach { pkg ->
-                        val label = byPkg[pkg]?.label ?: pkg.substringAfterLast('.')
-                        Column(
-                            modifier = Modifier.weight(1f).clickable { launchPkg(pkg) }.padding(vertical = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            LcdPixelAppGlyph(label = label, pkg = pkg, colors = colors, modifier = Modifier.size(30.dp))
-                            Text(label, color = colors.ink, fontFamily = LcdMono, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    // Always-on Phone dialer
-                    Column(
-                        modifier = Modifier.weight(1f).clickable {
-                            if (dialerPkg.isNotBlank()) launchPkg(dialerPkg)
-                            else runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                        }.padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        LcdPixelAppGlyph(label = "Phone", pkg = dialerPkg, colors = colors, modifier = Modifier.size(30.dp))
-                        Text("Phone", color = colors.ink, fontFamily = LcdMono, fontSize = 10.sp, maxLines = 1)
-                    }
-                }
-            }
-
-            if (isTest) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, colors.border)
-                        .clickable { vm.end() }
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "GIVE UP (TEST FOCUS)",
-                        color = colors.ink,
-                        fontFamily = LcdMono,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                    )
-                }
-            } else {
-                Text(
-                    text = "Home, Recents, Settings and non-suitcase apps snap back here until 00:00.",
-                    color = colors.muted,
-                    fontFamily = LcdMono,
-                    fontSize = 11.sp,
-                    textAlign = TextAlign.Center,
-                )
-            }
+        val allowedSet = remember(player.focusModeUntil) { vm.allowed().take(MAX_FOCUS_SUITCASE_APPS).toSet() }
+        val launchable = remember(installed) {
+            installed.map { LaunchableApp(pkg = it.pkg, label = it.label) }
+        }
+        Box(modifier = Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding()) {
+            PagerHomeScreen(
+                colors = colors,
+                allApps = launchable,
+                focusUntil = player.focusModeUntil,
+                focusAllowed = allowedSet,
+                onLaunchPkg = { pkg -> launchPkg(pkg) },
+                onOpenSettings = { openPagerHome() },
+                onAbandonFocus = {
+                    vm.end()
+                    SmarterPrefs.setPager(ctx, false)
+                },
+            )
         }
         return
     }

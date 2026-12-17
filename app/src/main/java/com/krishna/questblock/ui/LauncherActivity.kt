@@ -83,7 +83,7 @@ import java.util.Locale
 import java.util.TimeZone
 import javax.inject.Inject
 
-private data class LaunchableApp(
+internal data class LaunchableApp(
     val pkg: String,
     val label: String,
 )
@@ -747,7 +747,7 @@ private fun SoftKeyLabel(label: String, colors: SmarterLcdColors, onClick: () ->
 }
 
 @Composable
-private fun PagerHomeScreen(
+internal fun PagerHomeScreen(
     colors: SmarterLcdColors,
     allApps: List<LaunchableApp>,
     focusUntil: Long = 0L,
