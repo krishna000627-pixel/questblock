@@ -135,10 +135,11 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     }
 
     val mainScaffold: @Composable () -> Unit = {
+        val paperMode = !isQuestBlockDefaultLauncher(themeCtx) && com.krishna.questblock.data.Flags.get("ui_redesign_paper")
         Scaffold(
-            containerColor = ColorBg,
+            containerColor = if (paperMode) PaperMomentumColors.Bg else ColorBg,
             topBar = {
-                if (!isQuestBlockDefaultLauncher(themeCtx)) {
+                if (!isQuestBlockDefaultLauncher(themeCtx) && !paperMode) {
                     androidx.compose.foundation.layout.Column {
                         if (FxOn) {
                             FxBar()
@@ -158,7 +159,16 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
             snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
                 val useLcdBar = isQuestBlockDefaultLauncher(themeCtx)
-                if (!strict && useLcdBar) {
+                if (!strict && paperMode) {
+                    PaperMomentumBottomBar(
+                        items = NAV_ITEMS.map { PaperNavItem(it.route, it.label, it.icon) },
+                        activeRoute = activeTab,
+                        onSelect = { r ->
+                            if (activeTab != r) com.krishna.questblock.util.Sounds.uiTab()
+                            navController.goTab(r)
+                        },
+                    )
+                } else if (!strict && useLcdBar) {
                     val lcd = com.krishna.questblock.data.SmarterPrefs.resolveColors()
                     Column(
                         modifier = Modifier
