@@ -977,24 +977,6 @@ private fun EchoLocalTab(
 // =========================================================================
 // ECHO MUSIC FULL-SCREEN NOW PLAYING SHEET (Blurred Art Backdrop + Glass Controls)
 // =========================================================================
-private val ExpressiveCookieShape = GenericShape { size, _ ->
-    val cx = size.width / 2f
-    val cy = size.height / 2f
-    val minHalf = minOf(cx, cy)
-    val baseR = minHalf * 0.89f
-    val amp = minHalf * 0.11f
-    val lobes = 12
-    val steps = 180
-    for (i in 0..steps) {
-        val theta = (2.0 * Math.PI * i) / steps
-        val r = baseR + amp * cos(lobes * theta).toFloat()
-        val x = cx + r * cos(theta).toFloat()
-        val y = cy + r * sin(theta).toFloat()
-        if (i == 0) moveTo(x, y) else lineTo(x, y)
-    }
-    close()
-}
-
 private fun formatPlayerClock(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
     val d = totalSec / 86_400L
@@ -1020,12 +1002,16 @@ private fun EchoNowPlayingSheet(
     val track = YtMusicEngine.currentTrack
     var artBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var tapeMenuOpen by remember { mutableStateOf(false) }
+    var sleepSheetOpen by remember { mutableStateOf(false) }
     var moreMenuOpen by remember { mutableStateOf(false) }
     var forceInbuiltCover by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = tapeMenuOpen || moreMenuOpen) {
-        if (moreMenuOpen) moreMenuOpen = false
-        else if (tapeMenuOpen) tapeMenuOpen = false
+    BackHandler(enabled = tapeMenuOpen || sleepSheetOpen || moreMenuOpen) {
+        when {
+            moreMenuOpen -> moreMenuOpen = false
+            sleepSheetOpen -> sleepSheetOpen = false
+            tapeMenuOpen -> tapeMenuOpen = false
+        }
     }
 
     LaunchedEffect(track?.thumbnailUrl, track?.id) {
@@ -1038,8 +1024,13 @@ private fun EchoNowPlayingSheet(
     val bmp = artBitmap
     val isLowResOrMissing = bmp == null || bmp.width < 220 || bmp.height < 220
     val useInbuilt = forceInbuiltCover || (YtMusicEngine.autoGenCover && isLowResOrMissing)
+    val isNovelTrack = track != null && YtMusicEngine.isNovelOrAudiobook(track)
     val coverRes = remember(track?.id, YtMusicEngine.coverStyleIndex) {
-        resolveInbuiltCoverRes("${track?.title.orEmpty()}|${track?.artist.orEmpty()}", YtMusicEngine.coverStyleIndex)
+        resolveInbuiltCoverRes(
+            seedKey = "${track?.title.orEmpty()}|${track?.artist.orEmpty()}",
+            styleIndex = YtMusicEngine.coverStyleIndex,
+            preferNovel = isNovelTrack,
+        )
     }
     val monoMatrix = remember { ColorMatrix().apply { setToSaturation(0f) } }
     val artFilter = if (YtMusicEngine.lcdArtTint) ColorFilter.colorMatrix(monoMatrix) else null
@@ -1125,7 +1116,7 @@ private fun EchoNowPlayingSheet(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (track == null || (track.localUri.isNotBlank() && isLowResOrMissing && !forceInbuiltCover)) {
+                    if (track == null || (track.localUri.isNotBlank() && isLowResOrMissing && !forceInbuiltCover && !isNovelTrack && YtMusicEngine.coverStyleIndex == 0)) {
                         // Iconic concentric music-note emblem matching OLED expressive deck
                         Canvas(modifier = Modifier.fillMaxSize(0.76f)) {
                             val radius = size.minDimension / 2f
@@ -1369,8 +1360,8 @@ private fun EchoNowPlayingSheet(
 
                     Box(
                         modifier = Modifier
-                            .size(94.dp)
-                            .clip(ExpressiveCookieShape)
+                            .size(88.dp)
+                            .clip(CircleShape)
                             .background(Color.White)
                             .clickable { YtMusicEngine.togglePlayPause(ctx) },
                         contentAlignment = Alignment.Center,
@@ -1426,7 +1417,7 @@ private fun EchoNowPlayingSheet(
                             contentDescription = "Sleep Timer",
                             active = sleepActive,
                             shape = RoundedCornerShape(5.dp),
-                            onClick = { tapeMenuOpen = true },
+                            onClick = { sleepSheetOpen = true },
                         )
                         // 3. Playlist Add
                         ExpressiveDockButton(
@@ -1482,37 +1473,85 @@ private fun EchoNowPlayingSheet(
         }
 
         if (moreMenuOpen) {
+            val sleepSummary = when {
+                YtMusicEngine.sleepEndOfTrack -> "End of track"
+                YtMusicEngine.sleepTimerRemainingSec > 0 -> formatDurationHuman(YtMusicEngine.sleepTimerRemainingSec.toLong())
+                else -> "Off"
+            }
+            val styleName = YtMusicEngine.COVER_STYLES.getOrElse(YtMusicEngine.coverStyleIndex) { "AUTO" }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xB3000000))
+                    .background(Color(0xBF000000))
                     .clickable { moreMenuOpen = false },
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xFF16161A))
-                        .border(1.dp, Color(0xFF2E2E34), RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                        .background(Color(0xFF0F0F12))
+                        .border(1.dp, Color(0xFF26262C), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                         .clickable(enabled = false) {}
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = "WALKMAN OPTIONS",
-                        color = Color(0xFFA0A0A8),
-                        fontFamily = LcdMono,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp,
+                    // Drag handle
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .width(38.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFF3E3E44)),
                     )
-                    ExpressiveMenuRow(
-                        label = if (isLocked) "Unlock from Launcher Home" else "Lock as Launcher Home",
-                        sub = if (isLocked) "Walkman is currently set as default home page" else "Open directly to this Album Player",
+                    // Track header inside options sheet
+                    if (track != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    text = track.title,
+                                    color = Color.White,
+                                    fontFamily = FontFamily.Serif,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = track.artist,
+                                    color = Color(0xFF9A9AA2),
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF222226))
+                                    .clickable { moreMenuOpen = false },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+
+                    ExpressiveSheetActionRow(
+                        icon = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                        label = "Lock as Launcher Home",
+                        sub = if (isLocked) "Opens directly to Album Player" else "Default home stays normal",
+                        badge = if (isLocked) "ON" else "OFF",
+                        badgeActive = isLocked,
                         onClick = {
-                            moreMenuOpen = false
                             val ok = SmarterPrefs.setWalkmanLocked(ctx, !isLocked)
                             if (!ok) {
                                 Toast.makeText(ctx, "Home is full (32/32). Remove 1 app first.", Toast.LENGTH_SHORT).show()
@@ -1525,32 +1564,72 @@ private fun EchoNowPlayingSheet(
                             }
                         },
                     )
-                    ExpressiveMenuRow(
-                        label = "Audio, Speed & Sleep Controls",
-                        sub = "Speed ${YtMusicEngine.playbackSpeed}x · Cover style · Volume",
+                    ExpressiveSheetActionRow(
+                        icon = Icons.Rounded.DarkMode,
+                        label = "Sleep Timer",
+                        sub = "Auto-pause & 10s fade out",
+                        badge = sleepSummary,
+                        badgeActive = sleepActive,
+                        onClick = {
+                            moreMenuOpen = false
+                            sleepSheetOpen = true
+                        },
+                    )
+                    ExpressiveSheetActionRow(
+                        icon = Icons.Rounded.Tune,
+                        label = "Playback Speed & Cover",
+                        sub = "Speed, volume & album art style",
+                        badge = "${YtMusicEngine.playbackSpeed}x · $styleName",
+                        badgeActive = YtMusicEngine.playbackSpeed != 1.0f,
                         onClick = {
                             moreMenuOpen = false
                             tapeMenuOpen = true
                         },
                     )
-                    ExpressiveMenuRow(
-                        label = "Walkman Settings & Account",
-                        sub = if (YtMusicEngine.isLoggedIn) YtMusicEngine.accountLabel else "Cookie login, permissions, album art",
+                    if (track != null) {
+                        ExpressiveSheetActionRow(
+                            icon = Icons.Rounded.PlaylistAdd,
+                            label = "Add to Playlist",
+                            sub = "Save to your custom playlists",
+                            badge = null,
+                            badgeActive = false,
+                            onClick = {
+                                moreMenuOpen = false
+                                onAddToPlaylist(track)
+                            },
+                        )
+                    }
+                    ExpressiveSheetActionRow(
+                        icon = Icons.Rounded.Settings,
+                        label = "Walkman Settings",
+                        sub = if (YtMusicEngine.isLoggedIn) YtMusicEngine.accountLabel else "Account cookies, storage & display",
+                        badge = null,
+                        badgeActive = false,
                         onClick = {
                             moreMenuOpen = false
                             onOpenSettings()
                         },
                     )
-                    ExpressiveMenuRow(
-                        label = "Browse Home, Search & Local",
-                        sub = "Return to Echo Walkman tabs",
+                    ExpressiveSheetActionRow(
+                        icon = Icons.Rounded.Explore,
+                        label = "Browse Library & Search",
+                        sub = "Switch to Home, Search, Library or Local",
+                        badge = null,
+                        badgeActive = false,
                         onClick = {
                             moreMenuOpen = false
                             onCollapse()
                         },
                     )
+                    Spacer(Modifier.height(4.dp))
                 }
             }
+        }
+
+        if (sleepSheetOpen) {
+            ExpressiveSleepTimerSheet(
+                onDismiss = { sleepSheetOpen = false },
+            )
         }
 
         if (tapeMenuOpen) {
@@ -1595,22 +1674,190 @@ private fun ExpressiveDockButton(
 }
 
 @Composable
-private fun ExpressiveMenuRow(
+private fun ExpressiveSheetActionRow(
+    icon: ImageVector,
     label: String,
     sub: String,
+    badge: String?,
+    badgeActive: Boolean,
     onClick: () -> Unit,
 ) {
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF222228))
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF1A1A1F))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Text(sub, color = Color(0xFFA0A0A8), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(if (badgeActive) Color.White else Color(0xFF2A2A30)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (badgeActive) Color.Black else Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(sub, color = Color(0xFF9898A0), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (badge != null) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (badgeActive) Color.White else Color(0xFF2A2A30))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    text = badge,
+                    color = if (badgeActive) Color.Black else Color(0xFFD0D0D6),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpressiveSleepTimerSheet(
+    onDismiss: () -> Unit,
+) {
+    val active = YtMusicEngine.sleepTimerRemainingSec > 0 || YtMusicEngine.sleepEndOfTrack
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xBF000000))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(Color(0xFF0F0F12))
+                .border(1.dp, Color(0xFF26262C), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .clickable(enabled = false) {}
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF3E3E44)),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        text = "Sleep Timer",
+                        color = Color.White,
+                        fontFamily = FontFamily.Serif,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = when {
+                            YtMusicEngine.sleepEndOfTrack -> "Stops at end of current track"
+                            YtMusicEngine.sleepTimerRemainingSec > 0 -> "Remaining: ${formatDurationHuman(YtMusicEngine.sleepTimerRemainingSec.toLong())}"
+                            else -> "Choose a duration to auto-pause"
+                        },
+                        color = Color(0xFF9898A0),
+                        fontSize = 12.sp,
+                    )
+                }
+                if (active) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White)
+                            .clickable { YtMusicEngine.cancelSleepTimer() }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    ) {
+                        Text("Turn Off", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF222226))
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+
+            // Preset Duration Pills (2 clean rows)
+            val row1 = listOf(5 to "5m", 10 to "10m", 15 to "15m", 30 to "30m")
+            val row2 = listOf(45 to "45m", 60 to "1h", 90 to "1.5h", 120 to "2h")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(row1, row2).forEach { presets ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        presets.forEach { (mins, label) ->
+                            val isSelected = !YtMusicEngine.sleepEndOfTrack &&
+                                YtMusicEngine.sleepTimerRemainingSec in ((mins * 60) - 59)..(mins * 60)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isSelected) Color.White else Color(0xFF1C1C22))
+                                    .border(1.dp, if (isSelected) Color.White else Color(0xFF2E2E35), RoundedCornerShape(14.dp))
+                                    .clickable { YtMusicEngine.startSleepTimer(mins) }
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (isSelected) Color.Black else Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Dedicated Toggles: End of Track + 10s Fade Out
+            ExpressiveSheetActionRow(
+                icon = Icons.Rounded.SkipNext,
+                label = "Stop at End of Track",
+                sub = "Finish current song or chapter before pausing",
+                badge = if (YtMusicEngine.sleepEndOfTrack) "ON" else "OFF",
+                badgeActive = YtMusicEngine.sleepEndOfTrack,
+                onClick = { YtMusicEngine.setSleepAtEndOfTrack(!YtMusicEngine.sleepEndOfTrack) },
+            )
+            ExpressiveSheetActionRow(
+                icon = Icons.Rounded.VolumeDown,
+                label = "10-Second Gentle Fade Out",
+                sub = "Gradually lowers volume before pausing",
+                badge = if (YtMusicEngine.sleepFadeOut) "ON" else "OFF",
+                badgeActive = YtMusicEngine.sleepFadeOut,
+                onClick = { YtMusicEngine.toggleSleepFadeOut() },
+            )
+            Spacer(Modifier.height(4.dp))
+        }
     }
 }
 
@@ -2299,86 +2546,119 @@ private fun EchoPlaylistPickerModal(
     onDismiss: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    var newPl by remember { mutableStateOf("") }
+    var newName by remember { mutableStateOf("") }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xA6000000))
+            .background(Color(0xBF000000))
             .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.BottomCenter,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .clip(RoundedCornerShape(28.dp))
-                .background(EchoGlassStrong)
-                .border(1.dp, EchoGlassBorder, RoundedCornerShape(28.dp))
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(Color(0xFF0F0F12))
+                .border(1.dp, Color(0xFF26262C), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .clickable(enabled = false) {}
-                .padding(18.dp),
+                .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Add to Playlist", color = EchoInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = EchoMuted, modifier = Modifier.size(20.dp).clickable(onClick = onDismiss))
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF3E3E44)),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Text("Add to Playlist", color = Color.White, fontFamily = FontFamily.Serif, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(track.title, color = Color(0xFF9898A0), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF222226))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(16.dp))
+                }
             }
-            Text(track.title, color = EchoMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(EchoGlassFill)
-                    .border(1.dp, EchoGlassBorder, RoundedCornerShape(22.dp))
-                    .padding(horizontal = 12.dp),
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF1A1A1F))
+                    .border(1.dp, Color(0xFF2C2C33), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (newPl.isEmpty()) Text("New playlist...", color = EchoMuted, fontSize = 12.sp)
+                Box(modifier = Modifier.weight(1f)) {
+                    if (newName.isEmpty()) Text("New playlist name...", color = Color(0xFF7C7C84), fontSize = 13.sp)
                     BasicTextField(
-                        value = newPl,
-                        onValueChange = { newPl = it },
+                        value = newName,
+                        onValueChange = { newName = it },
                         singleLine = true,
-                        textStyle = TextStyle(color = EchoInk, fontSize = 13.sp),
-                        cursorBrush = SolidColor(EchoAccent),
+                        textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
+                        cursorBrush = SolidColor(Color.White),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                Icon(
-                    Icons.Rounded.Add,
-                    contentDescription = "Create",
-                    tint = EchoAccent,
-                    modifier = Modifier.size(22.dp).clickable {
-                        val pl = YtMusicEngine.createPlaylist(ctx, newPl)
-                        if (pl != null) {
-                            YtMusicEngine.addTrackToPlaylist(ctx, pl.id, track)
-                            newPl = ""
-                            onDismiss()
-                        }
-                    },
-                )
-            }
-
-            YtMusicEngine.playlists.forEach { pl ->
-                Row(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(EchoGlassFill)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White)
                         .clickable {
-                            YtMusicEngine.addTrackToPlaylist(ctx, pl.id, track)
-                            Toast.makeText(ctx, "Added to ${pl.name}", Toast.LENGTH_SHORT).show()
-                            onDismiss()
+                            val pl = YtMusicEngine.createPlaylist(ctx, newName)
+                            if (pl != null) {
+                                YtMusicEngine.addTrackToPlaylist(ctx, pl.id, track)
+                                Toast.makeText(ctx, "Added to ${pl.name}", Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            }
                         }
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Text(pl.name, color = EchoInk, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    Text("${pl.tracks.size}", color = EchoMuted, fontSize = 12.sp)
+                    Text("Create", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
+
+            if (YtMusicEngine.playlists.isEmpty()) {
+                Text(
+                    "No playlists yet. Create one above to save this track.",
+                    color = Color(0xFF8C8C94),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    YtMusicEngine.playlists.take(6).forEach { pl ->
+                        ExpressiveSheetActionRow(
+                            icon = Icons.Rounded.LibraryMusic,
+                            label = pl.name,
+                            sub = "${pl.tracks.size} tracks",
+                            badge = "Add",
+                            badgeActive = false,
+                            onClick = {
+                                val added = YtMusicEngine.addTrackToPlaylist(ctx, pl.id, track)
+                                Toast.makeText(ctx, if (added) "Added to ${pl.name}" else "Already in ${pl.name}", Toast.LENGTH_SHORT).show()
+                                onDismiss()
+                            },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
         }
     }
 }
@@ -2397,81 +2677,153 @@ private fun EchoTapeControlsModal(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xA8000000))
+            .background(Color(0xBF000000))
             .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.BottomCenter,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .clip(RoundedCornerShape(28.dp))
-                .background(EchoGlassStrong)
-                .border(1.dp, EchoGlassBorder, RoundedCornerShape(28.dp))
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(Color(0xFF0F0F12))
+                .border(1.dp, Color(0xFF26262C), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .clickable(enabled = false) {}
-                .verticalScroll(rememberScrollState())
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Playback Controls", color = EchoInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = EchoMuted, modifier = Modifier.size(20.dp).clickable(onClick = onDismiss))
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF3E3E44)),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text("Audio & Cover Controls", color = Color.White, fontFamily = FontFamily.Serif, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Playback speed, volume & artwork style", color = Color(0xFF9898A0), fontSize = 12.sp)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF222226))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(16.dp))
+                }
             }
 
-            Text("SLEEP TIMER", color = EchoMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0 to "Off", 15 to "15m", 30 to "30m", 45 to "45m", 60 to "60m").forEach { (mins, label) ->
-                    val active = if (mins == 0) (YtMusicEngine.sleepTimerRemainingSec == 0 && !YtMusicEngine.sleepEndOfTrack)
-                    else (YtMusicEngine.sleepTimerRemainingSec > 0 && (YtMusicEngine.sleepTimerRemainingSec + 59) / 60 == mins)
-                    EchoPillButton(label, active, Modifier.weight(1f)) { YtMusicEngine.startSleepTimer(mins) }
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                EchoPillButton("End of Track", YtMusicEngine.sleepEndOfTrack, Modifier.weight(1f)) {
-                    YtMusicEngine.setSleepAtEndOfTrack(!YtMusicEngine.sleepEndOfTrack)
-                }
-                EchoPillButton(if (YtMusicEngine.sleepFadeOut) "Fade: On" else "Fade: Off", YtMusicEngine.sleepFadeOut, Modifier.weight(1f)) {
-                    YtMusicEngine.toggleSleepFadeOut()
-                }
-            }
-
-            Text("PLAYBACK SPEED", color = EchoMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0.8f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
-                    EchoPillButton("${spd}x", YtMusicEngine.playbackSpeed == spd, Modifier.weight(1f)) {
-                        YtMusicEngine.setSpeed(spd)
+            // Playback Speed Pills
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("PLAYBACK SPEED", color = Color(0xFF8C8C94), fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.2.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(0.8f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f).forEach { spd ->
+                        val active = abs(YtMusicEngine.playbackSpeed - spd) < 0.02f
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) Color.White else Color(0xFF1C1C22))
+                                .border(1.dp, if (active) Color.White else Color(0xFF2E2E35), RoundedCornerShape(12.dp))
+                                .clickable { YtMusicEngine.setSpeed(spd) }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "${spd}x",
+                                color = if (active) Color.Black else Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
             }
 
-            Text("INBUILT COVER ART", color = EchoMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                EchoPillButton(if (YtMusicEngine.autoGenCover) "Auto: On" else "Auto: Off", YtMusicEngine.autoGenCover, Modifier.weight(1f)) {
-                    YtMusicEngine.toggleAutoGenCover()
-                }
-                EchoPillButton("Cover: $styleName", forceInbuiltCover, Modifier.weight(1.2f)) {
-                    YtMusicEngine.cycleCoverStyle()
-                    onSetForceInbuilt(YtMusicEngine.coverStyleIndex != 0)
-                }
-            }
-
-            if (track != null) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EchoPillButton("Add Playlist", false, Modifier.weight(1f), onAddToPlaylist)
-                    EchoPillButton("Copy Info", false, Modifier.weight(1f)) {
-                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("Track", "${track.title} - ${track.artist}"))
-                        Toast.makeText(ctx, "Copied track info", Toast.LENGTH_SHORT).show()
-                        onDismiss()
+            // Volume Strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF1A1A1F))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Media Volume", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF2A2A30))
+                            .clickable { YtMusicEngine.adjustVolume(ctx, -1) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.VolumeDown, contentDescription = "Volume down", tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF2A2A30))
+                            .clickable { YtMusicEngine.adjustVolume(ctx, 1) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.VolumeUp, contentDescription = "Volume up", tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 }
             }
+
+            // Cover Art & Display Toggles
+            ExpressiveSheetActionRow(
+                icon = Icons.Rounded.Album,
+                label = "Cover Art Style",
+                sub = "Cycle Auto, Novel, Cassette, Vinyl, Rain, Headphones",
+                badge = styleName,
+                badgeActive = YtMusicEngine.coverStyleIndex != 0,
+                onClick = { YtMusicEngine.cycleCoverStyle() },
+            )
+            ExpressiveSheetActionRow(
+                icon = Icons.Rounded.Tune,
+                label = "Full Color Album Art",
+                sub = if (!YtMusicEngine.lcdArtTint) "Showing original colors" else "Monochrome LCD tint active",
+                badge = if (!YtMusicEngine.lcdArtTint) "ON" else "OFF",
+                badgeActive = !YtMusicEngine.lcdArtTint,
+                onClick = { YtMusicEngine.setFullColorArt(ctx, YtMusicEngine.lcdArtTint) },
+            )
+            ExpressiveSheetActionRow(
+                icon = Icons.Rounded.LibraryMusic,
+                label = "Force Inbuilt Banner",
+                sub = "Use bundled Walkman or AI Novel cover art",
+                badge = if (forceInbuiltCover) "ON" else "OFF",
+                badgeActive = forceInbuiltCover,
+                onClick = { onSetForceInbuilt(!forceInbuiltCover) },
+            )
+            Spacer(Modifier.height(4.dp))
         }
     }
 }
 
-private fun resolveInbuiltCoverRes(seedKey: String, styleIndex: Int): Int {
-    val resolved = if (styleIndex in 1..4) {
-        styleIndex
+private fun resolveInbuiltCoverRes(
+    seedKey: String,
+    styleIndex: Int,
+    preferNovel: Boolean = false,
+): Int {
+    if (styleIndex == 1) return R.drawable.walkman_cover_novel
+    if (styleIndex == 0 && preferNovel) return R.drawable.walkman_cover_novel
+    val resolved = if (styleIndex in 2..5) {
+        styleIndex - 1
     } else {
         var h = 17
         for (c in seedKey) h = h * 31 + c.code

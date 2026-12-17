@@ -416,7 +416,15 @@ object YtMusicEngine {
         statusText = if (on) "SLEEP: EOT" else "SLEEP OFF"
     }
 
-    val COVER_STYLES = listOf("AUTO", "CASSETTE", "VINYL", "RAIN", "HEADPHONES")
+    val COVER_STYLES = listOf("AUTO", "NOVEL", "CASSETTE", "VINYL", "RAIN", "HEADPHONES")
+
+    fun isNovelOrAudiobook(track: YtTrack): Boolean {
+        val hay = "${track.title} ${track.album}".lowercase()
+        val keywords = listOf("audiobook", "novel", "chapter", "ch0", "ch1", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9", "complete_", "academy", "story", "book", "episode")
+        if (keywords.any { hay.contains(it) }) return true
+        if (track.durationSec >= 1200) return true
+        return track.localUri.isNotBlank() && track.durationSec >= 600 && track.artist.equals("Local Audio", ignoreCase = true)
+    }
 
     // =========================================================================
     // Echo-Music InnerTube Cookie Auth

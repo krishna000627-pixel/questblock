@@ -274,7 +274,13 @@ object WalkmanMediaController {
             if (embedded != null) return embedded
         }
 
-        // 2. Crisp dark-charcoal concentric music-note emblem banner (matches Expressive OLED player)
+        // 2. Universal AI Novel / Audiobook banner for novel/audiobook tracks or NOVEL style
+        if (YtMusicEngine.coverStyleIndex == 1 || YtMusicEngine.isNovelOrAudiobook(track)) {
+            val novelBmp = runCatching { BitmapFactory.decodeResource(ctx.resources, R.drawable.walkman_cover_novel) }.getOrNull()
+            if (novelBmp != null) return novelBmp
+        }
+
+        // 3. Crisp dark-charcoal concentric music-note emblem banner (matches Expressive OLED player)
         return getOrCreateMonochromeBanner()
     }
 
