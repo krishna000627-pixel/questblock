@@ -485,6 +485,32 @@ object YtMusicEngine {
         statusText = if (enabled) "AUTO RADIO ON" else "AUTO RADIO OFF"
     }
 
+    private val junkTrackRegex = Regex("""(?i)^(ptt|aud|wa|call|voice|recording)[-_\s]?\d|^whatsapp audio""")
+    private val titleNoiseRegex = Regex("""(?i)\s*[(\[]?(official|lyric|lyrics|audio|video|hd|4k|hq|visualizer|full song|music video|remastered|slowed|reverb|lofi|lo-fi|karaoke|instrumental)[\])]*\s*$""")
+
+    private fun isVoiceNoteOrJunk(track: YtTrack): Boolean {
+        val t = track.title.trim()
+        if (t.length < 2) return true
+        return junkTrackRegex.containsMatchIn(t)
+    }
+
+    private fun normalizeTrackKey(title: String): String {
+        val cleaned = title
+            .replace(Regex("""(?i)\([^)]*(official|lyric|audio|video|hd|4k|from|remaster|version|edit|mix)[^)]*\)"""), "")
+            .replace(Regex("""(?i)\[[^\]]*(official|lyric|audio|video|hd|4k|from|remaster|version|edit|mix)[^\]]*\]"""), "")
+            .replace(titleNoiseRegex, "")
+            .lowercase()
+            .replace(Regex("""[^a-z0-9]+"""), " ")
+            .trim()
+        return cleaned.ifBlank { title.lowercase().trim() }
+    }
+
+    private fun primaryArtistName(artist: String): String {
+        val first = artist.split(",", "&", "feat.", "ft.", "x", "•", "·")
+            .firstOrNull()?.trim().orEmpty()
+        return if (first.equals("Unknown Artist", ignoreCase = true) || first.equals("Local Audio", ignoreCase = true)) "" else first
+    }
+
     fun playWithRadio(ctx: Context, track: YtTrack, fallbackList: List<YtTrack> = emptyList()) {
         if (currentTrack?.id == track.id && (isPlaying || isBuffering || (player != null && isPrepared))) {
             if (!isPlaying && !isBuffering && isPrepared) resumeOrPlay(ctx, fromWalkmanUi = true)
@@ -494,12 +520,14 @@ object YtMusicEngine {
         radioJob = null
         queue.clear()
         queue.add(track)
-        queueSourceLabel = if (track.localUri.isNotBlank()) "Local" else "YT Radio"
+        queueSourceLabel = if (track.localUri.isNotBlank()) "Local" else "Smart Radio"
         playAtIndex(ctx, 0)
-        if (track.localUri.isBlank() && autoRadioEnabled) {
-            fetchAndAppendRadio(track, fallbackList)
+        if (track.localUri.isBlank() && autoRadioEnabled && !isNovelOrAudiobook(track)) {
+            fetchAndAppendRadio(track, fallbackList, appendMode = false)
         } else if (fallbackList.isNotEmpty()) {
-            fallbackList.filterNot { it.id == track.id }.forEach { queue.add(it) }
+            fallbackList
+                .filterNot { it.id == track.id || isVoiceNoteOrJunk(it) }
+                .forEach { queue.add(it) }
             queueSourceLabel = "Search"
         }
     }
@@ -510,32 +538,132 @@ object YtMusicEngine {
             statusText = "LOCAL TRACK"
             return
         }
-        fetchAndAppendRadio(track, searchResults.toList())
+        fetchAndAppendRadio(track, searchResults.toList(), appendMode = true)
     }
 
-    private fun fetchAndAppendRadio(seedTrack: YtTrack, fallbackList: List<YtTrack> = emptyList()) {
+    private fun fetchAndAppendRadio(
+        seedTrack: YtTrack,
+        fallbackList: List<YtTrack> = emptyList(),
+        appendMode: Boolean = false,
+    ) {
         radioJob?.cancel()
         isLoadingRadio = true
         radioJob = scope.launch {
-            val recs = withContext(Dispatchers.IO) { fetchRadioRecommendations(seedTrack.id) }
+            val (recs, sourceLabel) = withContext(Dispatchers.IO) {
+                fetchSmartRecommendations(seedTrack, fallbackList)
+            }
             isLoadingRadio = false
-            if (currentTrack?.id != seedTrack.id) return@launch
+            if (!appendMode && currentTrack?.id != seedTrack.id) return@launch
             val existingIds = queue.map { it.id }.toMutableSet()
+            val existingKeys = queue.map { normalizeTrackKey(it.title) }.toMutableSet()
             var added = 0
-            val source = if (recs.isNotEmpty()) recs else fallbackList
-            source.forEach { t ->
-                if (existingIds.add(t.id)) {
+            recs.forEach { t ->
+                val normKey = normalizeTrackKey(t.title)
+                if (existingIds.add(t.id) && existingKeys.add(normKey)) {
                     queue.add(t)
                     added++
                 }
             }
-            if (recs.isNotEmpty()) {
-                queueSourceLabel = "YT Radio"
+            if (added > 0) {
+                queueSourceLabel = sourceLabel
                 statusText = if (isPlaying) "PLAY · RADIO +$added" else statusText
-            } else if (added > 0) {
-                queueSourceLabel = "Related"
             }
         }
+    }
+
+    private fun fetchSmartRecommendations(
+        seedTrack: YtTrack,
+        fallbackList: List<YtTrack>,
+    ): Pair<List<YtTrack>, String> {
+        if (isNovelOrAudiobook(seedTrack)) return emptyList<YtTrack>() to "Local"
+
+        val candidates = mutableListOf<YtTrack>()
+        var label = "YT Radio"
+
+        // Tier 1: Direct InnerTube Radio mix for the current seed track
+        val primary = fetchRadioRecommendations(seedTrack.id)
+        candidates.addAll(primary)
+
+        // Tier 2: Secondary artist-based discovery if primary radio is thin
+        val seedArtist = primaryArtistName(seedTrack.artist)
+        if (candidates.size < 10 && seedArtist.isNotBlank()) {
+            val artistHits = fetchSearchTracks("$seedArtist popular songs")
+            if (artistHits.isNotEmpty()) {
+                candidates.addAll(artistHits)
+                if (primary.isEmpty()) label = "Artist Mix"
+            }
+        }
+
+        // Tier 3: Taste-blended sprinkle from a different liked track
+        val likedSeed = liked.firstOrNull {
+            it.localUri.isBlank() && it.id != seedTrack.id && !isNovelOrAudiobook(it)
+        }
+        if (likedSeed != null && candidates.size < 22) {
+            val tasteRecs = fetchRadioRecommendations(likedSeed.id).take(6)
+            if (tasteRecs.isNotEmpty()) {
+                candidates.addAll(tasteRecs)
+                if (label == "YT Radio") label = "Smart Mix"
+            }
+        }
+
+        // Tier 4: Fallback list only if online calls returned nothing
+        if (candidates.isEmpty() && fallbackList.isNotEmpty()) {
+            candidates.addAll(fallbackList)
+            label = "Related"
+        }
+
+        val ranked = rankAndDiversifyRecommendations(candidates, seedTrack)
+        return ranked to label
+    }
+
+    private fun rankAndDiversifyRecommendations(
+        raw: List<YtTrack>,
+        seedTrack: YtTrack,
+    ): List<YtTrack> {
+        val seedKey = normalizeTrackKey(seedTrack.title)
+        val seedArtist = primaryArtistName(seedTrack.artist).lowercase()
+        val likedArtists = liked.mapNotNull { primaryArtistName(it.artist).lowercase().takeIf(String::isNotBlank) }.toSet()
+        val recentArtists = recent.take(15).mapNotNull { primaryArtistName(it.artist).lowercase().takeIf(String::isNotBlank) }.toSet()
+
+        val cleaned = raw
+            .filterNot { it.id == seedTrack.id || isVoiceNoteOrJunk(it) || isNovelOrAudiobook(it) }
+            .distinctBy { it.id }
+            .filter { normalizeTrackKey(it.title) != seedKey }
+            .distinctBy { normalizeTrackKey(it.title) }
+
+        val scored = cleaned.mapIndexed { idx, track ->
+            val artist = primaryArtistName(track.artist).lowercase()
+            var score = (30 - idx).coerceAtLeast(0)
+            if (artist.isNotBlank() && artist in likedArtists) score += 40
+            if (artist.isNotBlank() && artist in recentArtists) score += 20
+            if (artist.isNotBlank() && artist == seedArtist) score += 15
+            when {
+                track.durationSec in 120..420 -> score += 20
+                track.durationSec in 1..44 -> score -= 35
+                track.durationSec > 1200 -> score -= 30
+            }
+            if (track.thumbnailUrl.isNotBlank()) score += 5
+            track to score
+        }.sortedByDescending { it.second }.map { it.first }
+
+        // Artist diversity interleaving: avoid back-to-back tracks from the same artist
+        val buckets = LinkedHashMap<String, ArrayDeque<YtTrack>>()
+        for (t in scored) {
+            val key = primaryArtistName(t.artist).lowercase().ifBlank { t.id }
+            buckets.getOrPut(key) { ArrayDeque() }.addLast(t)
+        }
+        val diversified = mutableListOf<YtTrack>()
+        var lastArtist = seedArtist
+        while (diversified.size < 25 && buckets.isNotEmpty()) {
+            val keys = buckets.keys.toList()
+            val pickKey = keys.firstOrNull { it != lastArtist } ?: keys.first()
+            val q = buckets[pickKey] ?: break
+            val next = q.removeFirst()
+            diversified.add(next)
+            lastArtist = pickKey
+            if (q.isEmpty()) buckets.remove(pickKey)
+        }
+        return diversified
     }
 
     private fun fetchRadioRecommendations(videoId: String): List<YtTrack> {
@@ -559,7 +687,10 @@ object YtMusicEngine {
         if (parsed.isEmpty()) {
             collectMusicItems(json, parsed)
         }
-        return parsed.filterNot { it.id == videoId }.distinctBy { it.id }.take(20)
+        return parsed
+            .filterNot { it.id == videoId || isVoiceNoteOrJunk(it) }
+            .distinctBy { it.id }
+            .take(25)
     }
 
     private fun collectPlaylistPanelItems(node: Any?, out: MutableList<YtTrack>) {
@@ -1104,6 +1235,11 @@ object YtMusicEngine {
             savePlaybackProgress(ctx, track, 0L, track.durationSec * 1000L)
         }
         pushRecent(ctx, track)
+        if (autoRadioEnabled && track.localUri.isBlank() && !isNovelOrAudiobook(track) &&
+            !isLoadingRadio && (queue.size - 1 - index) <= 2
+        ) {
+            fetchAndAppendRadio(track, appendMode = true)
+        }
         WalkmanMediaController.update(ctx)
         if (track.thumbnailUrl.isNotBlank()) {
             scope.launch {
