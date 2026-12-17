@@ -798,7 +798,6 @@ internal fun PagerHomeScreen(
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
         ) {
             LcdInvertedPill("PAGER MODE", colors)
             when {

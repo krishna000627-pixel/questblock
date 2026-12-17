@@ -98,7 +98,7 @@ fun SmarterFocusPagerScreen(vm: FocusViewModel) {
         val launchable = remember(installed) {
             installed.map { LaunchableApp(pkg = it.pkg, label = it.label) }
         }
-        Box(modifier = Modifier.fillMaxSize().background(colors.bg).statusBarsPadding().navigationBarsPadding()) {
+        Box(modifier = Modifier.fillMaxSize().background(colors.bg)) {
             PagerHomeScreen(
                 colors = colors,
                 allApps = launchable,
