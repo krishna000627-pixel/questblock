@@ -132,6 +132,7 @@ class BlockActivity : ComponentActivity() {
         com.krishna.questblock.data.SmarterPrefs.ensureLoaded(this)
         val isDefaultHome = isQuestBlockDefaultLauncher(this)
         val initLcd = com.krishna.questblock.data.SmarterPrefs.resolveColors()
+        val initLcdBg = if (isDefaultHome) initLcd.bg else ColorBg
         val useDarkBars = if (isDefaultHome) initLcd.isDark else !LightMode
         enableEdgeToEdge(
             statusBarStyle = if (useDarkBars) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
