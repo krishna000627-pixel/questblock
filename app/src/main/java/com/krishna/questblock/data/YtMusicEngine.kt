@@ -10,6 +10,7 @@ import android.media.AudioManager
 import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.util.LruCache
 import androidx.compose.runtime.getValue
@@ -106,6 +107,8 @@ object YtMusicEngine {
         "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
     private const val UA_IOS =
         "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)"
+    private const val UA_ANDROID =
+        "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
     private const val UA_ANDROID_TESTSUITE =
         "com.google.android.youtube/1.9 (Linux; U; Android 11) gzip"
 
@@ -248,6 +251,8 @@ object YtMusicEngine {
     val localTracks = mutableStateListOf<YtTrack>()
     val playlists = mutableStateListOf<YtPlaylist>()
     val downloadingIds = mutableStateMapOf<String, Int>()
+    val downloadingTracks = mutableStateListOf<YtTrack>()
+    private val downloadJobs = mutableMapOf<String, Job>()
 
     var currentIndex by mutableIntStateOf(-1)
         private set
@@ -1332,6 +1337,7 @@ object YtMusicEngine {
             activeDataSource = chunkedDs
 
             val mp = MediaPlayer().apply {
+                runCatching { setWakeMode(ctx.applicationContext, PowerManager.PARTIAL_WAKE_LOCK) }
                 setAudioAttributes(
                     AudioAttributes.Builder()
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
@@ -1339,7 +1345,14 @@ object YtMusicEngine {
                         .build(),
                 )
                 if (isContentUri) {
-                    setDataSource(ctx, Uri.parse(source))
+                    val uri = Uri.parse(source)
+                    val fdSet = runCatching {
+                        ctx.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                            setDataSource(pfd.fileDescriptor)
+                            true
+                        } ?: false
+                    }.getOrDefault(false)
+                    if (!fdSet) setDataSource(ctx, uri)
                 } else if (chunkedDs != null) {
                     setDataSource(chunkedDs)
                 } else if (!isLocal && (source.startsWith("http://") || source.startsWith("https://"))) {
@@ -1697,6 +1710,16 @@ object YtMusicEngine {
         }.getOrElse { it.message ?: it.javaClass.simpleName }
     }
 
+    private fun appendRangeQueryParam(url: String, start: Long, end: Long): String {
+        val base = url
+            .replace(Regex("""([&?])range=[^&]*"""), "$1")
+            .replace("?&", "?")
+            .replace("&&", "&")
+            .trimEnd('&', '?')
+        val sep = if (base.contains("?")) "&" else "?"
+        return "${base}${sep}range=${start}-${end}"
+    }
+
     private fun downloadRangedStream(
         trackId: String,
         stream: StreamResult,
@@ -1708,8 +1731,9 @@ object YtMusicEngine {
         val total = stream.contentLength
         if (!stream.supportsRange || total <= 0L) return "No range metadata"
         return runCatching {
-            val step = 524_288L
+            val step = STREAM_CHUNK_SIZE.toLong()
             var offset = 0L
+            var currentUrl = stream.url
             FileOutputStream(tmp).use { output ->
                 val first = stream.initialChunk0
                 if (first != null && first.isNotEmpty()) {
@@ -1719,47 +1743,78 @@ object YtMusicEngine {
                 }
                 while (offset < total) {
                     val end = min(offset + step - 1L, total - 1L)
-                    val (conn, _) = openFollowingRedirects(
-                        targetUrl = stream.url,
-                        userAgent = stream.userAgent,
-                        rangeHeader = "bytes=$offset-$end",
-                        connectTimeoutMs = 12_000,
-                        readTimeoutMs = 25_000,
-                    )
-                    try {
-                        val code = conn.responseCode
-                        if (code == 200) {
-                            // Server ignored Range header and sent full body from byte 0
-                            conn.disconnect()
-                            return@runCatching "Server ignored range"
-                        }
-                        if (code != 206) return@runCatching "HTTP $code"
-                        conn.inputStream.use { input ->
-                            val buf = ByteArray(16 * 1024)
-                            var chunkRead = 0L
-                            val expected = end - offset + 1L
-                            while (chunkRead < expected) {
-                                val toRead = min(buf.size.toLong(), expected - chunkRead).toInt()
-                                val n = input.read(buf, 0, toRead)
-                                if (n <= 0) break
-                                output.write(buf, 0, n)
-                                chunkRead += n
-                                offset += n
+                    val expected = end - offset + 1L
+                    var chunkBytes: ByteArray? = null
+                    var lastErr: String? = null
+                    for (attempt in 0..2) {
+                        val useQueryRange = attempt >= 1
+                        val target = if (useQueryRange) appendRangeQueryParam(currentUrl, offset, end) else currentUrl
+                        val hdr = if (useQueryRange) null else "bytes=$offset-$end"
+                        val result = runCatching {
+                            val (conn, finalUrl) = openFollowingRedirects(
+                                targetUrl = target,
+                                userAgent = stream.userAgent,
+                                rangeHeader = hdr,
+                                connectTimeoutMs = 10_000,
+                                readTimeoutMs = 20_000,
+                            )
+                            try {
+                                val code = conn.responseCode
+                                if (code == 200 && !useQueryRange) {
+                                    throw IllegalStateException("Server ignored range")
+                                }
+                                if (code != 206 && !(code == 200 && useQueryRange)) {
+                                    throw IllegalStateException("HTTP $code")
+                                }
+                                if (!useQueryRange) currentUrl = finalUrl
+                                val baos = ByteArrayOutputStream(expected.toInt().coerceAtLeast(1))
+                                val buf = ByteArray(16 * 1024)
+                                var chunkRead = 0L
+                                conn.inputStream.use { input ->
+                                    while (chunkRead < expected) {
+                                        val toRead = min(buf.size.toLong(), expected - chunkRead).toInt()
+                                        val n = input.read(buf, 0, toRead)
+                                        if (n <= 0) break
+                                        baos.write(buf, 0, n)
+                                        chunkRead += n
+                                    }
+                                }
+                                if (chunkRead == 0L) throw IllegalStateException("Empty chunk")
+                                baos.toByteArray()
+                            } finally {
+                                conn.disconnect()
                             }
-                            if (chunkRead == 0L) return@runCatching "Empty chunk"
                         }
-                        reportDownloadProgress(trackId, ((offset * 100L) / total).toInt(), lastPct)
-                    } finally {
-                        conn.disconnect()
+                        if (result.isSuccess) {
+                            chunkBytes = result.getOrNull()
+                            break
+                        } else {
+                            lastErr = result.exceptionOrNull()?.message ?: "Chunk error"
+                        }
                     }
+                    val bytes = chunkBytes ?: return@runCatching lastErr ?: "Chunk failed"
+                    output.write(bytes)
+                    offset += bytes.size.toLong()
+                    reportDownloadProgress(trackId, ((offset * 100L) / total).toInt(), lastPct)
                 }
             }
             if (tmp.length() <= 16_384L) "File too small" else null
         }.getOrElse { it.message ?: it.javaClass.simpleName }
     }
 
+    fun cancelDownload(trackId: String) {
+        downloadJobs.remove(trackId)?.cancel()
+        downloadingIds.remove(trackId)
+        downloadingTracks.removeAll { it.id == trackId }
+        appContext?.let { ctx ->
+            runCatching { File(downloadsDir(ctx), "$trackId.part").delete() }
+        }
+        statusText = "DL CANCELLED"
+    }
+
     fun downloadTrack(ctx: Context, track: YtTrack) {
         if (track.localUri.isNotBlank() || downloadingIds.containsKey(track.id)) return
+        appContext = ctx.applicationContext
         if (isDownloaded(ctx, track.id)) {
             if (downloads.none { it.id == track.id }) {
                 downloads.add(0, track)
@@ -1770,34 +1825,51 @@ object YtMusicEngine {
             return
         }
         downloadingIds[track.id] = 1
+        if (downloadingTracks.none { it.id == track.id }) {
+            downloadingTracks.add(0, track)
+        }
+        errorText = null
         statusText = "DL ${track.title.take(12).uppercase()}"
-        scope.launch {
+        val job = scope.launch {
             val failReason = withContext(Dispatchers.IO) {
-                val stream = resolveAudioStream(track.id)
+                val stream = resolveAudioStream(track.id, skipHls = true)
                     ?: return@withContext lastStreamFailReason.ifBlank { "Stream unavailable" }
+                if (stream.isHls) return@withContext "Only HLS stream available" 
                 val target = localFile(ctx, track.id)
                 val tmp = File(downloadsDir(ctx), "${track.id}.part")
                 val lastPct = intArrayOf(1)
 
-                // Attempt 1: ranged chunks if supported
+                // Attempt 1: 256 KB ranged chunks (header + &range= query param fallback)
                 var err = if (stream.supportsRange && stream.contentLength > 0L) {
                     downloadRangedStream(track.id, stream, tmp, lastPct)
                 } else {
                     "direct"
                 }
 
-                // Attempt 2: direct single-stream fallback on same URL
+                // Attempt 2: direct single-stream download on same URL
                 if (err != null) {
                     lastPct[0] = 1
                     err = downloadDirectStream(track.id, stream, tmp, lastPct)
                 }
 
-                // Attempt 3: re-resolve a fresh stream URL and retry direct download
+                // Attempt 3: query-range full download on same URL
+                if (err != null && stream.contentLength > 0L) {
+                    lastPct[0] = 1
+                    val rangeAllUrl = appendRangeQueryParam(stream.url, 0L, stream.contentLength - 1L)
+                    err = downloadDirectStream(track.id, stream.copy(url = rangeAllUrl), tmp, lastPct)
+                }
+
+                // Attempt 4: fresh re-resolved stream URL and retry ranged/direct
                 if (err != null) {
-                    val fresh = resolveAudioStream(track.id)
+                    val fresh = resolveAudioStream(track.id, skipHls = true)
                     if (fresh != null) {
                         lastPct[0] = 1
-                        err = downloadDirectStream(track.id, fresh, tmp, lastPct)
+                        err = if (fresh.supportsRange && fresh.contentLength > 0L) {
+                            downloadRangedStream(track.id, fresh, tmp, lastPct)
+                                ?.let { downloadDirectStream(track.id, fresh, tmp, lastPct) }
+                        } else {
+                            downloadDirectStream(track.id, fresh, tmp, lastPct)
+                        }
                     }
                 }
 
@@ -1808,7 +1880,9 @@ object YtMusicEngine {
                     err ?: "Could not save file"
                 }
             }
+            downloadJobs.remove(track.id)
             downloadingIds.remove(track.id)
+            downloadingTracks.removeAll { it.id == track.id }
             if (failReason == null) {
                 downloads.removeAll { it.id == track.id }
                 downloads.add(0, track)
@@ -1821,6 +1895,7 @@ object YtMusicEngine {
                 errorText = "Download failed for ${track.title}: $failReason"
             }
         }
+        downloadJobs[track.id] = job
     }
 
     fun deleteDownload(ctx: Context, trackId: String) {
@@ -2163,19 +2238,24 @@ object YtMusicEngine {
 
             for (attempt in 0..1) {
                 if (closed) return null
-                val urlToTry = if (attempt == 0) resolvedUrl else initialUrl
+                val useQueryRange = attempt == 1
+                val urlToTry = if (useQueryRange) {
+                    appendRangeQueryParam(resolvedUrl, start, end)
+                } else {
+                    resolvedUrl
+                }
                 val data = runCatching {
                     val (conn, finalUrl) = openFollowingRedirects(
                         targetUrl = urlToTry,
                         userAgent = userAgent,
-                        rangeHeader = "bytes=$start-$end",
+                        rangeHeader = if (useQueryRange) null else "bytes=$start-$end",
                         connectTimeoutMs = 6_000,
                         readTimeoutMs = 10_000,
                     )
                     activeConn = conn
                     try {
                         val code = conn.responseCode
-                        if (code != 206 && !(code == 200 && start == 0L)) {
+                        if (code != 206 && !(code == 200 && (start == 0L || useQueryRange))) {
                             return@runCatching null
                         }
                         resolvedUrl = finalUrl
@@ -2294,6 +2374,7 @@ object YtMusicEngine {
     private fun resolveAudioStream(
         videoId: String,
         onStage: (String) -> Unit = {},
+        skipHls: Boolean = false,
     ): StreamResult? {
         lastStreamFailReason = ""
         val clients = buildList {
@@ -2335,6 +2416,21 @@ object YtMusicEngine {
                     ),
                 )
             }
+            // 2b. ANDROID (direct adaptiveFormats, fast & clean for playback and downloads)
+            add(
+                InnerTubeClient(
+                    name = "ANDROID",
+                    clientId = "3",
+                    version = "20.10.38",
+                    userAgent = UA_ANDROID,
+                    host = HOST_API,
+                    origin = ORIGIN_YT,
+                    sendAuth = false,
+                    osName = "Android",
+                    osVersion = "14",
+                    androidSdkVersion = 34,
+                ),
+            )
             // 3. IOS (youtubei.googleapis.com, supports both direct adaptiveFormats and hlsManifestUrl)
             add(
                 InnerTubeClient(
@@ -2413,6 +2509,7 @@ object YtMusicEngine {
         for (c in clients) {
             val shortTag = when (c.name) {
                 "ANDROID_VR" -> "VR"
+                "ANDROID" -> "AND"
                 "IOS" -> "IOS"
                 "ANDROID_TESTSUITE" -> "TEST"
                 "ANDROID_MUSIC" -> "MUSIC"
@@ -2502,7 +2599,7 @@ object YtMusicEngine {
             }
 
             val hls = streaming.optString("hlsManifestUrl")
-            if (hls.isNotBlank()) {
+            if (!skipHls && hls.isNotBlank()) {
                 onStage("VERIFY ($shortTag HLS)...")
                 val verifiedHls = probeHlsPlayable(hls, c.userAgent)
                 if (verifiedHls != null) return verifiedHls

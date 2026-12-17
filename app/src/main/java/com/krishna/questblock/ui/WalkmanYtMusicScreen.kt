@@ -796,6 +796,116 @@ private fun EchoLibraryTab(
                 contentPadding = PaddingValues(bottom = bottomPad),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (YtMusicEngine.downloadingTracks.isNotEmpty()) {
+                    item(key = "active_downloads_card") {
+                        EchoGlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(EchoAccentSoft),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Download,
+                                                contentDescription = null,
+                                                tint = EchoAccent,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                        Column {
+                                            Text(
+                                                "Downloading",
+                                                color = EchoInk,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                            Text(
+                                                "${pluralTracks(YtMusicEngine.downloadingTracks.size)} in progress",
+                                                color = EchoMuted,
+                                                fontSize = 12.sp,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        "Live",
+                                        color = EchoAccent,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                YtMusicEngine.downloadingTracks.forEach { dt ->
+                                    val pct = (YtMusicEngine.downloadingIds[dt.id] ?: 0).coerceIn(0, 100)
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    dt.title,
+                                                    color = EchoInk,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    "${dt.artist} · $pct%",
+                                                    color = EchoMuted,
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .background(EchoAccentSoft)
+                                                    .clickable { YtMusicEngine.cancelDownload(dt.id) },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.Close,
+                                                    contentDescription = "Cancel download",
+                                                    tint = EchoInk,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(4.dp)
+                                                .clip(RoundedCornerShape(50))
+                                                .background(EchoGlassBorder),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth((pct / 100f).coerceIn(0.03f, 1f))
+                                                    .height(4.dp)
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(EchoAccent),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 itemsIndexed(YtMusicEngine.playlists) { _, pl ->
                     EchoGlassCard(
                         modifier = Modifier
@@ -823,6 +933,8 @@ private fun EchoLibraryTab(
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize(),
                                         )
+                                    } else if (pl.name.equals("Downloads", ignoreCase = true)) {
+                                        Icon(Icons.Rounded.DownloadDone, contentDescription = null, tint = EchoAccent, modifier = Modifier.size(22.dp))
                                     } else {
                                         Icon(Icons.Rounded.LibraryMusic, contentDescription = null, tint = EchoAccent, modifier = Modifier.size(22.dp))
                                     }

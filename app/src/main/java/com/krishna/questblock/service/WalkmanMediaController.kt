@@ -119,8 +119,7 @@ object WalkmanMediaController {
 
         if (lastArtTrackId != track.id) {
             lastArtTrackId = track.id
-            lastArtTrackId = null
-        lastArtBitmap = null
+            lastArtBitmap = null
         }
         val effectiveArt = artBitmap ?: lastArtBitmap
         val resolvedArt = effectiveArt ?: decodeFallbackCover(app, track)

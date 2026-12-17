@@ -154,7 +154,7 @@ object SmarterPrefs {
 
     private var loaded = false
 
-    var paletteId by mutableStateOf("classic")
+    var paletteId by mutableStateOf("paper")
     /** 0 = LIGHT, 1 = DARK, 2 = FOLLOW SUN */
     var colorMode by mutableIntStateOf(2)
     /** 1..10 */
@@ -215,7 +215,7 @@ object SmarterPrefs {
         }
         loaded = true
         val p = sp(ctx)
-        paletteId = p.getString("palette_id", "classic") ?: "classic"
+        paletteId = p.getString("palette_id", "paper") ?: "paper"
         colorMode = p.getInt("color_mode", 2).coerceIn(0, 2)
         tintLevel = p.getInt("tint_level", 5).coerceIn(1, 10)
         contrastLevel = p.getInt("contrast_level", 5).coerceIn(1, 10)
@@ -284,10 +284,27 @@ object SmarterPrefs {
             pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
         }.getOrNull()?.takeIf { it != "android" && it.isNotBlank() }
 
-        resolvePkg(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))?.let { out.add(it) }
         resolvePkg(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:")))?.let { out.add(it) }
         resolvePkg(Intent(Intent.ACTION_DIAL))?.let { out.add(it) }
-        return out.toList()
+        out.add(ctx.packageName)
+        resolvePkg(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))?.let { out.add(it) }
+        val limit = maxRegularHomeApps()
+        runCatching {
+            val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val resolved = pm.queryIntentActivities(launcherIntent, 0)
+                .mapNotNull { ri ->
+                    val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
+                    val label = ri.loadLabel(pm)?.toString().orEmpty()
+                    pkg to label
+                }
+                .distinctBy { it.first }
+                .sortedBy { it.second.lowercase(Locale.US) }
+            for ((pkg, _) in resolved) {
+                if (out.size >= limit) break
+                out.add(pkg)
+            }
+        }
+        return out.toList().take(limit)
     }
 
     fun isDarkNow(): Boolean = when (colorMode) {
@@ -300,7 +317,7 @@ object SmarterPrefs {
     }
 
     fun paletteSpec(id: String = paletteId): SmarterPaletteSpec =
-        PALETTES.firstOrNull { it.id == id } ?: PALETTES.first()
+        PALETTES.firstOrNull { it.id == id } ?: PALETTES.firstOrNull { it.id == "paper" } ?: PALETTES.first()
 
     fun resolveColors(
         id: String = paletteId,
