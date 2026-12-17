@@ -277,31 +277,70 @@ object SmarterPrefs {
         }
     }
 
+    private val DEFAULT_HOME_PACKAGES = listOf(
+        "com.google.android.apps.messaging",       // Messages
+        "com.google.android.dialer",               // Phone
+        "com.krishna.questblock",                  // QuestBlock
+        "com.google.android.apps.bard",            // Gemini
+        "com.termux",                              // Termux
+        "ru.zdevs.zarchiver",                      // ZArchiver
+        "com.google.android.deskclock",            // Clock
+        "com.fampay.in",                           // FamApp
+        "com.github.android",                      // GitHub
+        "com.google.android.googlequicksearchbox", // Google
+        "com.google.android.gm",                   // Gmail
+        "com.community.oneroom",                   // MovieBox
+        "moe.shizuku.privileged.api",              // Shizuku
+        "com.redmemories.amazingspiderman2",       // Spider-Man 2
+        "org.telegram.messenger.morphe",           // Telegram
+        "com.whatsapp",                            // WhatsApp
+        "com.google.android.apps.finance",         // Finance
+        "com.google.android.apps.photos",          // Photos
+        "com.android.vending",                     // Play Store
+        "com.pinterest",                           // Pinterest
+        "com.reddit.frontpage",                    // Reddit
+        "com.krishna.tiledeck",                    // TileDeck
+        "com.redmemories.moderncombat4",           // MC4
+        "app.morphe.manager",                      // Morphe
+        "com.krishna.apphub",                      // App Hub
+        "com.gameloft.android.ANMP.GloftA8HM",     // Asphalt 8
+        "com.android.camera2",                     // Camera
+        "com.openai.chatgpt",                      // ChatGPT
+        "com.android.chrome",                      // Chrome
+        "app.morphe.android.youtube",              // YouTube
+        "syco.panth.krishna.wanotifier",           // WaNotifier
+        "com.google.android.apps.docs",            // Drive
+    )
+
     private fun seedDefaultEssentials(ctx: Context): List<String> {
         val pm = ctx.packageManager
         val out = LinkedHashSet<String>()
-        fun resolvePkg(intent: Intent): String? = runCatching {
-            pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
-        }.getOrNull()?.takeIf { it != "android" && it.isNotBlank() }
-
-        resolvePkg(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:")))?.let { out.add(it) }
-        resolvePkg(Intent(Intent.ACTION_DIAL))?.let { out.add(it) }
-        out.add(ctx.packageName)
-        resolvePkg(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))?.let { out.add(it) }
         val limit = maxRegularHomeApps()
-        runCatching {
-            val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            val resolved = pm.queryIntentActivities(launcherIntent, 0)
-                .mapNotNull { ri ->
-                    val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
-                    val label = ri.loadLabel(pm)?.toString().orEmpty()
-                    pkg to label
+
+        fun isInstalled(pkg: String): Boolean =
+            pkg == ctx.packageName || runCatching { pm.getLaunchIntentForPackage(pkg) != null }.getOrDefault(false)
+
+        for (pkg in DEFAULT_HOME_PACKAGES) {
+            if (out.size >= limit) break
+            if (isInstalled(pkg)) out.add(pkg)
+        }
+
+        // Fill any remaining slots with installed launchable apps alphabetically
+        if (out.size < limit) {
+            runCatching {
+                val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val resolved = pm.queryIntentActivities(launcherIntent, 0)
+                    .mapNotNull { ri ->
+                        val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
+                        val label = ri.loadLabel(pm)?.toString().orEmpty()
+                        pkg to label
+                    }
+                    .distinctBy { it.first }
+                    .sortedBy { it.second.lowercase(Locale.US) }
+                for ((pkg, _) in resolved) {
+                    if (out.size >= limit) break
+                    out.add(pkg)
                 }
-                .distinctBy { it.first }
-                .sortedBy { it.second.lowercase(Locale.US) }
-            for ((pkg, _) in resolved) {
-                if (out.size >= limit) break
-                out.add(pkg)
             }
         }
         return out.toList().take(limit)

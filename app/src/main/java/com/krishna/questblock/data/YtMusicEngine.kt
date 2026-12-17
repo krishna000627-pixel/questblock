@@ -2373,8 +2373,8 @@ object YtMusicEngine {
 
     private fun resolveAudioStream(
         videoId: String,
-        onStage: (String) -> Unit = {},
         skipHls: Boolean = false,
+        onStage: (String) -> Unit = {},
     ): StreamResult? {
         lastStreamFailReason = ""
         val clients = buildList {
