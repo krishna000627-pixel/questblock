@@ -32,6 +32,7 @@ object Flags {
         Def("haptics_sync", "Animation-synced haptics", "Rising hold-to-unlock ramp, multi-beat level-up/combo patterns, and theme-tuned tap feel"),
         Def("adopt", "Companion (Adopt)", "Adopt, name, feed, and level up an RPG study companion on Home and Profile", false),
         Def("ui_redesign", "Redesigned App UI", "Modernized cards, elevated surfaces, and sleek navigation styling across the whole app"),
+        Def("walkman_ytm", "Walkman YT Music Client", "Built-in lightweight YT Music Walkman under Extras (Indian picks, login, offline downloads)", true),
         Def("ui_redesign_paper", "Paper Momentum UI (Redesign)", "Paper-white bento cards, solid ink active nav slab, terracotta & lime accents across QuestBlock (off = previous UI)", false),
         Def("theme_ux_v2", "New Theme UI/UX (v295)", "Reworked per-theme UI/UX navigation bar, card surfaces, and spacing across all themes (off = classic look)"),
         Def("power_suite", "Command Deck (55 features)", "Unified 55-feature Command Deck card on Home and in the Tavern Drawer", false),

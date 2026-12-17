@@ -242,7 +242,43 @@ private fun LauncherRoot(
     onAbandonFocus: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
-    val allApps = remember { loadInstalledApps(ctx) }
+    var allApps by remember { mutableStateOf(loadInstalledApps(ctx)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(ctx, lifecycleOwner) {
+        val pkgReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                val action = intent?.action ?: return
+                val pkg = intent.data?.schemeSpecificPart
+                val replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+                if (action == Intent.ACTION_PACKAGE_REMOVED && !replacing && !pkg.isNullOrBlank()) {
+                    SmarterPrefs.removeUninstalledPackage(ctx, pkg)
+                }
+                allApps = loadInstalledApps(ctx)
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            ctx,
+            pkgReceiver,
+            filter,
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+        )
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                allApps = loadInstalledApps(ctx)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose {
+            runCatching { ctx.unregisterReceiver(pkgReceiver) }
+            lifecycleOwner.lifecycle.removeObserver(obs)
+        }
+    }
     val showGoodMorning = remember(SmarterPrefs.goodMorningEnabled, SmarterPrefs.lastGoodMorningDate) {
         val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         SmarterPrefs.goodMorningEnabled && h in 5..11 && SmarterPrefs.lastGoodMorningDate != SmarterPrefs.todayKey()
@@ -1128,6 +1164,10 @@ private fun SmarterAppActionModal(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1205,10 +1245,44 @@ private fun SmarterAppActionModal(
                     }
                 }
             } else {
-                LcdToggleBadge(if (isHome) "REMOVE FROM HOME" else "PIN TO HOME", isHome, colors, {
-                    SmarterPrefs.toggleEssential(ctx, app.pkg)
-                    onDismiss()
-                }, Modifier.fillMaxWidth().height(38.dp))
+                var homeFullMsg by remember { mutableStateOf<String?>(null) }
+                if (homeFullMsg != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.5.dp, colors.ink)
+                            .background(colors.pillBg)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            homeFullMsg!!,
+                            color = colors.pillFg,
+                            fontFamily = LcdMono,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+                val slotCount = SmarterPrefs.essentials.size
+                LcdToggleBadge(
+                    if (isHome) "REMOVE FROM HOME ($slotCount/${SmarterPrefs.MAX_HOME_SLOTS})" else "PIN TO HOME ($slotCount/${SmarterPrefs.MAX_HOME_SLOTS})",
+                    isHome,
+                    colors,
+                    {
+                        val ok = SmarterPrefs.toggleEssential(ctx, app.pkg)
+                        if (ok) {
+                            onDismiss()
+                        } else {
+                            homeFullMsg = "HOME IS FULL ($slotCount/${SmarterPrefs.MAX_HOME_SLOTS}). REMOVE AN APP FIRST."
+                            android.widget.Toast.makeText(
+                                ctx,
+                                "Home screen full (${SmarterPrefs.MAX_HOME_SLOTS} apps max). Remove an app first.",
+                                android.widget.Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                    Modifier.fillMaxWidth().height(38.dp),
+                )
                 LcdToggleBadge("RENAME", false, colors, { editingRename = true }, Modifier.fillMaxWidth().height(38.dp))
                 LcdToggleBadge("CHANGE ICON", false, colors, { pickingIcon = true }, Modifier.fillMaxWidth().height(38.dp))
                 LcdToggleBadge(if (isHidden) "UNHIDE FROM DRAWER" else "HIDE FROM DRAWER", isHidden, colors, {
@@ -1225,7 +1299,7 @@ private fun SmarterAppActionModal(
                     onDismiss()
                 }, Modifier.fillMaxWidth().height(38.dp))
                 if (app.pkg != ctx.packageName) {
-                    LcdToggleBadge("UNINSTALL", false, colors, {
+                    LcdToggleBadge("UNINSTALL APP", false, colors, {
                         runCatching {
                             ctx.startActivity(
                                 Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:${app.pkg}"))
@@ -1235,6 +1309,7 @@ private fun SmarterAppActionModal(
                         onDismiss()
                     }, Modifier.fillMaxWidth().height(38.dp))
                 }
+            }
             }
         }
     }

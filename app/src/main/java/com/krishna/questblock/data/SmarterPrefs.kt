@@ -402,10 +402,43 @@ object SmarterPrefs {
         sp(ctx).edit().putString("essentials", essentials.joinToString("|")).apply()
     }
 
-    fun toggleEssential(ctx: Context, pkg: String) {
+    const val MAX_HOME_SLOTS = 32
+
+    /** Returns true if updated, false if Home is full (MAX_HOME_SLOTS reached). */
+    fun toggleEssential(ctx: Context, pkg: String): Boolean {
         val cur = essentials.toMutableList()
-        if (pkg in cur) cur.remove(pkg) else if (cur.size < 32) cur.add(pkg)
+        if (pkg in cur) {
+            cur.remove(pkg)
+            saveEssentials(ctx, cur)
+            return true
+        }
+        if (cur.size >= MAX_HOME_SLOTS) return false
+        cur.add(pkg)
         saveEssentials(ctx, cur)
+        return true
+    }
+
+    /** Instantly purges an uninstalled package from Home, Hidden, Rename, and Icon overrides. */
+    fun removeUninstalledPackage(ctx: Context, pkg: String) {
+        ensureLoaded(ctx)
+        if (pkg in essentials) {
+            saveEssentials(ctx, essentials.filterNot { it == pkg })
+        }
+        if (pkg in hiddenApps) {
+            val next = hiddenApps.toMutableSet().apply { remove(pkg) }
+            hiddenApps = next
+            sp(ctx).edit().putStringSet("hidden_apps", next).apply()
+        }
+        if (renamedApps.containsKey(pkg)) {
+            val next = renamedApps.toMutableMap().apply { remove(pkg) }
+            renamedApps = next
+            sp(ctx).edit().putString("renamed_apps", encodeMap(next)).apply()
+        }
+        if (appIcons.containsKey(pkg)) {
+            val next = appIcons.toMutableMap().apply { remove(pkg) }
+            appIcons = next
+            sp(ctx).edit().putString("app_icons", encodeMap(next)).apply()
+        }
     }
 
     fun toggleHiddenApp(ctx: Context, pkg: String) {

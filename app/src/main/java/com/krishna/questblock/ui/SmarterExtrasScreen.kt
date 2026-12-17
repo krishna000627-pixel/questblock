@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.krishna.questblock.data.ChecklistItem
 import com.krishna.questblock.data.DayCountdownItem
 import com.krishna.questblock.data.SmarterLcdColors
+import com.krishna.questblock.data.Flags
 import com.krishna.questblock.data.SmarterPrefs
 import com.krishna.questblock.data.UsageTracker
 import kotlinx.coroutines.delay
@@ -66,6 +67,7 @@ fun SmarterExtrasScreen(
     var activeTool by remember(initialTool) { mutableStateOf(initialTool) }
 
     when (activeTool) {
+        "walkman" -> WalkmanYtMusicScreen(colors = colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
         "insights" -> InsightsExtraView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
         "habits" -> HabitsEditorView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
         "checklist" -> ChecklistExtraView(colors, onBack = { if (initialTool != null) onBack() else activeTool = null })
@@ -89,7 +91,11 @@ fun SmarterExtrasScreen(
 
                 LcdInvertedPill(text = "APPS", colors = colors)
                 Spacer(Modifier.height(8.dp))
-                val apps = listOf(
+                val apps = buildList {
+                    if (Flags.get("walkman_ytm")) {
+                        add(Triple("walkman", "Walkman YT Music", "India picks, login, offline downloads") to "INCLUDED")
+                    }
+                    addAll(listOf(
                     Triple("insights", "Insights", "Your phone time and movement") to "INCLUDED",
                     Triple("habits", "Habits", "Three a day, ticked off") to "INCLUDED",
                     Triple("checklist", "Checklist", "A plain to-do list") to "OWNED",
@@ -100,7 +106,8 @@ fun SmarterExtrasScreen(
                     Triple("timer", "Timer", "A countdown and a stopwatch") to "OWNED",
                     Triple("feature_adder", "Feature Adder", "Offline AI prompt, icons & settings") to "OWNED",
                     Triple("days", "Days", "Countdowns to the days ahead") to "OWNED",
-                )
+                    ))
+                }
                 apps.forEachIndexed { idx, (triple, badge) ->
                     ExtrasRow(triple.second, triple.third, badge, colors) { activeTool = triple.first }
                     if (idx < apps.lastIndex) LcdDottedDivider(colors)
