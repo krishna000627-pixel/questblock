@@ -807,6 +807,7 @@ private fun EchoLibraryTab(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                val isNovelPl = pl.name.contains("novel", ignoreCase = true)
                                 Box(
                                     modifier = Modifier
                                         .size(44.dp)
@@ -814,7 +815,16 @@ private fun EchoLibraryTab(
                                         .background(EchoAccentSoft),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(Icons.Rounded.LibraryMusic, contentDescription = null, tint = EchoAccent, modifier = Modifier.size(22.dp))
+                                    if (isNovelPl) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.walkman_cover_novel),
+                                            contentDescription = pl.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    } else {
+                                        Icon(Icons.Rounded.LibraryMusic, contentDescription = null, tint = EchoAccent, modifier = Modifier.size(22.dp))
+                                    }
                                 }
                                 Column {
                                     Text(pl.name, color = EchoInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -1025,7 +1035,7 @@ private fun EchoNowPlayingSheet(
     val isLowResOrMissing = bmp == null || bmp.width < 220 || bmp.height < 220
     val useInbuilt = forceInbuiltCover || (YtMusicEngine.autoGenCover && isLowResOrMissing)
     val isNovelTrack = track != null && YtMusicEngine.isNovelOrAudiobook(track)
-    val coverRes = remember(track?.id, YtMusicEngine.coverStyleIndex) {
+    val coverRes = remember(track?.id, YtMusicEngine.coverStyleIndex, isNovelTrack) {
         resolveInbuiltCoverRes(
             seedKey = "${track?.title.orEmpty()}|${track?.artist.orEmpty()}",
             styleIndex = YtMusicEngine.coverStyleIndex,
@@ -2411,7 +2421,8 @@ private fun EchoTrackThumb(
     }
     val monoMatrix = remember { ColorMatrix().apply { setToSaturation(0f) } }
     val filter = if (YtMusicEngine.lcdArtTint) ColorFilter.colorMatrix(monoMatrix) else null
-    val fallbackRes = remember(track.id) { resolveInbuiltCoverRes("${track.title}|${track.artist}", 0) }
+    val isNovel = YtMusicEngine.isNovelOrAudiobook(track)
+    val fallbackRes = remember(track.id, isNovel) { resolveInbuiltCoverRes("${track.title}|${track.artist}", 0, preferNovel = isNovel) }
 
     Box(
         modifier = Modifier

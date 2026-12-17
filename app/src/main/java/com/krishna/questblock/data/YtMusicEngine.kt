@@ -83,6 +83,10 @@ object YtMusicEngine {
     private const val KEY_DOWNLOADS = "ytm_downloads"
     private const val KEY_PLAYLISTS = "ytm_playlists"
     private const val KEY_FULL_COLOR_ART = "ytm_full_color_art"
+    private const val KEY_LAST_TRACK = "ytm_last_track"
+    private const val KEY_LAST_POS_MS = "ytm_last_pos_ms"
+    private const val KEY_LAST_DUR_MS = "ytm_last_dur_ms"
+    private const val KEY_TRACK_POSITIONS = "ytm_track_positions"
 
     private const val ORIGIN_YTM = "https://music.youtube.com"
     private const val ORIGIN_YT = "https://www.youtube.com"
@@ -142,6 +146,9 @@ object YtMusicEngine {
     private var activeDataSource: ChunkedHttpMediaDataSource? = null
     @Volatile
     private var isPrepared: Boolean = false
+    private val trackPositions = mutableMapOf<String, Long>()
+    private var pendingResumePosMs: Long = 0L
+    private var lastSavedTickMs: Long = 0L
     private var tickerJob: Job? = null
     private var playJob: Job? = null
     private var prepareTimeoutJob: Job? = null
@@ -337,6 +344,65 @@ object YtMusicEngine {
         downloads.addAll(decodeTrackList(p.getString(KEY_DOWNLOADS, "[]")).filter { isDownloaded(ctx, it.id) })
         playlists.clear()
         playlists.addAll(decodePlaylists(p.getString(KEY_PLAYLISTS, "[]")))
+
+        trackPositions.clear()
+        trackPositions.putAll(decodePositionMap(p.getString(KEY_TRACK_POSITIONS, "{}")))
+        val savedTrackRaw = p.getString(KEY_LAST_TRACK, null)
+        if (!savedTrackRaw.isNullOrBlank()) {
+            runCatching {
+                val restored = decodeTrackArray(JSONArray().put(JSONObject(savedTrackRaw))).firstOrNull()
+                if (restored != null) {
+                    currentTrack = restored
+                    if (queue.none { it.id == restored.id }) {
+                        queue.add(restored)
+                        currentIndex = queue.lastIndex
+                    } else {
+                        currentIndex = queue.indexOfFirst { it.id == restored.id }
+                    }
+                    val savedPos = (trackPositions[restored.id] ?: p.getLong(KEY_LAST_POS_MS, 0L)).coerceAtLeast(0L)
+                    val savedDur = p.getLong(KEY_LAST_DUR_MS, restored.durationSec * 1000L).coerceAtLeast(0L)
+                    positionMs = savedPos
+                    durationMs = savedDur
+                    pendingResumePosMs = savedPos
+                    statusText = if (savedPos > 0L) "RESUME READY" else "READY · IN"
+                }
+            }
+        }
+    }
+
+    private fun savePlaybackProgress(ctx: Context?, track: YtTrack? = currentTrack, pos: Long = positionMs, dur: Long = durationMs) {
+        val c = ctx ?: appContext ?: return
+        val t = track ?: return
+        val safePos = pos.coerceAtLeast(0L)
+        if (safePos > 0L) {
+            trackPositions[t.id] = safePos
+        } else {
+            trackPositions.remove(t.id)
+        }
+        val posObj = JSONObject()
+        trackPositions.entries.take(80).forEach { (id, ms) -> posObj.put(id, ms) }
+        val trackJson = encodeTrackArray(listOf(t)).optJSONObject(0)?.toString() ?: ""
+        sp(c).edit()
+            .putString(KEY_LAST_TRACK, trackJson)
+            .putLong(KEY_LAST_POS_MS, safePos)
+            .putLong(KEY_LAST_DUR_MS, dur.coerceAtLeast(0L))
+            .putString(KEY_TRACK_POSITIONS, posObj.toString())
+            .apply()
+    }
+
+    private fun decodePositionMap(raw: String?): Map<String, Long> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = obj.optLong(k, 0L)
+                    if (v > 0L) put(k, v)
+                }
+            }
+        }.getOrDefault(emptyMap())
     }
 
     fun toggleLcdArt(ctx: Context) {
@@ -419,6 +485,9 @@ object YtMusicEngine {
     val COVER_STYLES = listOf("AUTO", "NOVEL", "CASSETTE", "VINYL", "RAIN", "HEADPHONES")
 
     fun isNovelOrAudiobook(track: YtTrack): Boolean {
+        if (playlists.any { pl -> pl.name.contains("novel", ignoreCase = true) && pl.tracks.any { it.id == track.id } }) {
+            return true
+        }
         val hay = "${track.title} ${track.album}".lowercase()
         val keywords = listOf("audiobook", "novel", "chapter", "ch0", "ch1", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9", "complete_", "academy", "story", "book", "episode")
         if (keywords.any { hay.contains(it) }) return true
@@ -804,6 +873,10 @@ object YtMusicEngine {
 
     private fun playAtIndex(ctx: Context, index: Int) {
         if (index !in queue.indices) return
+        val prevTrack = currentTrack
+        if (prevTrack != null && isPrepared && positionMs > 0L) {
+            savePlaybackProgress(ctx, prevTrack, positionMs, durationMs)
+        }
         playJob?.cancel()
         playJob = null
         releasePlayer()
@@ -813,8 +886,13 @@ object YtMusicEngine {
         currentTrack = track
         errorText = null
         isBuffering = true
+        val savedResume = trackPositions[track.id] ?: 0L
+        pendingResumePosMs = if (savedResume > 2_000L) savedResume else 0L
         positionMs = 0L
         durationMs = 0L
+        if (savedResume <= 2_000L) {
+            savePlaybackProgress(ctx, track, 0L, track.durationSec * 1000L)
+        }
         pushRecent(ctx, track)
         WalkmanMediaController.update(ctx)
         if (track.thumbnailUrl.isNotBlank()) {
@@ -934,8 +1012,19 @@ object YtMusicEngine {
                     }
                     requestAudioFocus(ctx)
                     pausedByTransientFocusLoss = false
+                    val resumeTarget = pendingResumePosMs
+                    pendingResumePosMs = 0L
+                    if (resumeTarget > 2_000L && (durationMs <= 0L || resumeTarget < durationMs - 3_000L)) {
+                        runCatching {
+                            readyMp.seekTo(resumeTarget.toInt())
+                            positionMs = resumeTarget
+                        }
+                    } else {
+                        positionMs = 0L
+                    }
                     readyMp.setVolume(1f, 1f)
                     readyMp.start()
+                    savePlaybackProgress(ctx, currentTrack, positionMs, durationMs)
                     this@YtMusicEngine.isPlaying = true
                     statusText = if (isLocal) "PLAY · LOCAL" else "PLAY · STREAM"
                     startTicker()
@@ -952,6 +1041,7 @@ object YtMusicEngine {
                         this@YtMusicEngine.seekTo(0L, ctx)
                         runCatching { doneMp.start() }
                     } else {
+                        savePlaybackProgress(ctx, currentTrack, 0L, durationMs)
                         next(ctx)
                     }
                 }
@@ -1020,6 +1110,11 @@ object YtMusicEngine {
                     runCatching {
                         positionMs = mp.currentPosition.toLong()
                         if (mp.duration > 0) durationMs = mp.duration.toLong()
+                        val now = System.currentTimeMillis()
+                        if (now - lastSavedTickMs >= 3_000L) {
+                            lastSavedTickMs = now
+                            savePlaybackProgress(appContext, currentTrack, positionMs, durationMs)
+                        }
                     }
                 }
                 delay(300L)
@@ -1042,6 +1137,7 @@ object YtMusicEngine {
                 mp.pause()
                 isPlaying = false
                 statusText = "PAUSED"
+                savePlaybackProgress(ctx, currentTrack, positionMs, durationMs)
             } else {
                 requestAudioFocus(ctx)
                 pausedByTransientFocusLoss = false
@@ -1064,6 +1160,7 @@ object YtMusicEngine {
                 mp.pause()
                 isPlaying = false
                 statusText = "PAUSED"
+                savePlaybackProgress(ctx, currentTrack, positionMs, durationMs)
                 WalkmanMediaController.update(ctx, currentTrack?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { artCache.get(it) })
             }
         }
@@ -1092,6 +1189,9 @@ object YtMusicEngine {
     }
 
     fun stopPlayback(ctx: Context) {
+        if (isPrepared && positionMs > 0L) {
+            savePlaybackProgress(ctx, currentTrack, positionMs, durationMs)
+        }
         pausedByTransientFocusLoss = false
         abandonAudioFocus(ctx)
         releasePlayer()
@@ -1106,6 +1206,7 @@ object YtMusicEngine {
         runCatching {
             mp.seekTo(clamped.toInt())
             positionMs = clamped
+            savePlaybackProgress(ctx, currentTrack, clamped, durationMs)
             ctx?.let { WalkmanMediaController.update(it, currentTrack?.thumbnailUrl?.takeIf { u -> u.isNotBlank() }?.let { u -> artCache.get(u) }) }
         }
     }
