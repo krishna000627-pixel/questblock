@@ -800,17 +800,10 @@ internal fun PagerHomeScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            LcdInvertedPill(
-                when {
-                    isTestFocus -> "TEST FOCUS · PAGER"
-                    focusActive -> "FOCUS · PAGER"
-                    else -> "PAGER MODE"
-                },
-                colors,
-            )
+            LcdInvertedPill("PAGER MODE", colors)
             when {
-                isTestFocus -> LcdToggleBadge(label = "GIVE UP", active = false, colors = colors, onClick = onAbandonFocus)
-                focusActive -> Text("NO ESCAPE", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
+                isTestFocus -> LcdToggleBadge(label = "EXIT", active = false, colors = colors, onClick = onAbandonFocus)
+                focusActive -> Text("FOCUS", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
                 else -> LcdToggleBadge(label = "EXIT", active = false, colors = colors, onClick = { SmarterPrefs.setPager(ctx, false) })
             }
         }
@@ -849,15 +842,7 @@ internal fun PagerHomeScreen(
                 }
             }
         }
-        if (focusActive) {
-            if (isTestFocus) {
-                Text("TEST MODE · FREE GIVE UP", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
-            } else {
-                Spacer(Modifier.height(14.dp))
-            }
-        } else {
-            SoftKeyLabel("SETTINGS", colors, onOpenSettings)
-        }
+        SoftKeyLabel("SETTINGS", colors, onOpenSettings)
     }
 }
 
