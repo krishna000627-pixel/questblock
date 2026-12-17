@@ -146,6 +146,13 @@ class LauncherActivity : ComponentActivity() {
                 onNavigate = { page = it },
                 onOpenQuestBlock = { route -> openQuestBlockHub(route) },
                 onLaunchPkg = { pkg -> launchPackageOrBlocker(pkg, blockedApps) },
+                focusAllowed = repo.focusAllowed(),
+                onAbandonFocus = {
+                    scope.launch {
+                        runCatching { repo.abandonFocus() }
+                        SmarterPrefs.setPager(this@LauncherActivity, false)
+                    }
+                },
             )
         }
     }
@@ -154,8 +161,9 @@ class LauncherActivity : ComponentActivity() {
         super.onResume()
         SmarterPrefs.ensureLoaded(this)
         applySystemBars()
+        // Stay right on LauncherActivity so active Focus / Test Focus renders inside PagerHomeScreen.
         if (StrictFocusGuard.strictNow(this)) {
-            openQuestBlockHub("focus")
+            page = LauncherPage.Home
         }
     }
 
@@ -229,6 +237,8 @@ private fun LauncherRoot(
     onNavigate: (LauncherPage) -> Unit,
     onOpenQuestBlock: (String?) -> Unit,
     onLaunchPkg: (String) -> Unit,
+    focusAllowed: Set<String> = emptySet(),
+    onAbandonFocus: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val allApps = remember { loadInstalledApps(ctx) }
@@ -273,12 +283,17 @@ private fun LauncherRoot(
                 )
             }
             page is LauncherPage.Home -> {
-                if (SmarterPrefs.pagerEnabled) {
+                val nowFocusMs = System.currentTimeMillis()
+                val focusActive = player.focusModeUntil > nowFocusMs
+                if (SmarterPrefs.pagerEnabled || focusActive) {
                     PagerHomeScreen(
                         colors = colors,
                         allApps = allApps,
+                        focusUntil = player.focusModeUntil,
+                        focusAllowed = focusAllowed,
                         onLaunchPkg = onLaunchPkg,
                         onOpenSettings = { onNavigate(LauncherPage.Settings()) },
+                        onAbandonFocus = onAbandonFocus,
                     )
                 } else {
                     SmarterHomeScreen(
@@ -735,40 +750,114 @@ private fun SoftKeyLabel(label: String, colors: SmarterLcdColors, onClick: () ->
 private fun PagerHomeScreen(
     colors: SmarterLcdColors,
     allApps: List<LaunchableApp>,
+    focusUntil: Long = 0L,
+    focusAllowed: Set<String> = emptySet(),
     onLaunchPkg: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onAbandonFocus: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
-    val dateStr = remember { SimpleDateFormat("EEE MMM d", Locale.US).format(Date()) }
-    val timeStr = remember { SimpleDateFormat("h:mm a", Locale.US).format(Date()) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(focusUntil) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1000L)
+        }
+    }
+    val dateStr = remember(nowMs / 60_000L) { SimpleDateFormat("EEE MMM d", Locale.US).format(Date(nowMs)) }
+    val timeStr = remember(nowMs / 60_000L) { SimpleDateFormat("h:mm a", Locale.US).format(Date(nowMs)) }
     val byPkg = remember(allApps) { allApps.associateBy { it.pkg } }
+
+    val focusActive = focusUntil > nowMs
+    val isTestFocus = remember(focusUntil, focusActive) {
+        focusActive && com.krishna.questblock.data.Prefs(ctx).focusIsTest
+    }
+    val leftMs = (focusUntil - nowMs).coerceAtLeast(0L)
+    val totalSec = (leftMs / 1000L).toInt()
+    val minsLeft = totalSec / 60
+    val secsLeft = totalSec % 60
+
+    val dialerPkg = remember {
+        runCatching { ctx.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage }.getOrNull().orEmpty()
+    }
+    val displayPkgs = remember(focusActive, focusAllowed, dialerPkg) {
+        if (focusActive && focusAllowed.isNotEmpty()) {
+            val base = focusAllowed.take(3).toMutableList()
+            if (dialerPkg.isNotBlank() && dialerPkg !in base) base.add(dialerPkg)
+            base
+        } else {
+            SmarterPrefs.essentials.take(3)
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            LcdInvertedPill("PAGER MODE", colors)
-            LcdToggleBadge(label = "EXIT", active = false, colors = colors, onClick = { SmarterPrefs.setPager(ctx, false) })
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LcdInvertedPill(
+                when {
+                    isTestFocus -> "TEST FOCUS · PAGER"
+                    focusActive -> "FOCUS · PAGER"
+                    else -> "PAGER MODE"
+                },
+                colors,
+            )
+            when {
+                isTestFocus -> LcdToggleBadge(label = "GIVE UP", active = false, colors = colors, onClick = onAbandonFocus)
+                focusActive -> Text("NO ESCAPE", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
+                else -> LcdToggleBadge(label = "EXIT", active = false, colors = colors, onClick = { SmarterPrefs.setPager(ctx, false) })
+            }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(dateStr, color = colors.muted, fontFamily = LcdMono, fontSize = 13.sp)
             Text(timeStr, color = colors.ink, fontFamily = LcdMono, fontSize = 44.sp, fontWeight = FontWeight.Bold)
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            SmarterPrefs.essentials.take(3).forEach { pkg ->
-                val a = byPkg[pkg]
-                if (a != null) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onLaunchPkg(pkg) }) {
-                        LcdPixelAppGlyph(a.label, pkg, colors, Modifier.size(30.dp))
-                        Spacer(Modifier.height(4.dp))
-                        Text(a.label, color = colors.ink, fontFamily = LcdMono, fontSize = 11.sp)
-                    }
+            if (focusActive) {
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .border(1.dp, colors.ink)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = "%02d:%02d LEFT".format(minsLeft, secsLeft),
+                        color = colors.ink,
+                        fontFamily = LcdMono,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                    )
                 }
             }
         }
-        SoftKeyLabel("SETTINGS", colors, onOpenSettings)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            displayPkgs.forEach { pkg ->
+                val a = byPkg[pkg]
+                val lbl = a?.label ?: if (pkg == dialerPkg) "Phone" else pkg.substringAfterLast('.')
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clickable { onLaunchPkg(pkg) },
+                ) {
+                    LcdPixelAppGlyph(lbl, pkg, colors, Modifier.size(30.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(lbl, color = colors.ink, fontFamily = LcdMono, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (focusActive) {
+            if (isTestFocus) {
+                Text("TEST MODE · FREE GIVE UP", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
+            } else {
+                Spacer(Modifier.height(14.dp))
+            }
+        } else {
+            SoftKeyLabel("SETTINGS", colors, onOpenSettings)
+        }
     }
 }
 
