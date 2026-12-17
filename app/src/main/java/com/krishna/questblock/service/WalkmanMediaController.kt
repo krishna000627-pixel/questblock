@@ -12,6 +12,11 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -42,7 +47,9 @@ object WalkmanMediaController {
     const val ACTION_STOP = "com.krishna.questblock.walkman.STOP"
 
     private var session: MediaSession? = null
+    private var lastArtTrackId: String? = null
     private var lastArtBitmap: Bitmap? = null
+    private var defaultEmblemBitmap: Bitmap? = null
     private var channelCreated = false
 
     @Suppress("DEPRECATION")
@@ -110,7 +117,13 @@ object WalkmanMediaController {
         val ms = ensureSession(app)
         ms.isActive = true
 
-        val resolvedArt = artBitmap ?: decodeFallbackCover(app, track)
+        if (lastArtTrackId != track.id) {
+            lastArtTrackId = track.id
+            lastArtTrackId = null
+        lastArtBitmap = null
+        }
+        val effectiveArt = artBitmap ?: lastArtBitmap
+        val resolvedArt = effectiveArt ?: decodeFallbackCover(app, track)
         val durMs = YtMusicEngine.durationMs.coerceAtLeast(track.durationSec * 1000L)
 
         val metaBuilder = MediaMetadata.Builder()
@@ -201,25 +214,25 @@ object WalkmanMediaController {
 
     fun update(ctx: Context, artBitmap: Bitmap? = null) {
         val app = ctx.applicationContext
-        if (artBitmap != null) lastArtBitmap = artBitmap
         val track = YtMusicEngine.currentTrack
         if (track == null) {
             dismiss(app)
             return
         }
+        if (lastArtTrackId != track.id) {
+            lastArtTrackId = track.id
+            lastArtBitmap = null
+        }
+        if (artBitmap != null) {
+            lastArtBitmap = artBitmap
+        }
         runCatching {
-            val notif = buildNotification(app, artBitmap ?: lastArtBitmap) ?: return
-            val svcIntent = Intent(app, WalkmanPlaybackService::class.java).setAction(ACTION_SYNC)
-            val started = runCatching {
-                if (YtMusicEngine.isPlaying || YtMusicEngine.isBuffering) {
-                    ContextCompat.startForegroundService(app, svcIntent)
-                } else {
-                    app.startService(svcIntent)
-                }
-                true
-            }.getOrDefault(false)
-            if (!started) {
-                app.getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID, notif)
+            val notif = buildNotification(app, lastArtBitmap) ?: return
+            // Always update the notification in-place so pausing never hides the controller
+            app.getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID, notif)
+            if (YtMusicEngine.isPlaying || YtMusicEngine.isBuffering) {
+                val svcIntent = Intent(app, WalkmanPlaybackService::class.java).setAction(ACTION_SYNC)
+                runCatching { ContextCompat.startForegroundService(app, svcIntent) }
             }
         }
     }
@@ -240,22 +253,76 @@ object WalkmanMediaController {
     }
 
     private fun decodeFallbackCover(ctx: Context, track: YtTrack): Bitmap? {
-        val styleIdx = YtMusicEngine.coverStyleIndex
-        val resolved = if (styleIdx in 1..4) {
-            styleIdx
-        } else {
-            val seed = "${track.title}|${track.artist}"
-            var h = 17
-            for (c in seed) h = h * 31 + c.code
-            (abs(h) % 4) + 1
+        // 1. Try embedded album art for local/offline audio files
+        if (track.localUri.isNotBlank()) {
+            val embedded = runCatching {
+                val mmr = MediaMetadataRetriever()
+                try {
+                    if (track.localUri.startsWith("content://")) {
+                        mmr.setDataSource(ctx, Uri.parse(track.localUri))
+                    } else {
+                        mmr.setDataSource(track.localUri)
+                    }
+                    val bytes = mmr.embeddedPicture
+                    if (bytes != null && bytes.isNotEmpty()) {
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    } else null
+                } finally {
+                    runCatching { mmr.release() }
+                }
+            }.getOrNull()
+            if (embedded != null) return embedded
         }
-        val resId = when (resolved) {
-            1 -> R.drawable.walkman_cover_cassette
-            2 -> R.drawable.walkman_cover_vinyl
-            3 -> R.drawable.walkman_cover_rain
-            else -> R.drawable.walkman_cover_headphones
+
+        // 2. Crisp dark-charcoal concentric music-note emblem banner (matches Expressive OLED player)
+        return getOrCreateMonochromeBanner()
+    }
+
+    private fun getOrCreateMonochromeBanner(): Bitmap {
+        defaultEmblemBitmap?.let { if (!it.isRecycled) return it }
+        val size = 512
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        // Neutral dark charcoal background
+        canvas.drawColor(Color.rgb(56, 56, 60))
+
+        val cx = size / 2f
+        val cy = size / 2f
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
         }
-        return runCatching { BitmapFactory.decodeResource(ctx.resources, resId) }.getOrNull()
+        ringPaint.strokeWidth = size * 0.052f
+        canvas.drawCircle(cx, cy, size * 0.36f, ringPaint)
+
+        ringPaint.strokeWidth = size * 0.048f
+        canvas.drawCircle(cx, cy, size * 0.24f, ringPaint)
+
+        // Centered white eighth-note glyph inside the inner ring
+        val notePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+        }
+        // Note head
+        canvas.drawCircle(cx - size * 0.025f, cy + size * 0.065f, size * 0.052f, notePaint)
+        // Note stem
+        canvas.drawRect(
+            cx + size * 0.004f,
+            cy - size * 0.105f,
+            cx + size * 0.036f,
+            cy + size * 0.065f,
+            notePaint,
+        )
+        // Note flag
+        canvas.drawRect(
+            cx + size * 0.004f,
+            cy - size * 0.105f,
+            cx + size * 0.088f,
+            cy - size * 0.066f,
+            notePaint,
+        )
+        defaultEmblemBitmap = bmp
+        return bmp
     }
 }
 
@@ -302,27 +369,15 @@ class WalkmanPlaybackService : Service() {
             return START_NOT_STICKY
         }
 
-        if (YtMusicEngine.isPlaying || YtMusicEngine.isBuffering) {
-            runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(
-                        WalkmanMediaController.NOTIF_ID,
-                        notif,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-                    )
-                } else {
-                    startForeground(WalkmanMediaController.NOTIF_ID, notif)
-                }
-            }
-        } else {
-            runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    stopForeground(STOP_FOREGROUND_DETACH)
-                } else {
-                    @Suppress("DEPRECATION")
-                    stopForeground(false)
-                }
-                getSystemService(NotificationManager::class.java)?.notify(WalkmanMediaController.NOTIF_ID, notif)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    WalkmanMediaController.NOTIF_ID,
+                    notif,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                )
+            } else {
+                startForeground(WalkmanMediaController.NOTIF_ID, notif)
             }
         }
         return START_NOT_STICKY

@@ -137,16 +137,17 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Echo Music design tokens (from EchoMusicApp/Echo-Music DESIGN.md: seed #ED5564, translucent glass surfaces, 24dp radii)
-private val EchoBg = Color(0xFF0A0A0F)
-private val EchoBgDeep = Color(0xFF12121A)
-private val EchoAccent = Color(0xFFED5564)
-private val EchoAccentSoft = Color(0x33ED5564)
-private val EchoGlassFill = Color(0x4D232330)
-private val EchoGlassStrong = Color(0xCC181822)
+// Monochrome Transparent / Charcoal Glass palette (zero red tint)
+private val EchoBg = Color(0xFF000000)
+private val EchoBgDeep = Color(0xFF101012)
+private val EchoAccent = Color(0xFFE5E5EA)
+private val EchoAccentFill = Color(0xFF3A3A3E)
+private val EchoAccentSoft = Color(0x2BFFFFFF)
+private val EchoGlassFill = Color(0x362A2A2E)
+private val EchoGlassStrong = Color(0xCC161618)
 private val EchoGlassBorder = Color(0x28FFFFFF)
 private val EchoInk = Color(0xFFF5F5F7)
-private val EchoMuted = Color(0xFFA2A3B0)
+private val EchoMuted = Color(0xFF9A9AA2)
 
 private enum class EchoTab { HOME, SEARCH, LIBRARY, LOCAL }
 private enum class EchoOverlay { NONE, PLAYER, QUEUE, SETTINGS }
@@ -186,7 +187,7 @@ fun WalkmanYtMusicScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF17131B), EchoBg, Color(0xFF07070B)),
+                    colors = listOf(Color(0xFF121214), Color(0xFF060607), EchoBg),
                 ),
             ),
     ) {
@@ -390,7 +391,7 @@ private fun EchoHomeTab(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (active) EchoAccent else EchoGlassFill)
+                            .background(if (active) EchoAccentFill else EchoGlassFill)
                             .border(1.dp, if (active) EchoAccent else EchoGlassBorder, RoundedCornerShape(50))
                             .clickable { YtMusicEngine.loadMood(label, q) }
                             .padding(horizontal = 16.dp, vertical = 9.dp),
@@ -564,7 +565,7 @@ private fun EchoSearchTab(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(EchoAccent)
+                    .background(EchoAccentFill)
                     .clickable { YtMusicEngine.search(query) }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
@@ -582,7 +583,7 @@ private fun EchoSearchTab(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (active) EchoAccent else EchoGlassFill)
+                        .background(if (active) EchoAccentFill else EchoGlassFill)
                         .border(1.dp, if (active) EchoAccent else EchoGlassBorder, RoundedCornerShape(50))
                         .clickable {
                             query = q
@@ -1124,7 +1125,7 @@ private fun EchoNowPlayingSheet(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (track == null) {
+                    if (track == null || (track.localUri.isNotBlank() && isLowResOrMissing && !forceInbuiltCover)) {
                         // Iconic concentric music-note emblem matching OLED expressive deck
                         Canvas(modifier = Modifier.fillMaxSize(0.76f)) {
                             val radius = size.minDimension / 2f
@@ -1267,7 +1268,7 @@ private fun EchoNowPlayingSheet(
                             Icon(
                                 imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 contentDescription = "Like",
-                                tint = if (liked) EchoAccent else Color.Black,
+                                tint = Color.Black,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -2241,7 +2242,7 @@ private fun EchoPillButton(
         modifier = modifier
             .height(42.dp)
             .clip(RoundedCornerShape(50))
-            .background(if (primary) EchoAccent else EchoGlassFill)
+            .background(if (primary) EchoAccentFill else EchoGlassFill)
             .border(1.dp, if (primary) EchoAccent else EchoGlassBorder, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp),
@@ -2278,7 +2279,7 @@ private fun EchoSettingToggleRow(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(if (checked) EchoAccent else EchoGlassFill)
+                .background(if (checked) EchoAccentFill else EchoGlassFill)
                 .border(1.dp, if (checked) EchoAccent else EchoGlassBorder, RoundedCornerShape(50))
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         ) {
