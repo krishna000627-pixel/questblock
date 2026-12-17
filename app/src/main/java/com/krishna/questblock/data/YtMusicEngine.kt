@@ -163,6 +163,8 @@ object YtMusicEngine {
     private var lastStreamFailReason: String = ""
     private var audioFocusRequest: AudioFocusRequest? = null
     private var pausedByTransientFocusLoss = false
+    var pausedBySleepTimer by mutableStateOf(false)
+        private set
 
     private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         val ctx = appContext ?: return@OnAudioFocusChangeListener
@@ -183,7 +185,7 @@ object YtMusicEngine {
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
                 runCatching { player?.setVolume(1f, 1f) }
-                if (pausedByTransientFocusLoss) {
+                if (pausedByTransientFocusLoss && !pausedBySleepTimer) {
                     pausedByTransientFocusLoss = false
                     resumeOrPlay(ctx)
                 }
@@ -516,8 +518,14 @@ object YtMusicEngine {
                     player?.setVolume(1f, 1f)
                 }
                 this@YtMusicEngine.isPlaying = false
+                pausedBySleepTimer = true
+                pausedByTransientFocusLoss = false
                 statusText = "SLEEP PAUSED"
-                appContext?.let { WalkmanMediaController.update(it) }
+                appContext?.let {
+                    savePlaybackProgress(it, currentTrack, positionMs, durationMs)
+                    abandonAudioFocus(it)
+                    WalkmanMediaController.update(it)
+                }
             }
         }
     }
@@ -902,7 +910,7 @@ object YtMusicEngine {
             queue.addAll(list)
             currentIndex = index
             if (!isPlaying && !isBuffering && isPrepared) {
-                resumeOrPlay(ctx)
+                resumeOrPlay(ctx, fromWalkmanUi = true)
             }
             return
         }
@@ -914,7 +922,7 @@ object YtMusicEngine {
     fun playTrack(ctx: Context, track: YtTrack) {
         if (currentTrack?.id == track.id && (isPlaying || isBuffering || (player != null && isPrepared))) {
             if (!isPlaying && !isBuffering && isPrepared) {
-                resumeOrPlay(ctx)
+                resumeOrPlay(ctx, fromWalkmanUi = true)
             }
             return
         }
@@ -939,6 +947,7 @@ object YtMusicEngine {
         val track = queue[index]
         currentIndex = index
         currentTrack = track
+        pausedBySleepTimer = false
         errorText = null
         isBuffering = true
         val savedResume = trackPositions[track.id] ?: 0L
@@ -1090,7 +1099,11 @@ object YtMusicEngine {
                     if (sleepEndOfTrack) {
                         sleepEndOfTrack = false
                         this@YtMusicEngine.isPlaying = false
+                        pausedBySleepTimer = true
+                        pausedByTransientFocusLoss = false
                         statusText = "SLEEP PAUSED"
+                        savePlaybackProgress(ctx, currentTrack, 0L, durationMs)
+                        abandonAudioFocus(ctx)
                         WalkmanMediaController.update(ctx)
                     } else if (repeatMode == RepeatMode.ONE) {
                         this@YtMusicEngine.seekTo(0L, ctx)
@@ -1197,6 +1210,7 @@ object YtMusicEngine {
                 requestAudioFocus(ctx)
                 pausedByTransientFocusLoss = false
                 mp.setVolume(1f, 1f)
+                pausedBySleepTimer = false
                 mp.start()
                 isPlaying = true
                 statusText = "PLAYING"
@@ -1221,7 +1235,9 @@ object YtMusicEngine {
         }
     }
 
-    fun resumeOrPlay(ctx: Context) {
+    fun resumeOrPlay(ctx: Context, fromWalkmanUi: Boolean = false) {
+        if (pausedBySleepTimer && !fromWalkmanUi) return
+        if (fromWalkmanUi) pausedBySleepTimer = false
         appContext = ctx.applicationContext
         if (isBuffering) return
         val mp = player
@@ -1234,6 +1250,7 @@ object YtMusicEngine {
                 requestAudioFocus(ctx)
                 pausedByTransientFocusLoss = false
                 mp.setVolume(1f, 1f)
+                pausedBySleepTimer = false
                 mp.start()
                 isPlaying = true
                 statusText = "PLAYING"

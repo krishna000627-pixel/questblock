@@ -190,16 +190,16 @@ private fun buildWalkmanPalette(colors: SmarterLcdColors, mode: Int): WalkmanThe
         1 -> DarkOledPalette
         2 -> LightPaperPalette
         else -> {
-            val isLight = colors.bg.luminance() > 0.45f
+            val isLight = !colors.isDark || colors.bg.luminance() > 0.45f
             if (isLight) {
                 WalkmanThemePalette(
                     bg = colors.bg,
-                    bgDeep = colors.panel,
-                    accent = colors.ink,
-                    accentFill = colors.ink,
-                    accentSoft = colors.ink.copy(alpha = 0.12f),
-                    glassFill = colors.panel.copy(alpha = 0.90f),
-                    glassStrong = colors.panel.copy(alpha = 0.96f),
+                    bgDeep = colors.surface,
+                    accent = colors.pillBg,
+                    accentFill = colors.pillBg,
+                    accentSoft = colors.ink.copy(alpha = 0.11f),
+                    glassFill = colors.surface.copy(alpha = 0.92f),
+                    glassStrong = colors.surface.copy(alpha = 0.97f),
                     glassBorder = colors.border.copy(alpha = 0.55f),
                     ink = colors.ink,
                     muted = colors.muted,
@@ -208,13 +208,13 @@ private fun buildWalkmanPalette(colors: SmarterLcdColors, mode: Int): WalkmanThe
             } else {
                 WalkmanThemePalette(
                     bg = colors.bg,
-                    bgDeep = colors.panel,
+                    bgDeep = colors.surface,
                     accent = colors.ink,
-                    accentFill = colors.border.copy(alpha = 0.45f),
-                    accentSoft = colors.ink.copy(alpha = 0.16f),
-                    glassFill = colors.panel.copy(alpha = 0.65f),
-                    glassStrong = colors.panel.copy(alpha = 0.92f),
-                    glassBorder = colors.border.copy(alpha = 0.42f),
+                    accentFill = colors.surface,
+                    accentSoft = colors.ink.copy(alpha = 0.15f),
+                    glassFill = colors.surface.copy(alpha = 0.72f),
+                    glassStrong = colors.surface.copy(alpha = 0.94f),
+                    glassBorder = colors.border.copy(alpha = 0.45f),
                     ink = colors.ink,
                     muted = colors.muted,
                     isLight = false,
@@ -1151,10 +1151,11 @@ private fun EchoNowPlayingSheet(
     val isLocked = SmarterPrefs.walkmanLockedAsPage
     val sleepActive = YtMusicEngine.sleepEndOfTrack || YtMusicEngine.sleepTimerRemainingSec > 0
 
+    val npPalette = LocalWalkmanPalette.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(npPalette.bg),
     ) {
         Column(
             modifier = Modifier
@@ -1167,8 +1168,8 @@ private fun EchoNowPlayingSheet(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF0A0A0C))
-                    .border(1.dp, Color(0xFF2E2E32), RoundedCornerShape(50))
+                    .background(npPalette.glassFill)
+                    .border(1.dp, npPalette.glassBorder, RoundedCornerShape(50))
                     .padding(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -1176,13 +1177,13 @@ private fun EchoNowPlayingSheet(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF3A3A3D))
+                        .background(npPalette.accent)
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Text("Song", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = npPalette.bg, modifier = Modifier.size(14.dp))
+                    Text("Song", color = npPalette.bg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Row(
                     modifier = Modifier
@@ -1192,8 +1193,8 @@ private fun EchoNowPlayingSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = Color(0xFFD0D0D6), modifier = Modifier.size(14.dp))
-                    Text("Queue", color = Color(0xFFD0D0D6), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = npPalette.muted, modifier = Modifier.size(14.dp))
+                    Text("Queue", color = npPalette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
                 Row(
                     modifier = Modifier
@@ -1203,8 +1204,8 @@ private fun EchoNowPlayingSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Icon(Icons.Rounded.Explore, contentDescription = null, tint = Color(0xFFD0D0D6), modifier = Modifier.size(14.dp))
-                    Text("Browse", color = Color(0xFFD0D0D6), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Icon(Icons.Rounded.Explore, contentDescription = null, tint = npPalette.muted, modifier = Modifier.size(14.dp))
+                    Text("Browse", color = npPalette.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
 
@@ -1323,7 +1324,7 @@ private fun EchoNowPlayingSheet(
                     ) {
                         Text(
                             text = track?.title ?: "Walkman Ready",
-                            color = Color.White,
+                            color = npPalette.ink,
                             fontFamily = FontFamily.Serif,
                             fontSize = 21.sp,
                             fontWeight = FontWeight.Bold,
@@ -1338,7 +1339,7 @@ private fun EchoNowPlayingSheet(
                         }
                         Text(
                             text = subLine,
-                            color = if (YtMusicEngine.errorText != null) EchoAccent else Color(0xFFD0D0D6),
+                            color = if (YtMusicEngine.errorText != null) npPalette.ink else npPalette.muted,
                             fontFamily = FontFamily.Serif,
                             fontSize = 14.sp,
                             maxLines = 1,
@@ -1449,7 +1450,7 @@ private fun EchoNowPlayingSheet(
                                 .fillMaxWidth()
                                 .height(10.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(Color(0xFF5A5A5E)),
+                                .background(npPalette.accentSoft),
                         ) {
                             if (fraction > 0f) {
                                 Box(
@@ -1457,7 +1458,7 @@ private fun EchoNowPlayingSheet(
                                         .fillMaxWidth(fraction)
                                         .height(10.dp)
                                         .clip(RoundedCornerShape(50))
-                                        .background(Color.White),
+                                        .background(npPalette.accent),
                                 )
                             }
                         }
@@ -1469,13 +1470,13 @@ private fun EchoNowPlayingSheet(
                     ) {
                         Text(
                             text = formatPlayerClock(pos),
-                            color = Color.White,
+                            color = npPalette.ink,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
                             text = formatPlayerClock(dur),
-                            color = Color.White,
+                            color = npPalette.ink,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                         )
@@ -1494,14 +1495,15 @@ private fun EchoNowPlayingSheet(
                         modifier = Modifier
                             .size(width = 86.dp, height = 82.dp)
                             .clip(RoundedCornerShape(24.dp))
-                            .background(Color(0xFF2B2B2D))
+                            .background(npPalette.glassFill)
+                            .border(1.dp, npPalette.glassBorder, RoundedCornerShape(24.dp))
                             .clickable { YtMusicEngine.prev(ctx) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SkipPrevious,
                             contentDescription = "Previous",
-                            tint = Color.White,
+                            tint = npPalette.ink,
                             modifier = Modifier.size(34.dp),
                         )
                     }
@@ -1510,14 +1512,14 @@ private fun EchoNowPlayingSheet(
                         modifier = Modifier
                             .size(88.dp)
                             .clip(CircleShape)
-                            .background(Color.White)
+                            .background(npPalette.accent)
                             .clickable { YtMusicEngine.togglePlayPause(ctx) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = if (YtMusicEngine.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = "Play or Pause",
-                            tint = Color.Black,
+                            tint = npPalette.bg,
                             modifier = Modifier.size(38.dp),
                         )
                     }
@@ -1526,14 +1528,15 @@ private fun EchoNowPlayingSheet(
                         modifier = Modifier
                             .size(width = 86.dp, height = 82.dp)
                             .clip(RoundedCornerShape(24.dp))
-                            .background(Color(0xFF2B2B2D))
+                            .background(npPalette.glassFill)
+                            .border(1.dp, npPalette.glassBorder, RoundedCornerShape(24.dp))
                             .clickable { YtMusicEngine.next(ctx) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "Next",
-                            tint = Color.White,
+                            tint = npPalette.ink,
                             modifier = Modifier.size(34.dp),
                         )
                     }
@@ -1803,19 +1806,20 @@ private fun ExpressiveDockButton(
     shape: RoundedCornerShape,
     onClick: () -> Unit,
 ) {
+    val p = LocalWalkmanPalette.current
     Box(
         modifier = Modifier
             .size(width = 44.dp, height = 44.dp)
             .clip(shape)
-            .background(if (active) Color.White else Color(0xFF0A0A0C))
-            .border(1.dp, if (active) Color.White else Color(0xFF3A3A3E), shape)
+            .background(if (active) p.accent else p.glassFill)
+            .border(1.dp, if (active) p.accent else p.glassBorder, shape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (active) Color.Black else Color.White,
+            tint = if (active) p.bg else p.ink,
             modifier = Modifier.size(20.dp),
         )
     }
