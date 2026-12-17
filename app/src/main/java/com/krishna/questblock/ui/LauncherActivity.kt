@@ -517,7 +517,7 @@ private fun SmarterHomeScreen(
             a.copy(label = SmarterPrefs.renamedApps[pkg] ?: a.label)
         }
         if (Flags.get("walkman_ytm") && SmarterPrefs.walkmanShowOnHome) {
-            base + LaunchableApp(pkg = WALKMAN_PKG, label = if (SmarterPrefs.walkmanLockedAsPage) "Walkman*" else "Walkman")
+            listOf(LaunchableApp(pkg = WALKMAN_PKG, label = if (SmarterPrefs.walkmanLockedAsPage) "Walkman*" else "Walkman")) + base
         } else {
             base
         }
