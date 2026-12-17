@@ -564,13 +564,13 @@ object YtMusicEngine {
                     isBuffering = false
                     durationMs = max(readyMp.duration.toLong(), durationMs)
                     readyMp.start()
-                    isPlaying = true
+                    this@YtMusicEngine.isPlaying = true
                     statusText = if (isLocal) "PLAY · LOCAL" else "PLAY · STREAM"
                     startTicker()
                 }
                 setOnCompletionListener {
                     if (repeatMode == RepeatMode.ONE) {
-                        seekTo(0L)
+                        this@YtMusicEngine.seekTo(0L)
                         start()
                     } else {
                         next(ctx)
@@ -578,7 +578,7 @@ object YtMusicEngine {
                 }
                 setOnErrorListener { _, _, _ ->
                     isBuffering = false
-                    isPlaying = false
+                    this@YtMusicEngine.isPlaying = false
                     statusText = "AUDIO ERROR"
                     errorText = "Playback failed on this format."
                     true
