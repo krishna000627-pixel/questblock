@@ -20,6 +20,7 @@
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <queries>
         <intent><action android:name="org.adw.launcher.THEMES" /></intent>
@@ -294,6 +295,11 @@
         <receiver android:name=".service.QuestReminderReceiver" android:exported="false" />
         <receiver android:name=".service.FunExtendReceiver" android:exported="false" />
         <receiver android:name=".service.WidgetDoneReceiver" android:exported="false" />
+        <service
+            android:name=".service.WalkmanPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <receiver android:name=".service.WalkmanMediaReceiver" android:exported="false" />
 
         <receiver android:name=".service.QuestWidget" android:exported="true">

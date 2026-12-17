@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
@@ -140,6 +141,59 @@ object YtMusicEngine {
     private var autoVisitorData: String = ""
     private var visitorFetchAttempted = false
     private var lastStreamFailReason: String = ""
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var pausedByTransientFocusLoss = false
+
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        val ctx = appContext ?: return@OnAudioFocusChangeListener
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                pausedByTransientFocusLoss = false
+                pause(ctx)
+                abandonAudioFocus(ctx)
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                if (isPlaying) {
+                    pausedByTransientFocusLoss = true
+                    pause(ctx)
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                runCatching { player?.setVolume(0.25f, 0.25f) }
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                runCatching { player?.setVolume(1f, 1f) }
+                if (pausedByTransientFocusLoss) {
+                    pausedByTransientFocusLoss = false
+                    resumeOrPlay(ctx)
+                }
+            }
+        }
+    }
+
+    private fun requestAudioFocus(ctx: Context): Boolean {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return true
+        val req = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            .setAcceptsDelayedFocusGain(true)
+            .setWillPauseWhenDucked(false)
+            .setOnAudioFocusChangeListener(audioFocusListener)
+            .build()
+            .also { audioFocusRequest = it }
+        val res = runCatching { am.requestAudioFocus(req) }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        return res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED || res == AudioManager.AUDIOFOCUS_REQUEST_DELAYED
+    }
+
+    private fun abandonAudioFocus(ctx: Context) {
+        val req = audioFocusRequest ?: return
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        runCatching { am.abandonAudioFocusRequest(req) }
+    }
 
     private val artCache = LruCache<String, Bitmap>(24)
 
@@ -821,6 +875,8 @@ object YtMusicEngine {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && playbackSpeed != 1.0f) {
                         runCatching { readyMp.playbackParams = readyMp.playbackParams.setSpeed(playbackSpeed) }
                     }
+                    requestAudioFocus(ctx)
+                    pausedByTransientFocusLoss = false
                     readyMp.setVolume(1f, 1f)
                     readyMp.start()
                     this@YtMusicEngine.isPlaying = true
@@ -906,6 +962,9 @@ object YtMusicEngine {
                 isPlaying = false
                 statusText = "PAUSED"
             } else {
+                requestAudioFocus(ctx)
+                pausedByTransientFocusLoss = false
+                mp.setVolume(1f, 1f)
                 mp.start()
                 isPlaying = true
                 statusText = "PLAYING"
@@ -937,6 +996,9 @@ object YtMusicEngine {
         }
         runCatching {
             if (!mp.isPlaying) {
+                requestAudioFocus(ctx)
+                pausedByTransientFocusLoss = false
+                mp.setVolume(1f, 1f)
                 mp.start()
                 isPlaying = true
                 statusText = "PLAYING"
@@ -947,6 +1009,8 @@ object YtMusicEngine {
     }
 
     fun stopPlayback(ctx: Context) {
+        pausedByTransientFocusLoss = false
+        abandonAudioFocus(ctx)
         releasePlayer()
         statusText = "STOPPED"
         WalkmanMediaController.dismiss(ctx)
