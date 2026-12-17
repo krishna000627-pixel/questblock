@@ -401,6 +401,7 @@ object YtMusicEngine {
         downloads.addAll(decodeTrackList(p.getString(KEY_DOWNLOADS, "[]")).filter { isDownloaded(ctx, it.id) })
         playlists.clear()
         playlists.addAll(decodePlaylists(p.getString(KEY_PLAYLISTS, "[]")))
+        if (downloads.isNotEmpty()) syncDownloadsPlaylist(ctx)
 
         trackPositions.clear()
         trackPositions.putAll(decodePositionMap(p.getString(KEY_TRACK_POSITIONS, "{}")))
@@ -1596,110 +1597,228 @@ object YtMusicEngine {
         playAtIndex(ctx, prevIdx)
     }
 
+    private fun syncDownloadsPlaylist(ctx: Context) {
+        val idx = playlists.indexOfFirst { it.name.equals("Downloads", ignoreCase = true) }
+        val dlList = downloads.distinctBy { it.id }
+        if (dlList.isEmpty()) {
+            if (idx >= 0) {
+                playlists[idx] = playlists[idx].copy(tracks = emptyList())
+                persistPlaylists(ctx)
+            }
+            return
+        }
+        if (idx < 0) {
+            val pl = YtPlaylist(
+                id = UUID.randomUUID().toString(),
+                name = "Downloads",
+                tracks = dlList,
+            )
+            playlists.add(0, pl)
+        } else {
+            val existing = playlists[idx]
+            val dlIds = dlList.map { it.id }.toSet()
+            // Keep downloaded tracks in sync with newest downloads first
+            val merged = dlList + existing.tracks.filter { it.id !in dlIds && isDownloaded(ctx, it.id) }
+            playlists[idx] = existing.copy(tracks = merged.distinctBy { it.id })
+        }
+        persistPlaylists(ctx)
+    }
+
+    private fun reportDownloadProgress(trackId: String, pct: Int, lastPct: IntArray) {
+        val clamped = pct.coerceIn(1, 99)
+        if (clamped >= lastPct[0] + 2 || clamped == 99) {
+            lastPct[0] = clamped
+            scope.launch(Dispatchers.Main) {
+                if (downloadingIds.containsKey(trackId)) {
+                    downloadingIds[trackId] = clamped
+                }
+            }
+        }
+    }
+
+    private fun commitDownloadFile(tmp: File, target: File): Boolean {
+        if (!tmp.exists() || tmp.length() <= 16_384L) {
+            runCatching { tmp.delete() }
+            return false
+        }
+        return runCatching {
+            target.parentFile?.mkdirs()
+            if (target.exists()) target.delete()
+            if (tmp.renameTo(target)) {
+                true
+            } else {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+                target.exists() && target.length() > 16_384L
+            }
+        }.getOrElse {
+            runCatching { tmp.delete() }
+            false
+        }
+    }
+
+    private fun downloadDirectStream(
+        trackId: String,
+        stream: StreamResult,
+        tmp: File,
+        lastPct: IntArray,
+    ): String? {
+        runCatching { tmp.delete() }
+        tmp.parentFile?.mkdirs()
+        return runCatching {
+            val (conn, _) = openFollowingRedirects(
+                targetUrl = stream.url,
+                userAgent = stream.userAgent,
+                rangeHeader = null,
+                connectTimeoutMs = 15_000,
+                readTimeoutMs = 30_000,
+            )
+            try {
+                val code = conn.responseCode
+                if (code !in 200..299) return@runCatching "HTTP $code"
+                val total = conn.contentLengthLong.coerceAtLeast(stream.contentLength).coerceAtLeast(1L)
+                var readTotal = 0L
+                conn.inputStream.use { input ->
+                    FileOutputStream(tmp).use { output ->
+                        val buf = ByteArray(16 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            output.write(buf, 0, n)
+                            readTotal += n
+                            reportDownloadProgress(trackId, ((readTotal * 100L) / total).toInt(), lastPct)
+                        }
+                    }
+                }
+                if (readTotal <= 16_384L) "File too small ($readTotal B)" else null
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrElse { it.message ?: it.javaClass.simpleName }
+    }
+
+    private fun downloadRangedStream(
+        trackId: String,
+        stream: StreamResult,
+        tmp: File,
+        lastPct: IntArray,
+    ): String? {
+        runCatching { tmp.delete() }
+        tmp.parentFile?.mkdirs()
+        val total = stream.contentLength
+        if (!stream.supportsRange || total <= 0L) return "No range metadata"
+        return runCatching {
+            val step = 524_288L
+            var offset = 0L
+            FileOutputStream(tmp).use { output ->
+                val first = stream.initialChunk0
+                if (first != null && first.isNotEmpty()) {
+                    output.write(first)
+                    offset = first.size.toLong()
+                    reportDownloadProgress(trackId, ((offset * 100L) / total).toInt(), lastPct)
+                }
+                while (offset < total) {
+                    val end = min(offset + step - 1L, total - 1L)
+                    val (conn, _) = openFollowingRedirects(
+                        targetUrl = stream.url,
+                        userAgent = stream.userAgent,
+                        rangeHeader = "bytes=$offset-$end",
+                        connectTimeoutMs = 12_000,
+                        readTimeoutMs = 25_000,
+                    )
+                    try {
+                        val code = conn.responseCode
+                        if (code == 200) {
+                            // Server ignored Range header and sent full body from byte 0
+                            conn.disconnect()
+                            return@runCatching "Server ignored range"
+                        }
+                        if (code != 206) return@runCatching "HTTP $code"
+                        conn.inputStream.use { input ->
+                            val buf = ByteArray(16 * 1024)
+                            var chunkRead = 0L
+                            val expected = end - offset + 1L
+                            while (chunkRead < expected) {
+                                val toRead = min(buf.size.toLong(), expected - chunkRead).toInt()
+                                val n = input.read(buf, 0, toRead)
+                                if (n <= 0) break
+                                output.write(buf, 0, n)
+                                chunkRead += n
+                                offset += n
+                            }
+                            if (chunkRead == 0L) return@runCatching "Empty chunk"
+                        }
+                        reportDownloadProgress(trackId, ((offset * 100L) / total).toInt(), lastPct)
+                    } finally {
+                        conn.disconnect()
+                    }
+                }
+            }
+            if (tmp.length() <= 16_384L) "File too small" else null
+        }.getOrElse { it.message ?: it.javaClass.simpleName }
+    }
+
     fun downloadTrack(ctx: Context, track: YtTrack) {
-        if (track.localUri.isNotBlank() || downloadingIds.containsKey(track.id) || isDownloaded(ctx, track.id)) return
+        if (track.localUri.isNotBlank() || downloadingIds.containsKey(track.id)) return
+        if (isDownloaded(ctx, track.id)) {
+            if (downloads.none { it.id == track.id }) {
+                downloads.add(0, track)
+                sp(ctx).edit().putString(KEY_DOWNLOADS, encodeTrackArray(downloads).toString()).apply()
+            }
+            syncDownloadsPlaylist(ctx)
+            statusText = "IN DOWNLOADS"
+            return
+        }
         downloadingIds[track.id] = 1
         statusText = "DL ${track.title.take(12).uppercase()}"
         scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                val stream = resolveAudioStream(track.id) ?: return@withContext false
+            val failReason = withContext(Dispatchers.IO) {
+                val stream = resolveAudioStream(track.id)
+                    ?: return@withContext lastStreamFailReason.ifBlank { "Stream unavailable" }
                 val target = localFile(ctx, track.id)
                 val tmp = File(downloadsDir(ctx), "${track.id}.part")
-                runCatching {
-                    if (stream.supportsRange && stream.contentLength > 0L) {
-                        val total = stream.contentLength
-                        val step = 524_288L
-                        var offset = 0L
-                        FileOutputStream(tmp).use { output ->
-                            val first = stream.initialChunk0
-                            if (first != null && first.isNotEmpty()) {
-                                output.write(first)
-                                offset = first.size.toLong()
-                                val pct = ((offset * 100L) / total).toInt().coerceIn(1, 99)
-                                launch(Dispatchers.Main) { downloadingIds[track.id] = pct }
-                            }
-                            while (offset < total) {
-                                val end = min(offset + step - 1L, total - 1L)
-                                val (conn, _) = openFollowingRedirects(
-                                    targetUrl = stream.url,
-                                    userAgent = stream.userAgent,
-                                    rangeHeader = "bytes=$offset-$end",
-                                    connectTimeoutMs = 10_000,
-                                    readTimeoutMs = 20_000,
-                                )
-                                try {
-                                    val code = conn.responseCode
-                                    if (code != 206 && code != 200) throw IllegalStateException("HTTP $code")
-                                    conn.inputStream.use { input ->
-                                        val buf = ByteArray(16 * 1024)
-                                        var chunkRead = 0L
-                                        val expected = end - offset + 1L
-                                        while (chunkRead < expected) {
-                                            val toRead = min(buf.size.toLong(), expected - chunkRead).toInt()
-                                            val n = input.read(buf, 0, toRead)
-                                            if (n <= 0) break
-                                            output.write(buf, 0, n)
-                                            chunkRead += n
-                                            offset += n
-                                        }
-                                        if (chunkRead == 0L) throw IllegalStateException("Empty chunk")
-                                    }
-                                    val pct = ((offset * 100L) / total).toInt().coerceIn(1, 99)
-                                    launch(Dispatchers.Main) { downloadingIds[track.id] = pct }
-                                } finally {
-                                    conn.disconnect()
-                                }
-                            }
-                        }
-                    } else {
-                        val (conn, _) = openFollowingRedirects(
-                            targetUrl = stream.url,
-                            userAgent = stream.userAgent,
-                            rangeHeader = null,
-                            connectTimeoutMs = 15_000,
-                            readTimeoutMs = 25_000,
-                        )
-                        try {
-                            val total = conn.contentLengthLong.coerceAtLeast(1L)
-                            var readTotal = 0L
-                            conn.inputStream.use { input ->
-                                FileOutputStream(tmp).use { output ->
-                                    val buf = ByteArray(16 * 1024)
-                                    while (true) {
-                                        val n = input.read(buf)
-                                        if (n <= 0) break
-                                        output.write(buf, 0, n)
-                                        readTotal += n
-                                        val pct = ((readTotal * 100L) / total).toInt().coerceIn(1, 99)
-                                        launch(Dispatchers.Main) { downloadingIds[track.id] = pct }
-                                    }
-                                }
-                            }
-                        } finally {
-                            conn.disconnect()
-                        }
+                val lastPct = intArrayOf(1)
+
+                // Attempt 1: ranged chunks if supported
+                var err = if (stream.supportsRange && stream.contentLength > 0L) {
+                    downloadRangedStream(track.id, stream, tmp, lastPct)
+                } else {
+                    "direct"
+                }
+
+                // Attempt 2: direct single-stream fallback on same URL
+                if (err != null) {
+                    lastPct[0] = 1
+                    err = downloadDirectStream(track.id, stream, tmp, lastPct)
+                }
+
+                // Attempt 3: re-resolve a fresh stream URL and retry direct download
+                if (err != null) {
+                    val fresh = resolveAudioStream(track.id)
+                    if (fresh != null) {
+                        lastPct[0] = 1
+                        err = downloadDirectStream(track.id, fresh, tmp, lastPct)
                     }
-                    if (tmp.length() > 16_384L) {
-                        if (target.exists()) target.delete()
-                        tmp.renameTo(target)
-                    } else {
-                        tmp.delete()
-                        false
-                    }
-                }.getOrElse {
-                    tmp.delete()
-                    false
+                }
+
+                if (err == null && commitDownloadFile(tmp, target)) {
+                    null
+                } else {
+                    runCatching { tmp.delete() }
+                    err ?: "Could not save file"
                 }
             }
             downloadingIds.remove(track.id)
-            if (ok) {
-                if (downloads.none { it.id == track.id }) downloads.add(0, track)
+            if (failReason == null) {
+                downloads.removeAll { it.id == track.id }
+                downloads.add(0, track)
                 sp(ctx).edit().putString(KEY_DOWNLOADS, encodeTrackArray(downloads).toString()).apply()
-                statusText = "SAVED OFFLINE"
+                syncDownloadsPlaylist(ctx)
+                statusText = "SAVED TO DOWNLOADS"
                 scanLocalAudio(ctx)
             } else {
                 statusText = "DL FAILED"
-                errorText = "Offline download failed for ${track.title}."
+                errorText = "Download failed for ${track.title}: $failReason"
             }
         }
     }
@@ -1708,6 +1827,7 @@ object YtMusicEngine {
         localFile(ctx, trackId).delete()
         downloads.removeAll { it.id == trackId }
         sp(ctx).edit().putString(KEY_DOWNLOADS, encodeTrackArray(downloads).toString()).apply()
+        syncDownloadsPlaylist(ctx)
         statusText = "DL REMOVED"
         scanLocalAudio(ctx)
     }
