@@ -1112,6 +1112,13 @@ private fun EchoNowPlayingSheet(
     var sleepSheetOpen by remember { mutableStateOf(false) }
     var moreMenuOpen by remember { mutableStateOf(false) }
     var forceInbuiltCover by remember { mutableStateOf(false) }
+    var seekBadge by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(seekBadge) {
+        if (seekBadge != null) {
+            kotlinx.coroutines.delay(750L)
+            seekBadge = null
+        }
+    }
 
     BackHandler(enabled = tapeMenuOpen || sleepSheetOpen || moreMenuOpen) {
         when {
@@ -1215,12 +1222,25 @@ private fun EchoNowPlayingSheet(
                         .aspectRatio(1f)
                         .clip(RoundedCornerShape(16.dp))
                         .background(Color(0xFF48484A))
-                        .combinedClickable(
-                            onClick = {
-                                if (track == null) onCollapse()
-                            },
-                            onLongClick = { tapeMenuOpen = true },
-                        ),
+                        .pointerInput(track?.id) {
+                            detectTapGestures(
+                                onTap = {
+                                    if (track == null) onCollapse()
+                                },
+                                onDoubleTap = { offset ->
+                                    if (track != null && YtMusicEngine.durationMs > 0L) {
+                                        if (offset.x < size.width / 2f) {
+                                            YtMusicEngine.skipBy(-10_000L)
+                                            seekBadge = "-10s"
+                                        } else {
+                                            YtMusicEngine.skipBy(10_000L)
+                                            seekBadge = "+10s"
+                                        }
+                                    }
+                                },
+                                onLongPress = { tapeMenuOpen = true },
+                            )
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (track == null || (track.localUri.isNotBlank() && isLowResOrMissing && !forceInbuiltCover && !isNovelTrack && YtMusicEngine.coverStyleIndex == 0)) {
@@ -1260,6 +1280,27 @@ private fun EchoNowPlayingSheet(
                             colorFilter = artFilter,
                             modifier = Modifier.fillMaxSize(),
                         )
+                    }
+                    val badge = seekBadge
+                    if (badge != null) {
+                        val isRewind = badge.startsWith("-")
+                        Box(
+                            modifier = Modifier
+                                .align(if (isRewind) Alignment.CenterStart else Alignment.CenterEnd)
+                                .padding(horizontal = 24.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xCC000000))
+                                .border(1.dp, Color(0x55FFFFFF), RoundedCornerShape(50))
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = badge,
+                                color = Color.White,
+                                fontFamily = LcdMono,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
             }
