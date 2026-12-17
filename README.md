@@ -1,63 +1,33 @@
 # QuestBlock
 
-**Screen time you earn.** Finish quests, collect coins, and spend them to open the apps you locked — now paired with the optional **SmarterPhone** minimal launcher and the built-in **Walkman YT Music** player.
+**Screen time you earn.** Finish quests, collect coins, and spend them to open the apps you locked.
 
-QuestBlock is an Android app (Kotlin, Jetpack Compose, Hilt, Room) that turns self-discipline into a small RPG. An accessibility service watches for locked apps and shows a lock screen until you pay coins or finish a quest. It works with any launcher, and also ships its own minimal launcher (**SmarterPhone** / Quest Home), an integrated **Walkman YT Music & audiobook player**, and a full Termux-style terminal theme.
-
-## Showcase
-
-### Core App, Launcher & Now Playing
-
-| QuestBlock Board | SmarterPhone Home | Walkman Player | Notification Controller |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/questblock-board.png" width="190"> | <img src="docs/screenshots/smarter-home.png" width="190"> | <img src="docs/screenshots/walkman-player.png" width="190"> | <img src="docs/screenshots/walkman-notif.png" width="190"> |
-| RPG Board, XP bar, daily quests & suggested study tasks | Minimalist Paper theme launcher with live Walkman widget & app grid | Adaptive Expressive player with novel art, seekbar & transport controls | Foreground `MediaSession` shade controller with embedded art & seekbar |
-
-### Walkman YT Music & Audiobook Player
-
-| Home & Quick Picks | Library | Up Next Queue | Sleep Timer | Options Menu |
-| :---: | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/walkman-home.png" width="155"> | <img src="docs/screenshots/walkman-library.png" width="155"> | <img src="docs/screenshots/walkman-queue.png" width="155"> | <img src="docs/screenshots/walkman-sleep-timer.png" width="155"> | <img src="docs/screenshots/walkman-options.png" width="155"> |
-| Mood pills, Jump back in & trending picks | Liked songs, queue access & custom playlists | Radio & mixed queue with live active indicator | `5m`–`2h` presets, End of Track & 10s fade-out | Lock as Home, speed, cover mode & settings |
+QuestBlock is an Android app (Kotlin, Jetpack Compose, Hilt, Room) that turns self-discipline into a small RPG. An accessibility service watches for locked apps and shows a lock screen until you pay coins or finish a quest. It works with **any** launcher, and also includes a full **Termux-style terminal theme** plus an optional built-in plugin module (**SmarterPhone** minimal launcher and **Walkman** YT Music & audiobook player).
 
 ![QuestBlock screens](docs/screenshots/app-core.png)
 
-## What it does
+<p align="center">
+  <img src="docs/screenshots/questblock-board.png" width="220" alt="QuestBlock Board">
+</p>
 
-### QuestBlock RPG & Focus
+## What it does
 
 | Area | Highlights |
 | --- | --- |
-| **Quests and rewards** | Six quest types (Daily, Weekly, One-time, Challenge, Routine with steps, Focus timer). Category, difficulty, priority, due dates, repeat on chosen days. XP and coins per quest, one-tap undo. |
-| **Locking and coins** | Lock apps, websites, Shorts and Reels. Hold to unlock, paid in coins per 5 minutes. Free opens for study apps, Focus quests, daily-limit apps and hours outside the lock schedule. Coin log names the reason for every earn and spend. |
-| **YouTube gate** | Study videos pass, fun videos cost coins, Shorts counter, study-first page for chapters you have not studied. |
-| **Focus** | Ring timer, per-session app list, background sound (Rain, Brown, Pink, White). Strict focus locks every app except the Focus tab. |
-| **School** | Attendance (school and coaching), homework tracker, chapter progress, marks feeder (MT 1 to MT 3), weekly review, mood check-in. |
-| **Player** | Level, XP, rank, hero profile, avatars, badges, Stats with a daily leaderboard, Hub with goals, rules and experiments. |
-| **Shop and inventory** | Power-ups, prizes, badges, frames and 30+ themes bought with coins. Make your own rewards with Gift for me. |
-| **Reliability** | Keep-alive service and watchdog, per-brand autostart shortcuts, battery exemption guide, Self test, Debug log. |
-| **Tools** | Encrypted backup and safe restore, home-screen widget, SmarterPhone / Quest Home launcher, Ideas page (write the next update and copy it into a chat), Flags page, Version info. |
-
-### SmarterPhone Launcher & Walkman YT Music
-
-| Feature | Details |
-| --- | --- |
-| **SmarterPhone Home** | Minimalist Paper/OLED-adaptive launcher with live Calcutta clock, coin balance, longest break counter, daily quest checklist, and **Walkman** pinned as the first app tile. |
-| **Live Now Playing Widget** | Replaces the home Quote widget while audio is playing with live track title, `d/h/m` progress, and `[PREV] [PAUSE] [NEXT]` controls. |
-| **Chunked Streaming Engine** | Custom `ChunkedHttpMediaDataSource` fetching 256 KB ranged chunks with RAM `LruCache`, background prefetch, redirect-safe User-Agent forwarding, 20s watchdog, and automatic direct-URL fallback. |
-| **YT Music Radio Queue** | Pulls real InnerTube `/youtubei/v1/next` recommendations (`RDAMVM$videoId`), plus `Radio +` expansion, source labels in **Up Next**, and an `autoRadioEnabled` toggle in Settings. |
-| **Background Media Controller** | `WalkmanPlaybackService` (`mediaPlayback` foreground service) with `AudioFocusRequest`, persistent notification when paused, embedded local art extraction, and stale-artwork protection. |
-| **Adaptive Themes** | Supports `AUTO`, `OLED`, and `PAPER` modes across Browse, Library, Queue, Mini-Player, and the Expressive Player sheet (`LocalWalkmanPalette`). |
-| **Gestures & Controls** | Double-tap left/right on the album banner for `-10s` / `+10s` seeking with fading pill indicator, swipe down on the top pill bar to collapse to Browse, and tap-leak protection on the floating bottom dock. |
-| **Audiobook & Novel Support** | Persistent per-track playback resume across app updates/restarts, `d:hh:mm:ss` timestamps, and universal dark-fantasy AI novel cover (`walkman_cover_novel.jpg`) for audiobooks and playlists containing `"novel"`. |
-| **Sleep Timer Lock** | Dedicated Sleep Timer sheet (`5m`–`2h`, Stop at End of Track, 10s Gentle Fade Out) with `pausedBySleepTimer` lock so playback only resumes when explicitly restarted inside Walkman. |
-| **Offline & Caching** | Ranged 512 KB offline audio downloads, persistent feed/mood/local library caches, disk artwork cache (`cacheDir/ytm_art_cache/`), and automatic `onTrimMemory()` cleanup. |
+| **Quests and rewards** | Six quest types: Daily, Weekly, One-time, Challenge, Routine (with steps), and Focus (a timed session). Each has its own form, category (Study, Work, Health, Personal, or Custom), difficulty, priority, optional notes, due dates, and repeat days. Finishing a quest gives XP and coins with one-tap undo. |
+| **Locking and coins** | Lock any app, website, or Shorts/Reels. Hold to unlock, paid in coins per 5 minutes. Free opens for study apps, Focus quests, daily-limit apps, and hours outside lock schedules. Loosening fun rules waits until midnight. Coin log names the reason for every earn and spend, plus a Usage page and unlock-timers view. |
+| **YouTube gate** | Study videos pass, fun videos cost coins, with a Shorts counter and a study-first page for chapters you have not studied yet. |
+| **Focus** | Ring timer, per-session allowed app list, and background sound (Off, Rain, Brown, Pink, or White noise). Strict focus locks every app except the Focus tab and shows upcoming homework due soon. |
+| **School** | Attendance for school (once a day) and coaching (two classes a day) with coins; Homework tracker with subject chips, per-subject board, due-soon list, estimates, and weekly report; Chapters progress with one-time coin rewards; Marks feeder (MT 1, Quarterly, MT 2, Half-yearly, MT 3); Weekly review and Mood check-in. |
+| **Player and Shop** | Level, XP, rank, hero profile, line-style avatars, badges, achievements, Stats with a daily leaderboard, Hub (goals, rules, experiments, sites), and Shop/Inventory with power-ups, prizes, frames, badges, and 30+ themes bought with coins (plus Gift for me). |
+| **Reliability** | Keep-alive service and watchdog, per-brand autostart shortcuts, battery exemption guide, Self test, and Debug log. |
+| **Tools** | Encrypted backup and safe restore, home-screen widget, Ideas page (write the next update and copy it into a chat), Flags page, Version info, and About me. |
 
 The full in-app feature list is in `data/AppFeatures.kt` (About me > Why I built QuestBlock).
 
 ## Themes
 
-Themes recolour the whole app. The newer style themes also change shapes, fonts, borders, the Focus ring, the XP bar, level-up, the lock screen and the quest-done pop. Each theme has a switch and a try-it page under Flags.
+Themes recolour the whole app. The nine style themes also change shapes, fonts, borders, the Focus ring, the XP bar, level-up, the lock screen, and the quest-done pop. Each theme has a switch and a try-it page under Flags.
 
 ![Featured themes](docs/screenshots/themes-hero.png)
 
@@ -90,7 +60,26 @@ Mono is the third minimal theme.
 
 ![All themes](docs/screenshots/themes-all.png)
 
-Also in the shop: Sky Paper, Lilac Paper, Mono and Ninja Scroll. Two app themes are free: **Quest Phone** (the normal pages) and **Termux** (the whole app as one terminal).
+Also in the shop: Sky Paper, Lilac Paper, Mono, and Ninja Scroll. Two app shells are free: **Quest Phone** (standard pages) and **Termux** (the whole app as one terminal). Plus claymorphism, grayscale mode, SVG icons, and custom gallery backgrounds.
+
+## Optional Plugin: SmarterPhone Launcher & Walkman
+
+You can use QuestBlock with any Android launcher. If you want an all-in-one distraction-free setup, QuestBlock also bundles an optional **SmarterPhone** minimal launcher and **Walkman** (a built-in YT Music & local audiobook player).
+
+| SmarterPhone Home | Walkman Player | Walkman Home | Up Next Queue |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/smarter-home.png" width="180"> | <img src="docs/screenshots/walkman-player.png" width="180"> | <img src="docs/screenshots/walkman-home.png" width="180"> | <img src="docs/screenshots/walkman-queue.png" width="180"> |
+| Clock, coins, daily quests & live Walkman widget | Adaptive player with seekbar & transport controls | Mood pills, Jump back in & trending picks | Radio & mixed queue with live indicator |
+
+| Library | Sleep Timer | Options Menu | Notification Shade |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/walkman-library.png" width="180"> | <img src="docs/screenshots/walkman-sleep-timer.png" width="180"> | <img src="docs/screenshots/walkman-options.png" width="180"> | <img src="docs/screenshots/walkman-notif.png" width="180"> |
+| Liked songs & custom playlists | `5m`–`2h` presets, End of Track & 10s fade-out | Lock as Home, speed, cover mode & settings | Foreground `MediaSession` controller |
+
+- **SmarterPhone Home**: Paper/OLED-adaptive launcher with live clock, coin balance, longest break counter, daily quests, and a live `WALKMAN · NOW PLAYING` widget with `[PREV] [PAUSE] [NEXT]` controls (Walkman pinned first).
+- **Walkman Streaming & Radio**: Custom 256 KB chunked `MediaDataSource` with RAM `LruCache`, InnerTube `/youtubei/v1/next` YT Music Radio queue (`Radio +` and `autoRadioEnabled`), cookie auth support, 512 KB ranged offline downloads, and persistent feed/art caches with `onTrimMemory()` cleanup.
+- **Background Playback & Gestures**: `WalkmanPlaybackService` foreground media controller with `AudioFocusRequest`, persistent pause notification, embedded art extraction, double-tap `±10s` seek on the album cover, swipe-down collapse to Browse, and adaptive `AUTO` / `OLED` / `PAPER` palettes.
+- **Audiobook & Sleep Timer Support**: Persistent per-track resume across app updates/restarts, `d:hh:mm:ss` timestamps, dark-fantasy novel cover for audiobooks and `"novel"` playlists, and Sleep Timer lock (`pausedBySleepTimer`) so playback only resumes when restarted inside Walkman.
 
 ## First-time setup from Termux
 
@@ -108,7 +97,7 @@ bash termux/setup.sh            # optional arg: repo name (default: questblock)
 bash termux/release.sh "message"
 ```
 
-Commits, pushes, waits for the GitHub Actions build and downloads the signed APK. If the build fails, the compile errors are printed and saved to `~/build_errors.txt` so you can paste them back.
+Commits, pushes, waits for the GitHub Actions build, and downloads the signed APK. If the build fails, the compile errors are printed and saved to `~/build_errors.txt` so you can paste them back.
 
 Full-zip update (the command the Ideas page generates):
 
@@ -118,10 +107,10 @@ cd ~ && unzip -oq ~/storage/downloads/QuestBlock_vN.zip -d ~/qbN && cp -r ~/qbN/
 
 ## On the phone
 
-1. Install the APK, open QuestBlock and follow onboarding.
+1. Install the APK, open QuestBlock, and follow onboarding.
 2. Enable the accessibility service. If it is greyed out (Android 13+ sideload): App info > More > **Allow restricted settings**.
-3. Grant overlay, usage access, notifications, audio storage (for local Walkman files) and the battery exemption. Device Admin is optional.
-4. In the Vault, toggle the apps to lock. Tap the tune icon to set a per-app price, daily limit or lock hours.
+3. Grant overlay, usage access, notifications, and the battery exemption. Grant audio storage only if you use local files in Walkman. Device Admin is optional.
+4. In the Vault, toggle the apps to lock. Tap the tune icon to set a per-app price, daily limit, or lock hours.
 5. Turn on Strict mode to get bounced out of Settings pages that show QuestBlock.
 6. Open Settings > Reliability and follow the autostart shortcuts for your phone brand.
 
@@ -131,45 +120,36 @@ cd ~ && unzip -oq ~/storage/downloads/QuestBlock_vN.zip -d ~/qbN && cp -r ~/qbN/
 | --- | --- |
 | Accessibility service | Detecting a locked app coming to the foreground and showing the lock screen |
 | Draw over other apps | Lock screen and unlock timer overlay |
-| Usage access | Screen-time numbers, daily limits and the Usage page |
+| Usage access | Screen-time numbers, daily limits, and the Usage page |
 | Notification access | Detecting which music app is playing (Music log and focus sound) |
 | Notifications, foreground service | Unlock countdown, quest reminders, keep-alive |
-| `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Background Walkman audio playback and persistent notification controls |
-| `READ_MEDIA_AUDIO` / `READ_EXTERNAL_STORAGE` | Scanning local music and audiobook files inside Walkman |
 | Battery optimisation exemption, boot completed | Keeping the blocker alive after a restart |
 | Device Admin (optional) | Harder to uninstall during Strict mode |
-| Internet | YouTube gate metadata and Walkman YT Music streaming/radio |
+| Internet | Fetching YouTube video info for the YouTube gate (and optional Walkman streaming) |
+| `FOREGROUND_SERVICE_MEDIA_PLAYBACK` (plugin) | Background Walkman audio playback and media notification |
+| `READ_MEDIA_AUDIO` / `READ_EXTERNAL_STORAGE` (plugin) | Scanning local music and audiobook files inside Walkman |
 
 ## Project layout
 
 ```
 app/
   build.gradle.kts        SDK 26-35, Compose, Hilt, Room, R8 minify enabled
-  proguard-rules.pro      Keep rules for Room, Walkman services, MediaSession & models
+  proguard-rules.pro      Keep rules for Room, services, MediaSession & models
 app/src/main/java/com/krishna/questblock/
-  data/
-    YtMusicEngine.kt      InnerTube search/radio, chunked DataSource, cache & persistence
-    ...                   Room database, repositories, Prefs, shop catalog, flags, YouTube gate
+  data/                   Room DB, repositories, Prefs, shop catalog, flags, YouTube gate, YtMusicEngine.kt
   engine/                 Progression, XP and coin rules, insights, auto-verifier
-  service/
-    WalkmanMediaController.kt  Foreground MediaSession service, audio focus & notifications
-    ...                        Accessibility blocker, keep-alive service, widget, reminders
-  ui/
-    LauncherActivity.kt        SmarterPhone minimal launcher & Walkman home widget
-    WalkmanTheme.kt            Adaptive Walkman palette (AUTO / OLED / PAPER) & shared UI
-    WalkmanPlayerScreen.kt     Expressive player, Sleep Timer, Options & Tape modals
-    WalkmanSettingsView.kt     Cookie auth, radio toggle, cache controls & preferences
-    WalkmanYtMusicScreen.kt    Home, Search, Library, Local, Queue & floating tab dock
-    ...                        Compose screens, themes (Theme*.kt, ThemeFx*.kt), Termux UI
+  service/                Accessibility blocker, keep-alive service, widget, reminders, WalkmanMediaController.kt
+  ui/                     QuestBlock Compose screens, themes (Theme*.kt, ThemeFx*.kt), Termux UI
+                          Optional plugin: LauncherActivity.kt, Walkman{Theme,PlayerScreen,SettingsView,YtMusicScreen}.kt
   util/                   Backup, haptics, sounds, autostart, debug log
   di/                     Hilt module
 app/src/main/res/drawable-nodpi/
-  walkman_cover_*.jpg     Bundled fallback covers (novel, cassette, vinyl, rain, headphones)
+  walkman_cover_*.jpg     Fallback covers for Walkman (novel, cassette, vinyl, rain, headphones)
 termux/                   setup.sh and release.sh
 docs/                     README images (screenshots, themes) and the early changelog
 ```
 
-Database version 9 (migrates without wiping data). `minSdk 26`, `targetSdk 35`, `compileSdk 35`. Zero extra Gradle dependencies added for SmarterPhone or Walkman.
+Database version 9 (migrates without wiping data). `minSdk 26`, `targetSdk 35`, `compileSdk 35`. Zero extra Gradle dependencies added for the SmarterPhone/Walkman plugin.
 
 ## Notes
 

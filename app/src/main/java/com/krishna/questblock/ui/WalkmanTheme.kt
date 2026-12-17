@@ -260,6 +260,7 @@ internal fun formatPlayerClock(ms: Long): String {
 }
 
 
+@Composable
 internal fun EchoFloatingTabBar(
     activeTab: EchoTab,
     onSelect: (EchoTab) -> Unit,
