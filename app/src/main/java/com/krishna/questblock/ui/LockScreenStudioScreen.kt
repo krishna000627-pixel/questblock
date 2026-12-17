@@ -354,40 +354,76 @@ fun DrawScope.drawLockScreenArtCompose(artId: String, ink: Color) {
 
 fun applyLockScreenWallpaper(ctx: Context, artId: String, colors: SmarterLcdColors): Boolean {
     return runCatching {
-        val w = 1080
-        val h = 2400
+        val wmSys = ctx.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
+        val realBounds = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && wmSys != null) {
+            wmSys.currentWindowMetrics.bounds
+        } else null
+        val dm = ctx.resources.displayMetrics
+        val w = (realBounds?.width() ?: dm.widthPixels).coerceAtLeast(720)
+        val h = (realBounds?.height() ?: dm.heightPixels).coerceAtLeast(1280)
+
+        val bgArgb = colors.bg.toArgb()
+        val inkArgb = colors.ink.toArgb()
         val lockBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val lc = android.graphics.Canvas(lockBmp)
-        lc.drawColor(colors.bg.toArgb())
+        lc.drawColor(bgArgb)
 
         if (artId != "plain") {
-            val artBmp = build1BitBitmap(artId, colors.ink.toArgb())
-            if (artBmp != null) {
-                val targetW = (w * 0.78f).roundToInt()
-                val targetH = (targetW * (artBmp.height.toFloat() / artBmp.width.toFloat())).roundToInt()
+            val rows = LockScreenBitmaps.getRows(artId)
+            val srcW = LockScreenBitmaps.WIDTH
+            val srcH = LockScreenBitmaps.HEIGHT
+            if (rows != null) {
+                // Exact integer pixel scale so every 1-bit pixel is a razor-sharp square (no fractional jag/blur)
+                val maxW = (w * 0.80f).toInt()
+                val maxH = (h * 0.56f).toInt()
+                val scale = minOf(maxW / srcW, maxH / srcH).coerceAtLeast(1)
+                val targetW = srcW * scale
+                val targetH = srcH * scale
                 val left = (w - targetW) / 2
-                val top = ((h - targetH) / 2f).roundToInt()
+                val top = (h - targetH) / 2
+
                 val paint = Paint().apply {
-                    isFilterBitmap = false
+                    color = inkArgb
+                    style = Paint.Style.FILL
                     isAntiAlias = false
+                    isDither = false
+                    isFilterBitmap = false
                 }
-                lc.drawBitmap(
-                    artBmp,
-                    null,
-                    android.graphics.Rect(left, top, left + targetW, top + targetH),
-                    paint,
-                )
+                for (y in 0 until minOf(srcH, rows.size)) {
+                    val hex = rows[y]
+                    val py = top + y * scale
+                    var x = 0
+                    for (byteIdx in 0 until (srcW / 8)) {
+                        val pos = byteIdx * 2
+                        if (pos + 2 > hex.length) break
+                        val b = hex.substring(pos, pos + 2).toInt(16)
+                        for (bit in 0 until 8) {
+                            if ((b and (1 shl (7 - bit))) != 0) {
+                                val px = left + x * scale
+                                lc.drawRect(
+                                    px.toFloat(),
+                                    py.toFloat(),
+                                    (px + scale).toFloat(),
+                                    (py + scale).toFloat(),
+                                    paint,
+                                )
+                            }
+                            x++
+                        }
+                    }
+                }
             }
         }
 
-        // Also set clean borderless device home/system wallpaper so Android Material 3 picks up the LCD palette
+        // Also set clean borderless device home/system wallpaper at native screen size
         val sysBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val sc = android.graphics.Canvas(sysBmp)
-        sc.drawColor(colors.bg.toArgb())
+        sc.drawColor(bgArgb)
 
+        val crop = android.graphics.Rect(0, 0, w, h)
         val wm = WallpaperManager.getInstance(ctx)
-        wm.setBitmap(lockBmp, null, true, WallpaperManager.FLAG_LOCK)
-        wm.setBitmap(sysBmp, null, true, WallpaperManager.FLAG_SYSTEM)
+        wm.setBitmap(lockBmp, crop, true, WallpaperManager.FLAG_LOCK)
+        wm.setBitmap(sysBmp, crop, true, WallpaperManager.FLAG_SYSTEM)
         true
     }.getOrDefault(false)
 }
