@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.net.Uri
 import android.provider.MediaStore
@@ -29,6 +30,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStreamReader
@@ -101,6 +103,10 @@ object YtMusicEngine {
     private data class StreamResult(
         val url: String,
         val userAgent: String,
+        val contentLength: Long = -1L,
+        val initialChunk0: ByteArray? = null,
+        val supportsRange: Boolean = false,
+        val isHls: Boolean = false,
     )
 
     private data class InnerTubeClient(
@@ -133,6 +139,9 @@ object YtMusicEngine {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var player: MediaPlayer? = null
+    private var activeDataSource: ChunkedHttpMediaDataSource? = null
+    @Volatile
+    private var isPrepared: Boolean = false
     private var tickerJob: Job? = null
     private var playJob: Job? = null
     private var prepareTimeoutJob: Job? = null
@@ -353,10 +362,12 @@ object YtMusicEngine {
 
     fun setSpeed(speed: Float) {
         playbackSpeed = speed.coerceIn(0.5f, 2.5f)
-        runCatching {
-            val mp = player ?: return
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                mp.playbackParams = mp.playbackParams.setSpeed(playbackSpeed)
+        if (isPrepared) {
+            runCatching {
+                val mp = player ?: return
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                    mp.playbackParams = mp.playbackParams.setSpeed(playbackSpeed)
+                }
             }
         }
         statusText = "SPD ${playbackSpeed}X"
@@ -753,12 +764,28 @@ object YtMusicEngine {
 
     fun playFromList(ctx: Context, list: List<YtTrack>, index: Int) {
         if (index !in list.indices) return
+        val target = list[index]
+        if (currentTrack?.id == target.id && (isPlaying || isBuffering || (player != null && isPrepared))) {
+            queue.clear()
+            queue.addAll(list)
+            currentIndex = index
+            if (!isPlaying && !isBuffering && isPrepared) {
+                resumeOrPlay(ctx)
+            }
+            return
+        }
         queue.clear()
         queue.addAll(list)
         playAtIndex(ctx, index)
     }
 
     fun playTrack(ctx: Context, track: YtTrack) {
+        if (currentTrack?.id == track.id && (isPlaying || isBuffering || (player != null && isPrepared))) {
+            if (!isPlaying && !isBuffering && isPrepared) {
+                resumeOrPlay(ctx)
+            }
+            return
+        }
         val existing = queue.indexOfFirst { it.id == track.id }
         if (existing >= 0) playAtIndex(ctx, existing)
         else {
@@ -840,6 +867,7 @@ object YtMusicEngine {
                 isLocal = false,
                 isContentUri = false,
                 streamUa = stream.userAgent,
+                streamResult = stream,
             )
         }
     }
@@ -850,9 +878,27 @@ object YtMusicEngine {
         isLocal: Boolean,
         isContentUri: Boolean,
         streamUa: String = UA_ANDROID_VR,
+        streamResult: StreamResult? = null,
+        allowDirectFallback: Boolean = true,
     ) {
         releasePlayer()
+        val useChunkedSource = !isLocal &&
+            !isContentUri &&
+            streamResult != null &&
+            streamResult.supportsRange &&
+            !streamResult.isHls &&
+            streamResult.contentLength > 0L
         runCatching {
+            val chunkedDs = if (useChunkedSource) {
+                ChunkedHttpMediaDataSource(
+                    initialUrl = streamResult!!.url,
+                    userAgent = streamResult.userAgent,
+                    knownSize = streamResult.contentLength,
+                    initialChunk0 = streamResult.initialChunk0,
+                )
+            } else null
+            activeDataSource = chunkedDs
+
             val mp = MediaPlayer().apply {
                 setAudioAttributes(
                     AudioAttributes.Builder()
@@ -862,14 +908,18 @@ object YtMusicEngine {
                 )
                 if (isContentUri) {
                     setDataSource(ctx, Uri.parse(source))
+                } else if (chunkedDs != null) {
+                    setDataSource(chunkedDs)
                 } else if (!isLocal && (source.startsWith("http://") || source.startsWith("https://"))) {
                     setDataSource(ctx, Uri.parse(source), mapOf("User-Agent" to streamUa, "Accept" to "*/*"))
                 } else {
                     setDataSource(source)
                 }
                 setOnPreparedListener { readyMp ->
+                    if (player !== readyMp) return@setOnPreparedListener
                     prepareTimeoutJob?.cancel()
                     prepareTimeoutJob = null
+                    isPrepared = true
                     isBuffering = false
                     durationMs = max(readyMp.duration.toLong(), durationMs)
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && playbackSpeed != 1.0f) {
@@ -884,7 +934,8 @@ object YtMusicEngine {
                     startTicker()
                     WalkmanMediaController.update(ctx, currentTrack?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { artCache.get(it) })
                 }
-                setOnCompletionListener {
+                setOnCompletionListener { doneMp ->
+                    if (player !== doneMp || !isPrepared) return@setOnCompletionListener
                     if (sleepEndOfTrack) {
                         sleepEndOfTrack = false
                         this@YtMusicEngine.isPlaying = false
@@ -892,18 +943,36 @@ object YtMusicEngine {
                         WalkmanMediaController.update(ctx)
                     } else if (repeatMode == RepeatMode.ONE) {
                         this@YtMusicEngine.seekTo(0L, ctx)
-                        start()
+                        runCatching { doneMp.start() }
                     } else {
                         next(ctx)
                     }
                 }
-                setOnErrorListener { _, what, extra ->
+                setOnErrorListener { errMp, what, extra ->
+                    if (player !== errMp) return@setOnErrorListener true
+                    isPrepared = false
                     prepareTimeoutJob?.cancel()
                     prepareTimeoutJob = null
+                    if (chunkedDs != null && allowDirectFallback) {
+                        statusText = "RETRYING..."
+                        scope.launch {
+                            startMediaPlayer(
+                                ctx = ctx,
+                                source = source,
+                                isLocal = false,
+                                isContentUri = false,
+                                streamUa = streamUa,
+                                streamResult = null,
+                                allowDirectFallback = false,
+                            )
+                        }
+                        return@setOnErrorListener true
+                    }
+                    releasePlayer()
                     isBuffering = false
                     this@YtMusicEngine.isPlaying = false
                     statusText = "AUDIO ERROR"
-                    errorText = "Playback failed (code $what/$extra)."
+                    errorText = "Playback failed (code $what/$extra). Tap PLAY to retry."
                     WalkmanMediaController.update(ctx)
                     true
                 }
@@ -913,7 +982,7 @@ object YtMusicEngine {
             if (!isLocal) {
                 prepareTimeoutJob?.cancel()
                 prepareTimeoutJob = scope.launch {
-                    delay(12_000L)
+                    delay(20_000L)
                     if (player === mp && isBuffering && !isPlaying) {
                         releasePlayer()
                         isBuffering = false
@@ -936,7 +1005,7 @@ object YtMusicEngine {
         tickerJob = scope.launch {
             while (isActive) {
                 val mp = player
-                if (mp != null && isPlaying) {
+                if (mp != null && isPrepared && isPlaying) {
                     runCatching {
                         positionMs = mp.currentPosition.toLong()
                         if (mp.duration > 0) durationMs = mp.duration.toLong()
@@ -949,8 +1018,9 @@ object YtMusicEngine {
 
     fun togglePlayPause(ctx: Context) {
         appContext = ctx.applicationContext
+        if (isBuffering) return
         val mp = player
-        if (mp == null) {
+        if (mp == null || !isPrepared) {
             if (currentTrack != null && currentIndex in queue.indices) playAtIndex(ctx, currentIndex)
             else if (localTracks.isNotEmpty()) playFromList(ctx, localTracks.toList(), 0)
             else if (searchResults.isNotEmpty()) playFromList(ctx, searchResults.toList(), 0)
@@ -977,6 +1047,7 @@ object YtMusicEngine {
     fun pause(ctx: Context) {
         appContext = ctx.applicationContext
         val mp = player ?: return
+        if (!isPrepared) return
         runCatching {
             if (mp.isPlaying) {
                 mp.pause()
@@ -989,8 +1060,9 @@ object YtMusicEngine {
 
     fun resumeOrPlay(ctx: Context) {
         appContext = ctx.applicationContext
+        if (isBuffering) return
         val mp = player
-        if (mp == null) {
+        if (mp == null || !isPrepared) {
             togglePlayPause(ctx)
             return
         }
@@ -1018,6 +1090,7 @@ object YtMusicEngine {
 
     fun seekTo(ms: Long, ctx: Context? = appContext) {
         val mp = player ?: return
+        if (!isPrepared) return
         val clamped = ms.coerceIn(0L, max(durationMs, 1L))
         runCatching {
             mp.seekTo(clamped.toInt())
@@ -1067,28 +1140,79 @@ object YtMusicEngine {
                 val target = localFile(ctx, track.id)
                 val tmp = File(downloadsDir(ctx), "${track.id}.part")
                 runCatching {
-                    val conn = (URL(stream.url).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 15_000
-                        readTimeout = 25_000
-                        setRequestProperty("User-Agent", stream.userAgent)
-                    }
-                    conn.connect()
-                    val total = conn.contentLengthLong.coerceAtLeast(1L)
-                    var readTotal = 0L
-                    conn.inputStream.use { input ->
+                    if (stream.supportsRange && stream.contentLength > 0L) {
+                        val total = stream.contentLength
+                        val step = 524_288L
+                        var offset = 0L
                         FileOutputStream(tmp).use { output ->
-                            val buf = ByteArray(16 * 1024)
-                            while (true) {
-                                val n = input.read(buf)
-                                if (n <= 0) break
-                                output.write(buf, 0, n)
-                                readTotal += n
-                                val pct = ((readTotal * 100L) / total).toInt().coerceIn(1, 99)
+                            val first = stream.initialChunk0
+                            if (first != null && first.isNotEmpty()) {
+                                output.write(first)
+                                offset = first.size.toLong()
+                                val pct = ((offset * 100L) / total).toInt().coerceIn(1, 99)
                                 launch(Dispatchers.Main) { downloadingIds[track.id] = pct }
                             }
+                            while (offset < total) {
+                                val end = min(offset + step - 1L, total - 1L)
+                                val (conn, _) = openFollowingRedirects(
+                                    targetUrl = stream.url,
+                                    userAgent = stream.userAgent,
+                                    rangeHeader = "bytes=$offset-$end",
+                                    connectTimeoutMs = 10_000,
+                                    readTimeoutMs = 20_000,
+                                )
+                                try {
+                                    val code = conn.responseCode
+                                    if (code != 206 && code != 200) throw IllegalStateException("HTTP $code")
+                                    conn.inputStream.use { input ->
+                                        val buf = ByteArray(16 * 1024)
+                                        var chunkRead = 0L
+                                        val expected = end - offset + 1L
+                                        while (chunkRead < expected) {
+                                            val toRead = min(buf.size.toLong(), expected - chunkRead).toInt()
+                                            val n = input.read(buf, 0, toRead)
+                                            if (n <= 0) break
+                                            output.write(buf, 0, n)
+                                            chunkRead += n
+                                            offset += n
+                                        }
+                                        if (chunkRead == 0L) throw IllegalStateException("Empty chunk")
+                                    }
+                                    val pct = ((offset * 100L) / total).toInt().coerceIn(1, 99)
+                                    launch(Dispatchers.Main) { downloadingIds[track.id] = pct }
+                                } finally {
+                                    conn.disconnect()
+                                }
+                            }
+                        }
+                    } else {
+                        val (conn, _) = openFollowingRedirects(
+                            targetUrl = stream.url,
+                            userAgent = stream.userAgent,
+                            rangeHeader = null,
+                            connectTimeoutMs = 15_000,
+                            readTimeoutMs = 25_000,
+                        )
+                        try {
+                            val total = conn.contentLengthLong.coerceAtLeast(1L)
+                            var readTotal = 0L
+                            conn.inputStream.use { input ->
+                                FileOutputStream(tmp).use { output ->
+                                    val buf = ByteArray(16 * 1024)
+                                    while (true) {
+                                        val n = input.read(buf)
+                                        if (n <= 0) break
+                                        output.write(buf, 0, n)
+                                        readTotal += n
+                                        val pct = ((readTotal * 100L) / total).toInt().coerceIn(1, 99)
+                                        launch(Dispatchers.Main) { downloadingIds[track.id] = pct }
+                                    }
+                                }
+                            }
+                        } finally {
+                            conn.disconnect()
                         }
                     }
-                    conn.disconnect()
                     if (tmp.length() > 16_384L) {
                         if (target.exists()) target.delete()
                         tmp.renameTo(target)
@@ -1142,15 +1266,24 @@ object YtMusicEngine {
     }
 
     fun releasePlayer() {
+        isPrepared = false
         prepareTimeoutJob?.cancel()
         prepareTimeoutJob = null
         tickerJob?.cancel()
         tickerJob = null
-        runCatching {
-            player?.stop()
-            player?.release()
-        }
+        val old = player
         player = null
+        runCatching {
+            old?.setOnPreparedListener(null)
+            old?.setOnErrorListener(null)
+            old?.setOnCompletionListener(null)
+        }
+        runCatching { activeDataSource?.close() }
+        activeDataSource = null
+        runCatching {
+            old?.reset()
+            old?.release()
+        }
         isPlaying = false
     }
 
@@ -1198,20 +1331,284 @@ object YtMusicEngine {
         return autoVisitorData
     }
 
-    private fun probeStreamPlayable(url: String, userAgent: String): Boolean = runCatching {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            instanceFollowRedirects = true
-            connectTimeout = 4_000
-            readTimeout = 4_000
-            setRequestProperty("User-Agent", userAgent)
-            setRequestProperty("Range", "bytes=0-1")
-            setRequestProperty("Accept", "*/*")
+    private const val STREAM_CHUNK_SIZE = 262_144
+
+    private fun extractClenFromUrl(url: String): Long {
+        val m = Regex("[?&]clen=(\d+)").find(url) ?: return -1L
+        return m.groupValues[1].toLongOrNull() ?: -1L
+    }
+
+    private fun parseTotalFromContentRange(header: String?): Long {
+        if (header.isNullOrBlank()) return -1L
+        val slash = header.lastIndexOf('/')
+        if (slash < 0 || slash + 1 >= header.length) return -1L
+        return header.substring(slash + 1).trim().toLongOrNull() ?: -1L
+    }
+
+    private fun openFollowingRedirects(
+        targetUrl: String,
+        userAgent: String,
+        rangeHeader: String?,
+        connectTimeoutMs: Int = 5_000,
+        readTimeoutMs: Int = 8_000,
+    ): Pair<HttpURLConnection, String> {
+        var currentUrl = targetUrl
+        for (hop in 0..5) {
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
+                setRequestProperty("User-Agent", userAgent)
+                setRequestProperty("Accept", "*/*")
+                if (!rangeHeader.isNullOrBlank()) {
+                    setRequestProperty("Range", rangeHeader)
+                }
+            }
+            val code = conn.responseCode
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (loc.isNullOrBlank()) {
+                    throw IllegalStateException("Redirect without Location")
+                }
+                currentUrl = URL(URL(currentUrl), loc).toString()
+                continue
+            }
+            return conn to currentUrl
         }
-        val code = conn.responseCode
-        conn.disconnect()
-        code in 200..299
-    }.getOrDefault(false)
+        throw IllegalStateException("Too many redirects")
+    }
+
+    private fun probeAndPrefetchChunk0(
+        url: String,
+        userAgent: String,
+        knownContentLength: Long = -1L,
+    ): StreamResult? = runCatching {
+        val rangeEnd = STREAM_CHUNK_SIZE - 1
+        val (conn, finalUrl) = openFollowingRedirects(
+            targetUrl = url,
+            userAgent = userAgent,
+            rangeHeader = "bytes=0-$rangeEnd",
+            connectTimeoutMs = 5_000,
+            readTimeoutMs = 8_000,
+        )
+        try {
+            val code = conn.responseCode
+            if (code != 200 && code != 206) return@runCatching null
+            val contentType = (conn.contentType ?: "").lowercase()
+            if (contentType.startsWith("text/")) return@runCatching null
+
+            val totalFromRange = parseTotalFromContentRange(conn.getHeaderField("Content-Range"))
+            val totalFromLength = if (code == 200) conn.contentLengthLong else -1L
+            val totalSize = when {
+                totalFromRange > 0L -> totalFromRange
+                knownContentLength > 0L -> knownContentLength
+                totalFromLength > 0L -> totalFromLength
+                else -> extractClenFromUrl(finalUrl)
+            }
+
+            val baos = ByteArrayOutputStream(min(STREAM_CHUNK_SIZE, 65_536))
+            val buf = ByteArray(16 * 1024)
+            conn.inputStream.use { input ->
+                var remaining = STREAM_CHUNK_SIZE
+                while (remaining > 0) {
+                    val n = input.read(buf, 0, min(buf.size, remaining))
+                    if (n <= 0) break
+                    baos.write(buf, 0, n)
+                    remaining -= n
+                }
+            }
+            val chunk0 = baos.toByteArray()
+            if (chunk0.size < 1024 && (totalSize <= 0L || totalSize >= 1024L)) {
+                return@runCatching null
+            }
+            val supportsRange = (code == 206) && totalSize > 0L
+            StreamResult(
+                url = finalUrl,
+                userAgent = userAgent,
+                contentLength = totalSize,
+                initialChunk0 = if (supportsRange) chunk0 else null,
+                supportsRange = supportsRange,
+                isHls = false,
+            )
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
+
+    private fun probeHlsPlayable(url: String, userAgent: String): StreamResult? = runCatching {
+        val (conn, finalUrl) = openFollowingRedirects(
+            targetUrl = url,
+            userAgent = userAgent,
+            rangeHeader = null,
+            connectTimeoutMs = 4_000,
+            readTimeoutMs = 5_000,
+        )
+        try {
+            if (conn.responseCode !in 200..299) return@runCatching null
+            StreamResult(
+                url = finalUrl,
+                userAgent = userAgent,
+                contentLength = -1L,
+                initialChunk0 = null,
+                supportsRange = false,
+                isHls = true,
+            )
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
+
+    private class ChunkedHttpMediaDataSource(
+        private val initialUrl: String,
+        private val userAgent: String,
+        knownSize: Long,
+        initialChunk0: ByteArray?,
+    ) : MediaDataSource() {
+        @Volatile
+        private var resolvedUrl: String = initialUrl
+
+        @Volatile
+        private var totalSize: Long = knownSize
+
+        @Volatile
+        private var closed: Boolean = false
+
+        @Volatile
+        private var activeConn: HttpURLConnection? = null
+
+        private val cacheLock = Any()
+        private val chunkCache = LruCache<Long, ByteArray>(24)
+        private val prefetching = mutableSetOf<Long>()
+        private val prefetchJobs = mutableListOf<Job>()
+
+        init {
+            if (initialChunk0 != null && initialChunk0.isNotEmpty()) {
+                synchronized(cacheLock) {
+                    chunkCache.put(0L, initialChunk0)
+                }
+                schedulePrefetch(1L)
+            }
+        }
+
+        override fun getSize(): Long = if (totalSize > 0L) totalSize else -1L
+
+        override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+            if (closed || position < 0L) return -1
+            if (size <= 0) return 0
+            val known = totalSize
+            if (known > 0L && position >= known) return -1
+
+            val chunkIndex = position / STREAM_CHUNK_SIZE
+            val inChunkOffset = (position % STREAM_CHUNK_SIZE).toInt()
+
+            var chunk = synchronized(cacheLock) { chunkCache.get(chunkIndex) }
+            if (chunk == null) {
+                chunk = fetchChunk(chunkIndex) ?: return -1
+                synchronized(cacheLock) {
+                    if (!closed) chunkCache.put(chunkIndex, chunk)
+                }
+            }
+            if (closed || inChunkOffset >= chunk.size) return -1
+
+            val toCopy = min(size, chunk.size - inChunkOffset)
+            System.arraycopy(chunk, inChunkOffset, buffer, offset, toCopy)
+            schedulePrefetch(chunkIndex + 1L)
+            return toCopy
+        }
+
+        private fun schedulePrefetch(nextIndex: Long) {
+            if (closed) return
+            val known = totalSize
+            if (known > 0L && nextIndex * STREAM_CHUNK_SIZE >= known) return
+            synchronized(cacheLock) {
+                if (closed || chunkCache.get(nextIndex) != null || !prefetching.add(nextIndex)) return
+            }
+            val job = scope.launch(Dispatchers.IO) {
+                try {
+                    val data = fetchChunk(nextIndex)
+                    if (data != null && !closed) {
+                        synchronized(cacheLock) {
+                            if (!closed) chunkCache.put(nextIndex, data)
+                        }
+                    }
+                } finally {
+                    synchronized(cacheLock) { prefetching.remove(nextIndex) }
+                }
+            }
+            synchronized(cacheLock) {
+                if (closed) job.cancel() else prefetchJobs.add(job)
+            }
+        }
+
+        private fun fetchChunk(chunkIndex: Long): ByteArray? {
+            if (closed) return null
+            val start = chunkIndex * STREAM_CHUNK_SIZE
+            val known = totalSize
+            if (known > 0L && start >= known) return null
+            val end = if (known > 0L) {
+                min(start + STREAM_CHUNK_SIZE - 1L, known - 1L)
+            } else {
+                start + STREAM_CHUNK_SIZE - 1L
+            }
+            val expectedLen = (end - start + 1L).toInt().coerceAtLeast(1)
+
+            for (attempt in 0..1) {
+                if (closed) return null
+                val urlToTry = if (attempt == 0) resolvedUrl else initialUrl
+                val data = runCatching {
+                    val (conn, finalUrl) = openFollowingRedirects(
+                        targetUrl = urlToTry,
+                        userAgent = userAgent,
+                        rangeHeader = "bytes=$start-$end",
+                        connectTimeoutMs = 6_000,
+                        readTimeoutMs = 10_000,
+                    )
+                    activeConn = conn
+                    try {
+                        val code = conn.responseCode
+                        if (code != 206 && !(code == 200 && start == 0L)) {
+                            return@runCatching null
+                        }
+                        resolvedUrl = finalUrl
+                        val parsedTotal = parseTotalFromContentRange(conn.getHeaderField("Content-Range"))
+                        if (parsedTotal > 0L) totalSize = parsedTotal
+
+                        val baos = ByteArrayOutputStream(expectedLen)
+                        val buf = ByteArray(16 * 1024)
+                        conn.inputStream.use { input ->
+                            var remaining = expectedLen
+                            while (remaining > 0 && !closed) {
+                                val n = input.read(buf, 0, min(buf.size, remaining))
+                                if (n <= 0) break
+                                baos.write(buf, 0, n)
+                                remaining -= n
+                            }
+                        }
+                        if (closed) null else baos.toByteArray().takeIf { it.isNotEmpty() }
+                    } finally {
+                        if (activeConn === conn) activeConn = null
+                        conn.disconnect()
+                    }
+                }.getOrNull()
+                if (data != null) return data
+            }
+            return null
+        }
+
+        override fun close() {
+            closed = true
+            runCatching { activeConn?.disconnect() }
+            activeConn = null
+            synchronized(cacheLock) {
+                prefetchJobs.forEach { it.cancel() }
+                prefetchJobs.clear()
+                prefetching.clear()
+                chunkCache.evictAll()
+            }
+        }
+    }
 
     private fun postInnerTube(
         endpoint: String,
@@ -1461,7 +1858,7 @@ object YtMusicEngine {
             }
 
             val streaming = json.optJSONObject("streamingData") ?: continue
-            val candidates = mutableListOf<Pair<Int, String>>()
+            val candidates = mutableListOf<Triple<Int, String, Long>>()
             val adaptive = streaming.optJSONArray("adaptiveFormats") ?: JSONArray()
             for (i in 0 until adaptive.length()) {
                 val f = adaptive.optJSONObject(i) ?: continue
@@ -1470,34 +1867,38 @@ object YtMusicEngine {
                 if (url.isBlank() || !mime.startsWith("audio/")) continue
                 if (mime.contains("ac-3") || mime.contains("ec-3") || mime.contains("dtse")) continue
                 val bitrate = f.optInt("bitrate", 0)
+                val clen = f.optString("contentLength").toLongOrNull() ?: extractClenFromUrl(url)
                 val bonus = when {
                     mime.contains("mp4a") || mime.contains("audio/mp4") -> 500_000
                     mime.contains("opus") || mime.contains("webm") -> 100_000
                     else -> 0
                 }
-                candidates.add((bitrate + bonus) to url)
+                candidates.add(Triple(bitrate + bonus, url, clen))
             }
             candidates.sortByDescending { it.first }
-            for ((_, candUrl) in candidates.take(2)) {
+            for ((_, candUrl, clen) in candidates.take(3)) {
                 onStage("VERIFY ($shortTag)...")
-                if (probeStreamPlayable(candUrl, c.userAgent)) {
-                    return StreamResult(candUrl, c.userAgent)
-                }
-                lastStreamFailReason = "$shortTag stream 403"
+                val verified = probeAndPrefetchChunk0(candUrl, c.userAgent, clen)
+                if (verified != null) return verified
+                lastStreamFailReason = "$shortTag stream rejected"
             }
 
             val formats = streaming.optJSONArray("formats") ?: JSONArray()
             for (i in 0 until formats.length()) {
                 val f = formats.optJSONObject(i) ?: continue
                 val url = f.optString("url")
-                if (url.isNotBlank() && probeStreamPlayable(url, c.userAgent)) {
-                    return StreamResult(url, c.userAgent)
-                }
+                if (url.isBlank()) continue
+                val clen = f.optString("contentLength").toLongOrNull() ?: extractClenFromUrl(url)
+                onStage("VERIFY ($shortTag)...")
+                val verified = probeAndPrefetchChunk0(url, c.userAgent, clen)
+                if (verified != null) return verified
             }
 
             val hls = streaming.optString("hlsManifestUrl")
-            if (hls.isNotBlank() && probeStreamPlayable(hls, c.userAgent)) {
-                return StreamResult(hls, c.userAgent)
+            if (hls.isNotBlank()) {
+                onStage("VERIFY ($shortTag HLS)...")
+                val verifiedHls = probeHlsPlayable(hls, c.userAgent)
+                if (verifiedHls != null) return verifiedHls
             }
         }
         return null

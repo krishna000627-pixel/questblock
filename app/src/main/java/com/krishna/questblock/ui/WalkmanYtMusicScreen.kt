@@ -155,7 +155,7 @@ fun WalkmanYtMusicScreen(
     }
 
     var tab by remember { mutableStateOf(EchoTab.HOME) }
-    var overlay by remember { mutableStateOf(EchoOverlay.NONE) }
+    var overlay by remember { mutableStateOf(if (SmarterPrefs.walkmanLockedAsPage) EchoOverlay.PLAYER else EchoOverlay.NONE) }
     var playlistPickerTrack by remember { mutableStateOf<YtTrack?>(null) }
 
     BackHandler(enabled = playlistPickerTrack != null || overlay != EchoOverlay.NONE || tab != EchoTab.HOME) {
@@ -314,13 +314,25 @@ private fun EchoHomeTab(
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
                         )
-                        Text(
-                            text = if (YtMusicEngine.isLoggedIn) YtMusicEngine.accountLabel else "Echo Walkman · India",
-                            color = EchoMuted,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (YtMusicEngine.isPlaying) EchoAccent else EchoMuted),
+                            )
+                            Text(
+                                text = if (YtMusicEngine.isLoggedIn) "WM-YT · ${YtMusicEngine.accountLabel}" else "WALKMAN WM-YT · INDIA",
+                                color = EchoMuted,
+                                fontFamily = LcdMono,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1039,25 +1051,41 @@ private fun EchoNowPlayingSheet(
                     onClick = onCollapse,
                 )
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "NOW PLAYING",
-                        color = EchoMuted,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.4.sp,
-                    )
-                    val sleepLabel = when {
-                        YtMusicEngine.sleepEndOfTrack -> " · Sleep: EOT"
-                        YtMusicEngine.sleepTimerRemainingSec > 0 -> " · Sleep %02d:%02d".format(
-                            YtMusicEngine.sleepTimerRemainingSec / 60,
-                            YtMusicEngine.sleepTimerRemainingSec % 60,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        YtMusicEngine.isPlaying -> EchoAccent
+                                        YtMusicEngine.isBuffering -> Color(0xFFFFB74D)
+                                        else -> EchoMuted
+                                    },
+                                ),
                         )
+                        Text(
+                            text = "WALKMAN · WM-YT",
+                            color = EchoMuted,
+                            fontFamily = LcdMono,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.6.sp,
+                        )
+                    }
+                    val sleepLabel = when {
+                        YtMusicEngine.sleepEndOfTrack -> " · SLEEP EOT"
+                        YtMusicEngine.sleepTimerRemainingSec > 0 -> " · SLEEP ${formatDurationHuman(YtMusicEngine.sleepTimerRemainingSec.toLong())}"
                         else -> ""
                     }
                     Text(
                         text = YtMusicEngine.statusText + sleepLabel,
                         color = EchoInk,
-                        fontSize = 12.sp,
+                        fontFamily = LcdMono,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1096,20 +1124,56 @@ private fun EchoNowPlayingSheet(
                     modifier = Modifier
                         .fillMaxWidth(0.92f)
                         .aspectRatio(1f)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(EchoGlassFill)
-                        .border(1.dp, EchoGlassBorder, RoundedCornerShape(28.dp))
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(Color(0xFF14141C))
+                        .border(1.5.dp, Color(0x44FFFFFF), RoundedCornerShape(26.dp))
                         .combinedClickable(
-                            onClick = {},
+                            onClick = {
+                                if (track == null) onCollapse()
+                            },
                             onLongClick = { tapeMenuOpen = true },
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (track == null) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Rounded.Album, contentDescription = null, tint = EchoMuted, modifier = Modifier.size(56.dp))
-                            Spacer(Modifier.height(8.dp))
-                            Text("No track selected", color = EchoMuted, fontSize = 14.sp)
+                        Image(
+                            painter = painterResource(id = coverRes),
+                            contentDescription = "Walkman Deck",
+                            contentScale = ContentScale.Crop,
+                            colorFilter = artFilter,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0x700A0A0F)),
+                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "WALKMAN DECK READY",
+                                color = EchoInk,
+                                fontFamily = LcdMono,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.6.sp,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(EchoAccent)
+                                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                            ) {
+                                Text(
+                                    text = "BROWSE TRACKS",
+                                    color = Color.White,
+                                    fontFamily = LcdMono,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     } else if (!useInbuilt && bmp != null) {
                         Image(
@@ -1213,8 +1277,15 @@ private fun EchoNowPlayingSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(formatMs(pos), color = EchoMuted, fontSize = 11.sp)
-                        Text(formatMs(dur), color = EchoMuted, fontSize = 11.sp)
+                        Text(formatMs(pos), color = EchoMuted, fontFamily = LcdMono, fontSize = 11.sp)
+                        Text(
+                            text = "STEREO · ${YtMusicEngine.playbackSpeed}X",
+                            color = EchoMuted.copy(alpha = 0.8f),
+                            fontFamily = LcdMono,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.sp,
+                        )
+                        Text(formatMs(dur), color = EchoMuted, fontFamily = LcdMono, fontSize = 11.sp)
                     }
                 }
 
@@ -2219,5 +2290,27 @@ private fun resolveInbuiltCoverRes(seedKey: String, styleIndex: Int): Int {
 
 private fun formatMs(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    return "%d:%02d".format(totalSec / 60L, totalSec % 60L)
+    val d = totalSec / 86_400L
+    val h = (totalSec % 86_400L) / 3_600L
+    val m = (totalSec % 3_600L) / 60L
+    val s = totalSec % 60L
+    return when {
+        d > 0L -> "${d}d ${h}h ${m}m"
+        h > 0L -> "%dh %02dm %02ds".format(h, m, s)
+        else -> "%d:%02d".format(m, s)
+    }
+}
+
+private fun formatDurationHuman(totalSec: Long): String {
+    val sec = totalSec.coerceAtLeast(0L)
+    val d = sec / 86_400L
+    val h = (sec % 86_400L) / 3_600L
+    val m = (sec % 3_600L) / 60L
+    val s = sec % 60L
+    return when {
+        d > 0L -> "${d}d ${h}h ${m}m"
+        h > 0L -> "${h}h ${m}m"
+        m > 0L -> "${m}m ${s}s"
+        else -> "${s}s"
+    }
 }

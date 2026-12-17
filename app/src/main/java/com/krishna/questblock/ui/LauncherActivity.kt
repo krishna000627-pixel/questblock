@@ -591,28 +591,129 @@ private fun SmarterHomeScreen(
                     SmarterPrefs.homeWidgets.forEachIndexed { idx, wid ->
                         when (wid) {
                             "quotes" -> {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { quoteOffset++ },
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Row(
+                                val playingTrack = YtMusicEngine.currentTrack
+                                val isMusicLive = playingTrack != null && (YtMusicEngine.isPlaying || YtMusicEngine.isBuffering)
+                                if (isMusicLive && playingTrack != null) {
+                                    Column(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
-                                        Text("DAILY QUOTE", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.2.sp)
-                                        Text("TAP", color = colors.muted, fontFamily = LcdMono, fontSize = 9.sp)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onOpenWalkman() },
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = if (YtMusicEngine.isBuffering) YtMusicEngine.statusText else "WALKMAN · NOW PLAYING",
+                                                color = colors.muted,
+                                                fontFamily = LcdMono,
+                                                fontSize = 10.sp,
+                                                letterSpacing = 1.1.sp,
+                                            )
+                                            Text(
+                                                text = "${formatTrackTimeShort(YtMusicEngine.positionMs)} / ${formatTrackTimeShort(YtMusicEngine.durationMs)}",
+                                                color = colors.muted,
+                                                fontFamily = LcdMono,
+                                                fontSize = 9.sp,
+                                            )
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onOpenWalkman() },
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = playingTrack.title,
+                                                color = colors.ink,
+                                                fontFamily = LcdMono,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = playingTrack.artist,
+                                                color = colors.muted,
+                                                fontFamily = LcdMono,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = "[PREV]",
+                                                color = colors.ink,
+                                                fontFamily = LcdMono,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .clickable { YtMusicEngine.prev(ctx) }
+                                                    .padding(vertical = 2.dp),
+                                            )
+                                            Text(
+                                                text = if (YtMusicEngine.isPlaying) "[PAUSE]" else "[PLAY]",
+                                                color = colors.ink,
+                                                fontFamily = LcdMono,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .clickable { YtMusicEngine.togglePlayPause(ctx) }
+                                                    .padding(vertical = 2.dp),
+                                            )
+                                            Text(
+                                                text = "[NEXT]",
+                                                color = colors.ink,
+                                                fontFamily = LcdMono,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier
+                                                    .clickable { YtMusicEngine.next(ctx) }
+                                                    .padding(vertical = 2.dp),
+                                            )
+                                            Spacer(Modifier.weight(1f))
+                                            Text(
+                                                text = "OPEN >",
+                                                color = colors.muted,
+                                                fontFamily = LcdMono,
+                                                fontSize = 9.sp,
+                                                modifier = Modifier
+                                                    .clickable { onOpenWalkman() }
+                                                    .padding(vertical = 2.dp),
+                                            )
+                                        }
                                     }
-                                    Text(
-                                        text = activeQuote,
-                                        color = colors.ink,
-                                        fontFamily = LcdMono,
-                                        fontSize = 12.sp,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                } else {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { quoteOffset++ },
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text("DAILY QUOTE", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.2.sp)
+                                            Text("TAP", color = colors.muted, fontFamily = LcdMono, fontSize = 9.sp)
+                                        }
+                                        Text(
+                                            text = activeQuote,
+                                            color = colors.ink,
+                                            fontFamily = LcdMono,
+                                            fontSize = 12.sp,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                             "calendar" -> {
@@ -1146,8 +1247,22 @@ private fun readLongestBreakMinutesToday(ctx: Context): Int {
 
 private fun formatMinShort(min: Int): String = when {
     min < 0 -> "-"
-    min < 60 -> "${min}m"
-    else -> "${min / 60}h ${min % 60}m"
+    min >= 1440 -> "${min / 1440}d ${(min % 1440) / 60}h ${min % 60}m"
+    min >= 60 -> "${min / 60}h ${min % 60}m"
+    else -> "${min}m"
+}
+
+private fun formatTrackTimeShort(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val d = totalSec / 86_400L
+    val h = (totalSec % 86_400L) / 3_600L
+    val m = (totalSec % 3_600L) / 60L
+    val s = totalSec % 60L
+    return when {
+        d > 0L -> "${d}d ${h}h ${m}m"
+        h > 0L -> "%dh %02dm".format(h, m)
+        else -> "%d:%02d".format(m, s)
+    }
 }
 
 private fun readTodayCalendarTitles(ctx: Context): List<String> {
