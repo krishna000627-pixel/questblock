@@ -7,8 +7,10 @@ import android.database.Cursor
 import android.os.BatteryManager
 import android.os.Bundle
 import android.provider.CalendarContract
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -290,6 +292,32 @@ private fun LauncherRoot(
     var dismissedMorning by remember { mutableStateOf(false) }
     var pendingCodeGateApp by remember { mutableStateOf<LaunchableApp?>(null) }
     var longPressApp by remember { mutableStateOf<LaunchableApp?>(null) }
+
+    BackHandler(enabled = true) {
+        when {
+            pendingCodeGateApp != null -> pendingCodeGateApp = null
+            longPressApp != null -> longPressApp = null
+            page is LauncherPage.Walkman || (page is LauncherPage.Home && Flags.get("walkman_ytm") && SmarterPrefs.walkmanLockedAsPage) -> {
+                if (SmarterPrefs.walkmanLockedAsPage) {
+                    Toast.makeText(ctx, "Walkman is locked. Turn LOCK off to exit.", Toast.LENGTH_SHORT).show()
+                } else {
+                    onNavigate(LauncherPage.Home)
+                }
+            }
+            page is LauncherPage.Game -> onNavigate(LauncherPage.Extras())
+            page is LauncherPage.LockScreens -> onNavigate(LauncherPage.Settings())
+            page is LauncherPage.Extras -> {
+                if (page.tool != null) onNavigate(LauncherPage.Extras(null))
+                else onNavigate(LauncherPage.Drawer)
+            }
+            page is LauncherPage.Settings -> {
+                if (page.sub != null) onNavigate(LauncherPage.Settings(null))
+                else onNavigate(LauncherPage.Home)
+            }
+            page is LauncherPage.Drawer -> onNavigate(LauncherPage.Home)
+            else -> Unit
+        }
+    }
 
     Box(
         modifier = Modifier

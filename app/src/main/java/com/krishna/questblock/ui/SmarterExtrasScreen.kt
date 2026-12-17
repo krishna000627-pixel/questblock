@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,6 +66,16 @@ fun SmarterExtrasScreen(
     SmarterPrefs.ensureLoaded(ctx)
     val colors = SmarterPrefs.resolveColors()
     var activeTool by remember(initialTool) { mutableStateOf(initialTool) }
+
+    BackHandler(enabled = activeTool != null) {
+        if (activeTool == "walkman" && SmarterPrefs.walkmanLockedAsPage) {
+            Toast.makeText(ctx, "Walkman is locked. Turn LOCK off to exit.", Toast.LENGTH_SHORT).show()
+        } else if (initialTool != null) {
+            onBack()
+        } else {
+            activeTool = null
+        }
+    }
 
     when (activeTool) {
         "walkman" -> WalkmanYtMusicScreen(colors = colors, onBack = { if (initialTool != null) onBack() else activeTool = null })

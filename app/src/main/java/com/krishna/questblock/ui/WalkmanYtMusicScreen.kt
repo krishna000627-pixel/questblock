@@ -13,6 +13,12 @@ import androidx.compose.foundation.border
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -41,6 +47,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,12 +61,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.painterResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.krishna.questblock.R
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -97,6 +107,14 @@ fun WalkmanYtMusicScreen(
 
     var page by remember { mutableStateOf(WalkmanPage.PLAYER) }
     var playlistPickerTrack by remember { mutableStateOf<YtTrack?>(null) }
+
+    BackHandler(enabled = playlistPickerTrack != null || page != WalkmanPage.PLAYER) {
+        if (playlistPickerTrack != null) {
+            playlistPickerTrack = null
+        } else {
+            page = WalkmanPage.PLAYER
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(colors.bg)) {
         when (page) {
@@ -169,6 +187,10 @@ private fun WalkmanPlayerPage(
     var artBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var tapeMenuOpen by remember { mutableStateOf(false) }
     var forceGenCover by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = tapeMenuOpen) {
+        tapeMenuOpen = false
+    }
 
     val track = YtMusicEngine.currentTrack
     LaunchedEffect(track?.thumbnailUrl, track?.id) {
@@ -266,18 +288,21 @@ private fun WalkmanPlayerPage(
         ) {
             val bmp = artBitmap
             val isLowResOrMissing = bmp == null || bmp.width < 220 || bmp.height < 220
-            val useGeneratedCover = forceGenCover || (YtMusicEngine.autoGenCover && isLowResOrMissing)
-            if (useGeneratedCover && track != null) {
-                ProceduralAlbumCover(
-                    seedKey = "${track.title}|${track.artist}",
-                    styleIndex = YtMusicEngine.coverStyleIndex,
-                    colors = colors,
-                    isPlaying = YtMusicEngine.isPlaying,
-                    vuTick = vuTick,
+            val useInbuiltCover = forceGenCover || (YtMusicEngine.autoGenCover && isLowResOrMissing)
+            val monoMatrix = remember { ColorMatrix().apply { setToSaturation(0f) } }
+            if (useInbuiltCover && track != null) {
+                val coverRes = resolveInbuiltCoverRes("${track.title}|${track.artist}", YtMusicEngine.coverStyleIndex)
+                Image(
+                    painter = painterResource(id = coverRes),
+                    contentDescription = track.title,
+                    contentScale = ContentScale.Crop,
+                    colorFilter = if (YtMusicEngine.lcdArtTint) ColorFilter.colorMatrix(monoMatrix) else null,
                     modifier = Modifier.fillMaxSize(),
                 )
+                if (YtMusicEngine.lcdArtTint) {
+                    Box(Modifier.fillMaxSize().background(colors.bg.copy(alpha = 0.34f)))
+                }
             } else if (bmp != null) {
-                val monoMatrix = remember { ColorMatrix().apply { setToSaturation(0f) } }
                 Image(
                     bitmap = bmp.asImageBitmap(),
                     contentDescription = track?.title ?: "Album art",
@@ -549,7 +574,7 @@ private fun WalkmanPlayerPage(
             track = track,
             colors = colors,
             forceGenCover = forceGenCover,
-            onToggleForceGen = { forceGenCover = !forceGenCover },
+            onSetForceGen = { forceGenCover = it },
             onAddToPlaylist = {
                 tapeMenuOpen = false
                 if (track != null) onAddToPlaylist(track)
@@ -661,12 +686,85 @@ private fun WalkmanLocalPage(
 ) {
     val ctx = LocalContext.current
     val mb = YtMusicEngine.downloadsTotalBytes(ctx) / (1024f * 1024f)
+    var hasStoragePerm by remember { mutableStateOf(YtMusicEngine.hasAudioStoragePermission(ctx)) }
+    var askedOnce by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) {
+                val nowGranted = YtMusicEngine.hasAudioStoragePermission(ctx)
+                if (nowGranted && !hasStoragePerm) {
+                    YtMusicEngine.scanLocalAudio(ctx)
+                }
+                hasStoragePerm = nowGranted
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    val storagePermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasStoragePerm = granted || YtMusicEngine.hasAudioStoragePermission(ctx)
+        if (hasStoragePerm) {
+            Toast.makeText(ctx, "Audio storage access granted", Toast.LENGTH_SHORT).show()
+            YtMusicEngine.scanLocalAudio(ctx)
+        } else {
+            Toast.makeText(ctx, "Storage permission needed to read local audio", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!hasStoragePerm && !askedOnce) {
+            askedOnce = true
+            storagePermLauncher.launch(YtMusicEngine.audioStoragePermission())
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().background(colors.bg).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         LcdBackHeader(title = "Local Storage", colors = colors, onBack = onBack)
+
+        if (!hasStoragePerm) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.5.dp, colors.ink)
+                    .background(colors.surface)
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "STORAGE PERMISSION REQUIRED",
+                    color = colors.ink,
+                    fontFamily = LcdMono,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "Allow audio storage access so Walkman can scan MP3, M4A, and WAV files on your device.",
+                    color = colors.muted,
+                    fontFamily = LcdMono,
+                    fontSize = 9.sp,
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WalkmanKey("ALLOW STORAGE", true, colors, Modifier.weight(1f).height(36.dp)) {
+                        storagePermLauncher.launch(YtMusicEngine.audioStoragePermission())
+                    }
+                    WalkmanKey("APP SETTINGS", false, colors, Modifier.weight(1f).height(36.dp)) {
+                        runCatching {
+                            ctx.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")),
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth().border(1.dp, colors.border).padding(horizontal = 10.dp, vertical = 8.dp),
@@ -678,7 +776,11 @@ private fun WalkmanLocalPage(
                 Text("Offline cache: %.1f MB · ytm_downloads/".format(mb), color = colors.muted, fontFamily = LcdMono, fontSize = 9.sp)
             }
             WalkmanNavKey(if (YtMusicEngine.isScanningLocal) "..." else "RESCAN", colors) {
-                YtMusicEngine.scanLocalAudio(ctx)
+                if (!YtMusicEngine.hasAudioStoragePermission(ctx)) {
+                    storagePermLauncher.launch(YtMusicEngine.audioStoragePermission())
+                } else {
+                    YtMusicEngine.scanLocalAudio(ctx)
+                }
             }
         }
 
@@ -722,6 +824,10 @@ private fun WalkmanPlaylistsPage(
     val ctx = LocalContext.current
     var newName by remember { mutableStateOf("") }
     var openPlaylistId by remember { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = openPlaylistId != null) {
+        openPlaylistId = null
+    }
 
     val activePlaylist = YtMusicEngine.playlists.firstOrNull { it.id == openPlaylistId }
 
@@ -894,6 +1000,22 @@ fun WalkmanSettingsView(
     LaunchedEffect(Unit) { YtMusicEngine.ensureLoaded(ctx) }
     var cookieDraft by remember { mutableStateOf("") }
     var showWebView by remember { mutableStateOf(false) }
+    var hasStoragePerm by remember { mutableStateOf(YtMusicEngine.hasAudioStoragePermission(ctx)) }
+    val storagePermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasStoragePerm = granted || YtMusicEngine.hasAudioStoragePermission(ctx)
+        if (hasStoragePerm) {
+            Toast.makeText(ctx, "Audio storage access granted", Toast.LENGTH_SHORT).show()
+            YtMusicEngine.scanLocalAudio(ctx)
+        } else {
+            Toast.makeText(ctx, "Storage permission denied", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    BackHandler(enabled = showWebView) {
+        showWebView = false
+    }
 
     if (showWebView) {
         Column(modifier = Modifier.fillMaxSize().background(colors.bg).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1005,9 +1127,14 @@ fun WalkmanSettingsView(
                 )
             }
             Spacer(Modifier.height(6.dp))
+            val accountDetails = buildList {
+                if (YtMusicEngine.accountLabel.isNotBlank()) add(YtMusicEngine.accountLabel)
+                if (YtMusicEngine.accountEmail.isNotBlank() && YtMusicEngine.accountEmail != YtMusicEngine.accountLabel) add(YtMusicEngine.accountEmail)
+                if (YtMusicEngine.visitorData.isNotBlank()) add("VISITOR ID SET")
+            }.joinToString(" · ")
             Text(
-                if (YtMusicEngine.isLoggedIn) "Active: ${YtMusicEngine.accountLabel} (${YtMusicEngine.rawCookiePreview})"
-                else "Paste InnerTube cookies containing SAPISID / __Secure-3PAPISID or sign in via WebView.",
+                if (YtMusicEngine.isLoggedIn) "Active: $accountDetails (${YtMusicEngine.rawCookiePreview})"
+                else "Paste Echo-Music export block (***INNERTUBE COOKIE*** =...) or raw cookies with SAPISID / __Secure-3PAPISID.",
                 color = colors.muted,
                 fontFamily = LcdMono,
                 fontSize = 9.sp,
@@ -1022,7 +1149,7 @@ fun WalkmanSettingsView(
                     .padding(8.dp),
             ) {
                 if (cookieDraft.isEmpty()) {
-                    Text("SAPISID=...; __Secure-3PAPISID=...;", color = colors.muted, fontFamily = LcdMono, fontSize = 9.sp)
+                    Text("***INNERTUBE COOKIE*** =... or SAPISID=...;", color = colors.muted, fontFamily = LcdMono, fontSize = 9.sp)
                 }
                 BasicTextField(
                     value = cookieDraft,
@@ -1057,12 +1184,40 @@ fun WalkmanSettingsView(
         LcdFrameBox(colors) {
             Text("LOCAL STORAGE & CACHE", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.2.sp)
             Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Audio Storage Permission", color = colors.ink, fontFamily = LcdMono, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (hasStoragePerm) "Allowed for local audio scan" else "Required to read device music",
+                        color = colors.muted,
+                        fontFamily = LcdMono,
+                        fontSize = 9.sp,
+                    )
+                }
+                LcdToggleBadge(
+                    if (hasStoragePerm) "DONE" else "ALLOW",
+                    hasStoragePerm,
+                    colors,
+                    {
+                        if (!hasStoragePerm) {
+                            storagePermLauncher.launch(YtMusicEngine.audioStoragePermission())
+                        }
+                    },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            LcdDottedDivider(colors)
+            Spacer(Modifier.height(8.dp))
             Text("${YtMusicEngine.localTracks.size} local tracks · Offline cache: %.1f MB".format(mb), color = colors.ink, fontFamily = LcdMono, fontSize = 11.sp)
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WalkmanKey("RESCAN LOCAL", false, colors, Modifier.weight(1f).height(36.dp)) {
-                    YtMusicEngine.scanLocalAudio(ctx)
-                    Toast.makeText(ctx, "Scanning device audio...", Toast.LENGTH_SHORT).show()
+                    if (!YtMusicEngine.hasAudioStoragePermission(ctx)) {
+                        storagePermLauncher.launch(YtMusicEngine.audioStoragePermission())
+                    } else {
+                        YtMusicEngine.scanLocalAudio(ctx)
+                        Toast.makeText(ctx, "Scanning device audio...", Toast.LENGTH_SHORT).show()
+                    }
                 }
                 WalkmanKey("CLEAR CACHE", false, colors, Modifier.weight(1f).height(36.dp)) {
                     YtMusicEngine.clearDownloadsCache(ctx)
@@ -1253,109 +1408,21 @@ private fun formatMs(ms: Long): String {
 }
 
 // =========================================================================
-// PROCEDURAL LCD ALBUM COVER GENERATOR (for missing or low-res artwork)
-// Deterministic, palette-matched, crisp high-res vector Canvas art
+// INBUILT MINIMALIST ALBUM COVERS (720x720 JPG drawables for missing/low-res art)
 // =========================================================================
-@Composable
-private fun ProceduralAlbumCover(
-    seedKey: String,
-    styleIndex: Int,
-    colors: SmarterLcdColors,
-    isPlaying: Boolean,
-    vuTick: Int,
-    modifier: Modifier = Modifier,
-) {
-    val hash = remember(seedKey) {
+private fun resolveInbuiltCoverRes(seedKey: String, styleIndex: Int): Int {
+    val resolved = if (styleIndex in 1..4) {
+        styleIndex
+    } else {
         var h = 17
         for (c in seedKey) h = h * 31 + c.code
-        abs(h)
+        (abs(h) % 4) + 1
     }
-    val resolvedStyle = if (styleIndex == 0) (hash % 5) + 1 else styleIndex
-    Canvas(modifier = modifier.background(colors.surface)) {
-        val w = size.width
-        val h = size.height
-        val cx = w / 2f
-        val cy = h / 2f
-        val ink = colors.ink
-        val muted = colors.muted
-
-        when (resolvedStyle) {
-            1 -> {
-                // CASSETTE TAPE
-                val cw = w * 0.72f
-                val ch = h * 0.44f
-                val left = cx - cw / 2f
-                val top = cy - ch / 2f
-                drawRect(colors.bg, Offset(left, top), Size(cw, ch))
-                drawRect(ink, Offset(left, top), Size(cw, ch), style = Stroke(3.dp.toPx()))
-                val rw = ch * 0.24f
-                drawCircle(ink, rw, Offset(cx - cw * 0.22f, cy - ch * 0.04f), style = Stroke(2.5.dp.toPx()))
-                drawCircle(ink, rw, Offset(cx + cw * 0.22f, cy - ch * 0.04f), style = Stroke(2.5.dp.toPx()))
-                drawCircle(ink, rw * 0.35f, Offset(cx - cw * 0.22f, cy - ch * 0.04f))
-                drawCircle(ink, rw * 0.35f, Offset(cx + cw * 0.22f, cy - ch * 0.04f))
-                // label stripe
-                drawRect(ink, Offset(left + 12.dp.toPx(), top + ch * 0.68f), Size(cw - 24.dp.toPx(), ch * 0.14f))
-            }
-            2 -> {
-                // VINYL DISC
-                val maxR = minOf(w, h) * 0.34f
-                for (i in 0 until 6) {
-                    val r = maxR * (1f - i * 0.12f)
-                    drawCircle(if (i == 0) ink else muted, r, Offset(cx, cy), style = Stroke(if (i == 0) 3.dp.toPx() else 1.2.dp.toPx()))
-                }
-                drawCircle(ink, maxR * 0.26f, Offset(cx, cy))
-                drawCircle(colors.bg, maxR * 0.06f, Offset(cx, cy))
-            }
-            3 -> {
-                // OSCILLOSCOPE WAVE
-                val path = Path()
-                val steps = 48
-                val amp = h * (if (isPlaying) 0.18f else 0.10f)
-                val freq = 2f + (hash % 4)
-                for (i in 0..steps) {
-                    val t = i.toFloat() / steps
-                    val x = w * 0.08f + t * w * 0.84f
-                    val y = cy + (sin(t * Math.PI * 2f * freq + vuTick * 0.35) * amp).toFloat()
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                drawPath(path, ink, style = Stroke(2.5.dp.toPx()))
-                drawLine(muted, Offset(w * 0.08f, cy), Offset(w * 0.92f, cy), strokeWidth = 1.dp.toPx())
-            }
-            4 -> {
-                // BAUHAUS GRID
-                val cols = 6
-                val rows = 4
-                val cellW = (w * 0.76f) / cols
-                val cellH = (h * 0.56f) / rows
-                val startX = cx - (cols * cellW) / 2f
-                val startY = cy - (rows * cellH) / 2f
-                for (r in 0 until rows) {
-                    for (c in 0 until cols) {
-                        val bit = (hash shr ((r * cols + c) % 24)) and 1
-                        if (bit == 1) {
-                            drawRect(ink, Offset(startX + c * cellW + 3f, startY + r * cellH + 3f), Size(cellW - 6f, cellH - 6f))
-                        } else {
-                            drawRect(muted, Offset(startX + c * cellW + 3f, startY + r * cellH + 3f), Size(cellW - 6f, cellH - 6f), style = Stroke(1.dp.toPx()))
-                        }
-                    }
-                }
-            }
-            else -> {
-                // HALFTONE DOTS
-                val cols = 10
-                val rows = 6
-                val stepX = (w * 0.80f) / cols
-                val stepY = (h * 0.56f) / rows
-                val startX = cx - ((cols - 1) * stepX) / 2f
-                val startY = cy - ((rows - 1) * stepY) / 2f
-                for (r in 0 until rows) {
-                    for (c in 0 until cols) {
-                        val rad = 2.dp.toPx() + (((hash + r * 7 + c * 13) % 7) * 1.2.dp.toPx())
-                        drawCircle(if ((r + c) % 2 == 0) ink else muted, rad, Offset(startX + c * stepX, startY + r * stepY))
-                    }
-                }
-            }
-        }
+    return when (resolved) {
+        1 -> R.drawable.walkman_cover_cassette
+        2 -> R.drawable.walkman_cover_vinyl
+        3 -> R.drawable.walkman_cover_rain
+        else -> R.drawable.walkman_cover_headphones
     }
 }
 
@@ -1367,7 +1434,7 @@ private fun TapeCoverMenuModal(
     track: YtTrack?,
     colors: SmarterLcdColors,
     forceGenCover: Boolean,
-    onToggleForceGen: () -> Unit,
+    onSetForceGen: (Boolean) -> Unit,
     onAddToPlaylist: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1442,8 +1509,8 @@ private fun TapeCoverMenuModal(
 
             LcdDottedDivider(colors)
 
-            // PROCEDURAL COVER ART
-            Text("COVER ART GENERATOR", color = colors.muted, fontFamily = LcdMono, fontSize = 9.sp, letterSpacing = 1.sp)
+            // INBUILT COVER ART
+            Text("INBUILT COVER ART", color = colors.muted, fontFamily = LcdMono, fontSize = 9.sp, letterSpacing = 1.sp)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 LcdToggleBadge(
                     if (YtMusicEngine.autoGenCover) "AUTO: ON" else "AUTO: OFF",
@@ -1453,12 +1520,12 @@ private fun TapeCoverMenuModal(
                     Modifier.weight(1f).height(34.dp),
                 )
                 LcdToggleBadge(
-                    "STYLE: $styleName",
+                    "COVER: $styleName",
                     forceGenCover,
                     colors,
                     {
-                        if (!forceGenCover) onToggleForceGen()
                         YtMusicEngine.cycleCoverStyle()
+                        onSetForceGen(YtMusicEngine.coverStyleIndex != 0)
                     },
                     Modifier.weight(1.2f).height(34.dp),
                 )

@@ -7,6 +7,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +48,7 @@ import androidx.core.content.ContextCompat
 import com.krishna.questblock.data.SmarterLcdColors
 import com.krishna.questblock.data.SmarterPrefs
 import com.krishna.questblock.data.UsageTracker
+import com.krishna.questblock.data.YtMusicEngine
 import com.krishna.questblock.util.Perms
 
 @Composable
@@ -58,6 +62,10 @@ fun SmarterSettingsScreen(
     SmarterPrefs.ensureLoaded(ctx)
     val colors = SmarterPrefs.resolveColors()
     var subPage by remember(initialSubPage) { mutableStateOf(initialSubPage) }
+
+    BackHandler(enabled = subPage != null) {
+        if (initialSubPage != null) onBack() else subPage = null
+    }
 
     when (subPage) {
         "theme" -> SmarterThemePickerView(colors, onBack = { if (initialSubPage != null) onBack() else subPage = null })
@@ -573,6 +581,18 @@ private fun SmarterPermissionsView(colors: SmarterLcdColors, onBack: () -> Unit)
     val hasNotifPost = remember(resumeTick) { Perms.notificationsOk(ctx) }
     val hasNotifAccess = remember(resumeTick) { Perms.notificationAccess(ctx) }
     val hasCal = remember(resumeTick) { ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED }
+    var hasStorage by remember(resumeTick) { mutableStateOf(YtMusicEngine.hasAudioStoragePermission(ctx)) }
+    val storagePermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasStorage = granted || YtMusicEngine.hasAudioStoragePermission(ctx)
+        if (hasStorage) {
+            Toast.makeText(ctx, "Audio storage permission granted", Toast.LENGTH_SHORT).show()
+            YtMusicEngine.scanLocalAudio(ctx)
+        } else {
+            Toast.makeText(ctx, "Storage permission denied", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -629,6 +649,16 @@ private fun SmarterPermissionsView(colors: SmarterLcdColors, onBack: () -> Unit)
             PermRow("Calendar", "Show TODAY events on Home", hasCal, colors) {
                 runCatching {
                     ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}")))
+                }
+            }
+            LcdDottedDivider(colors)
+            PermRow("Music & storage", "Read local audio files in Walkman", hasStorage, colors) {
+                if (!hasStorage) {
+                    storagePermLauncher.launch(YtMusicEngine.audioStoragePermission())
+                } else {
+                    runCatching {
+                        ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}")))
+                    }
                 }
             }
         }
@@ -688,5 +718,6 @@ private fun countMissingPerms(ctx: Context, isHome: Boolean): Int {
     if (!Perms.notificationsOk(ctx)) n++
     if (!Perms.notificationAccess(ctx)) n++
     if (ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) n++
+    if (!YtMusicEngine.hasAudioStoragePermission(ctx)) n++
     return n
 }

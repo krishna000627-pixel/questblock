@@ -69,6 +69,11 @@ object YtMusicEngine {
     private const val KEY_COOKIE = "ytm_cookie"
     private const val KEY_SAPISID = "ytm_sapisid"
     private const val KEY_ACCOUNT = "ytm_account"
+    private const val KEY_VISITOR_DATA = "ytm_visitor_data"
+    private const val KEY_DATASYNC_ID = "ytm_datasync_id"
+    private const val KEY_ACCOUNT_NAME = "ytm_account_name"
+    private const val KEY_ACCOUNT_EMAIL = "ytm_account_email"
+    private const val KEY_ACCOUNT_HANDLE = "ytm_account_handle"
     private const val KEY_LIKED = "ytm_liked"
     private const val KEY_RECENT = "ytm_recent"
     private const val KEY_DOWNLOADS = "ytm_downloads"
@@ -76,10 +81,29 @@ object YtMusicEngine {
     private const val KEY_LCD_ART = "ytm_lcd_art"
 
     private const val ORIGIN_YTM = "https://music.youtube.com"
+    private const val ORIGIN_YT = "https://www.youtube.com"
     private const val UA_WEB =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
     private const val UA_ANDROID_MUSIC =
         "com.google.android.apps.youtube.music/7.27.52 (Linux; U; Android 14; en_IN) gzip"
+    private const val UA_ANDROID_VR =
+        "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+    private const val UA_IOS =
+        "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 17_7 like Mac OS X)"
+
+    private data class StreamResult(
+        val url: String,
+        val userAgent: String,
+    )
+
+    private data class InnerTubeClient(
+        val name: String,
+        val clientId: String,
+        val version: String,
+        val userAgent: String,
+        val origin: String,
+        val sendAuth: Boolean,
+    )
 
     val INDIAN_MOODS: List<Pair<String, String>> = listOf(
         "Trending IN" to "top trending songs india 2025",
@@ -105,6 +129,16 @@ object YtMusicEngine {
     var accountLabel by mutableStateOf("GUEST")
         private set
     var rawCookiePreview by mutableStateOf("")
+        private set
+    var visitorData by mutableStateOf("")
+        private set
+    var dataSyncId by mutableStateOf("")
+        private set
+    var accountName by mutableStateOf("")
+        private set
+    var accountEmail by mutableStateOf("")
+        private set
+    var accountHandle by mutableStateOf("")
         private set
     private var cookieHeader: String = ""
     private var sapisid: String = ""
@@ -140,7 +174,7 @@ object YtMusicEngine {
         private set
     var autoGenCover by mutableStateOf(true)
         private set
-    var coverStyleIndex by mutableIntStateOf(0) // 0=AUTO, 1=CASSETTE, 2=VINYL, 3=WAVE, 4=GRID, 5=HALFTONE
+    var coverStyleIndex by mutableIntStateOf(0) // 0=AUTO, 1=CASSETTE, 2=VINYL, 3=RAIN, 4=HEADPHONES
         private set
     var playbackSpeed by mutableStateOf(1.0f)
         private set
@@ -182,12 +216,30 @@ object YtMusicEngine {
 
     fun isLiked(trackId: String): Boolean = liked.any { it.id == trackId }
 
+    fun audioStoragePermission(): String =
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            android.Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            android.Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+
+    fun hasAudioStoragePermission(ctx: Context): Boolean =
+        androidx.core.content.ContextCompat.checkSelfPermission(
+            ctx,
+            audioStoragePermission(),
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
     fun ensureLoaded(ctx: Context) {
         if (loaded) return
         loaded = true
         val p = sp(ctx)
         cookieHeader = p.getString(KEY_COOKIE, "") ?: ""
         sapisid = p.getString(KEY_SAPISID, "") ?: ""
+        visitorData = p.getString(KEY_VISITOR_DATA, "") ?: ""
+        dataSyncId = p.getString(KEY_DATASYNC_ID, "") ?: ""
+        accountName = p.getString(KEY_ACCOUNT_NAME, "") ?: ""
+        accountEmail = p.getString(KEY_ACCOUNT_EMAIL, "") ?: ""
+        accountHandle = p.getString(KEY_ACCOUNT_HANDLE, "") ?: ""
         isLoggedIn = sapisid.isNotBlank() && cookieHeader.isNotBlank()
         accountLabel = p.getString(KEY_ACCOUNT, if (isLoggedIn) "INNERTUBE AUTH" else "GUEST") ?: "GUEST"
         rawCookiePreview = if (isLoggedIn) cookieHeader.take(48) + "..." else ""
@@ -213,7 +265,7 @@ object YtMusicEngine {
     }
 
     fun cycleCoverStyle() {
-        coverStyleIndex = (coverStyleIndex + 1) % 6
+        coverStyleIndex = (coverStyleIndex + 1) % COVER_STYLES.size
     }
 
     fun toggleSleepFadeOut() {
@@ -272,25 +324,66 @@ object YtMusicEngine {
         statusText = if (on) "SLEEP: EOT" else "SLEEP OFF"
     }
 
-    val COVER_STYLES = listOf("AUTO", "CASSETTE", "VINYL", "WAVE", "GRID", "HALFTONE")
+    val COVER_STYLES = listOf("AUTO", "CASSETTE", "VINYL", "RAIN", "HEADPHONES")
 
     // =========================================================================
     // Echo-Music InnerTube Cookie Auth
     // =========================================================================
 
+    private fun parseEchoCookieBlock(raw: String): Map<String, String> {
+        val out = mutableMapOf<String, String>()
+        val regex = Regex("""\*{3}\s*([A-Za-z0-9 _-]+?)\s*\*{3}\s*[=:]\s*""")
+        val matches = regex.findAll(raw).toList()
+        for (i in matches.indices) {
+            val m = matches[i]
+            val key = m.groupValues[1].trim().uppercase().replace(Regex("\\s+"), " ")
+            val start = m.range.last + 1
+            val end = if (i + 1 < matches.size) matches[i + 1].range.first else raw.length
+            val value = raw.substring(start, end).trim()
+            if (value.isNotBlank()) {
+                out[key] = value
+            }
+        }
+        return out
+    }
+
     fun saveLoginCookies(ctx: Context, rawCookies: String, label: String = "INNERTUBE AUTH"): Boolean {
-        val cleaned = rawCookies.replace("\n", " ").replace("\r", " ").trim()
+        val echoFields = parseEchoCookieBlock(rawCookies)
+        val rawCookieSource = echoFields["INNERTUBE COOKIE"] ?: rawCookies
+        val cleaned = rawCookieSource.replace("\n", " ").replace("\r", " ").trim()
         val extracted = extractSapisid(cleaned)
         if (extracted.isBlank()) return false
+
+        val parsedVisitor = echoFields["VISITOR DATA"]?.replace("\n", "")?.replace("\r", "")?.trim() ?: ""
+        val parsedDataSync = echoFields["DATASYNC ID"]?.replace("\n", "")?.replace("\r", "")?.trim() ?: ""
+        val parsedName = echoFields["ACCOUNT NAME"]?.replace("\n", " ")?.replace("\r", " ")?.trim() ?: ""
+        val parsedEmail = echoFields["ACCOUNT EMAIL"]?.replace("\n", " ")?.replace("\r", " ")?.trim() ?: ""
+        val parsedHandle = echoFields["ACCOUNT CHANNEL HANDLE"]?.replace("\n", " ")?.replace("\r", " ")?.trim() ?: ""
+
         cookieHeader = cleaned
         sapisid = extracted
+        visitorData = parsedVisitor
+        dataSyncId = parsedDataSync
+        accountName = parsedName
+        accountEmail = parsedEmail
+        accountHandle = parsedHandle
         isLoggedIn = true
-        accountLabel = label
+        accountLabel = when {
+            parsedName.isNotBlank() && parsedHandle.isNotBlank() -> "$parsedName ($parsedHandle)"
+            parsedName.isNotBlank() -> parsedName
+            parsedEmail.isNotBlank() -> parsedEmail
+            else -> label
+        }
         rawCookiePreview = cleaned.take(48) + if (cleaned.length > 48) "..." else ""
         sp(ctx).edit()
             .putString(KEY_COOKIE, cookieHeader)
             .putString(KEY_SAPISID, sapisid)
             .putString(KEY_ACCOUNT, accountLabel)
+            .putString(KEY_VISITOR_DATA, visitorData)
+            .putString(KEY_DATASYNC_ID, dataSyncId)
+            .putString(KEY_ACCOUNT_NAME, accountName)
+            .putString(KEY_ACCOUNT_EMAIL, accountEmail)
+            .putString(KEY_ACCOUNT_HANDLE, accountHandle)
             .apply()
         statusText = "COOKIE SAVED"
         errorText = null
@@ -300,6 +393,11 @@ object YtMusicEngine {
     fun signOut(ctx: Context) {
         cookieHeader = ""
         sapisid = ""
+        visitorData = ""
+        dataSyncId = ""
+        accountName = ""
+        accountEmail = ""
+        accountHandle = ""
         isLoggedIn = false
         accountLabel = "GUEST"
         rawCookiePreview = ""
@@ -310,6 +408,11 @@ object YtMusicEngine {
         sp(ctx).edit()
             .remove(KEY_COOKIE)
             .remove(KEY_SAPISID)
+            .remove(KEY_VISITOR_DATA)
+            .remove(KEY_DATASYNC_ID)
+            .remove(KEY_ACCOUNT_NAME)
+            .remove(KEY_ACCOUNT_EMAIL)
+            .remove(KEY_ACCOUNT_HANDLE)
             .putString(KEY_ACCOUNT, "GUEST")
             .apply()
         statusText = "SIGNED OUT"
@@ -329,9 +432,9 @@ object YtMusicEngine {
         return fallback
     }
 
-    private fun buildSapisidHash(sapi: String): String {
+    private fun buildSapisidHash(sapi: String, origin: String = ORIGIN_YTM): String {
         val ts = System.currentTimeMillis() / 1000L
-        val raw = "$ts $sapi $ORIGIN_YTM"
+        val raw = "$ts $sapi $origin"
         val md = MessageDigest.getInstance("SHA-1")
         val digest = md.digest(raw.toByteArray(Charsets.UTF_8))
         val hex = digest.joinToString("") { "%02x".format(it) }
@@ -612,19 +715,31 @@ object YtMusicEngine {
         // 3. Online InnerTube stream
         statusText = "TUNING..."
         scope.launch {
-            val streamUrl = withContext(Dispatchers.IO) { resolveAudioStreamUrl(track.id) }
-            if (streamUrl.isNullOrBlank()) {
+            val stream = withContext(Dispatchers.IO) { resolveAudioStream(track.id) }
+            if (stream == null || stream.url.isBlank()) {
                 isBuffering = false
                 isPlaying = false
                 statusText = "STREAM ERR"
                 errorText = "Stream failed. Save cookie in Settings or play offline."
                 return@launch
             }
-            startMediaPlayer(ctx, streamUrl, isLocal = false, isContentUri = false)
+            startMediaPlayer(
+                ctx = ctx,
+                source = stream.url,
+                isLocal = false,
+                isContentUri = false,
+                streamUa = stream.userAgent,
+            )
         }
     }
 
-    private fun startMediaPlayer(ctx: Context, source: String, isLocal: Boolean, isContentUri: Boolean) {
+    private fun startMediaPlayer(
+        ctx: Context,
+        source: String,
+        isLocal: Boolean,
+        isContentUri: Boolean,
+        streamUa: String = UA_ANDROID_VR,
+    ) {
         releasePlayer()
         runCatching {
             val mp = MediaPlayer().apply {
@@ -636,6 +751,8 @@ object YtMusicEngine {
                 )
                 if (isContentUri) {
                     setDataSource(ctx, Uri.parse(source))
+                } else if (!isLocal && (source.startsWith("http://") || source.startsWith("https://"))) {
+                    setDataSource(ctx, Uri.parse(source), mapOf("User-Agent" to streamUa))
                 } else {
                     setDataSource(source)
                 }
@@ -765,14 +882,14 @@ object YtMusicEngine {
         statusText = "DL ${track.title.take(12).uppercase()}"
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
-                val streamUrl = resolveAudioStreamUrl(track.id) ?: return@withContext false
+                val stream = resolveAudioStream(track.id) ?: return@withContext false
                 val target = localFile(ctx, track.id)
                 val tmp = File(downloadsDir(ctx), "${track.id}.part")
                 runCatching {
-                    val conn = (URL(streamUrl).openConnection() as HttpURLConnection).apply {
+                    val conn = (URL(stream.url).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 15_000
                         readTimeout = 25_000
-                        setRequestProperty("User-Agent", UA_ANDROID_MUSIC)
+                        setRequestProperty("User-Agent", stream.userAgent)
                     }
                     conn.connect()
                     val total = conn.contentLengthLong.coerceAtLeast(1L)
@@ -862,22 +979,31 @@ object YtMusicEngine {
         endpoint: String,
         body: JSONObject,
         userAgent: String = UA_WEB,
+        clientNameHeader: String = "67",
+        clientVersionHeader: String = "1.20250101.01.00",
+        origin: String = ORIGIN_YTM,
         useAuth: Boolean = true,
     ): JSONObject? = runCatching {
-        val conn = (URL("$ORIGIN_YTM/youtubei/v1/$endpoint?prettyPrint=false").openConnection() as HttpURLConnection).apply {
+        val conn = (URL("$origin/youtubei/v1/$endpoint?prettyPrint=false").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
             connectTimeout = 12_000
             readTimeout = 16_000
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("User-Agent", userAgent)
-            setRequestProperty("Origin", ORIGIN_YTM)
-            setRequestProperty("Referer", "$ORIGIN_YTM/")
-            setRequestProperty("X-YouTube-Client-Name", "67")
-            setRequestProperty("X-YouTube-Client-Version", "1.20250101.01.00")
+            setRequestProperty("Origin", origin)
+            setRequestProperty("Referer", "$origin/")
+            setRequestProperty("X-YouTube-Client-Name", clientNameHeader)
+            setRequestProperty("X-YouTube-Client-Version", clientVersionHeader)
+            if (visitorData.isNotBlank()) {
+                setRequestProperty("X-Goog-Visitor-Id", visitorData)
+            }
             if (useAuth && sapisid.isNotBlank() && cookieHeader.isNotBlank()) {
                 setRequestProperty("Cookie", cookieHeader)
-                setRequestProperty("Authorization", buildSapisidHash(sapisid))
+                setRequestProperty("Authorization", buildSapisidHash(sapisid, origin))
+                if (dataSyncId.isNotBlank()) {
+                    setRequestProperty("X-Goog-PageId", dataSyncId.substringBefore("||"))
+                }
             }
         }
         OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
@@ -912,30 +1038,36 @@ object YtMusicEngine {
         return parsed.distinctBy { it.id }.take(25)
     }
 
-    private fun resolveAudioStreamUrl(videoId: String): String? {
+    private fun resolveAudioStream(videoId: String): StreamResult? {
         val clients = listOf(
-            Triple("ANDROID_MUSIC", "7.27.52", UA_ANDROID_MUSIC),
-            Triple("IOS", "19.45.4", "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 17_7 like Mac OS X)"),
-            Triple("WEB_REMIX", "1.20250101.01.00", UA_WEB),
+            InnerTubeClient("ANDROID_VR", "28", "1.60.19", UA_ANDROID_VR, ORIGIN_YT, sendAuth = false),
+            InnerTubeClient("IOS", "5", "19.45.4", UA_IOS, ORIGIN_YT, sendAuth = false),
+            InnerTubeClient("ANDROID_MUSIC", "21", "7.27.52", UA_ANDROID_MUSIC, ORIGIN_YTM, sendAuth = isLoggedIn),
+            InnerTubeClient("WEB_REMIX", "67", "1.20250101.01.00", UA_WEB, ORIGIN_YTM, sendAuth = isLoggedIn),
         )
-        for ((name, ver, ua) in clients) {
+        for (c in clients) {
+            val clientObj = JSONObject()
+                .put("clientName", c.name)
+                .put("clientVersion", c.version)
+                .put("hl", "en")
+                .put("gl", "IN")
+            if (visitorData.isNotBlank()) {
+                clientObj.put("visitorData", visitorData)
+            }
             val payload = JSONObject()
-                .put(
-                    "context",
-                    JSONObject().put(
-                        "client",
-                        JSONObject()
-                            .put("clientName", name)
-                            .put("clientVersion", ver)
-                            .put("hl", "en")
-                            .put("gl", "IN"),
-                    ),
-                )
+                .put("context", JSONObject().put("client", clientObj))
                 .put("videoId", videoId)
                 .put("contentCheckOk", true)
                 .put("racyCheckOk", true)
-            val json = postInnerTube("player", payload, userAgent = ua, useAuth = (name == "WEB_REMIX" && isLoggedIn))
-                ?: continue
+            val json = postInnerTube(
+                endpoint = "player",
+                body = payload,
+                userAgent = c.userAgent,
+                clientNameHeader = c.clientId,
+                clientVersionHeader = c.version,
+                origin = c.origin,
+                useAuth = c.sendAuth,
+            ) ?: continue
             val streaming = json.optJSONObject("streamingData") ?: continue
             val adaptive = streaming.optJSONArray("adaptiveFormats") ?: JSONArray()
             var bestUrl: String? = null
@@ -953,13 +1085,13 @@ object YtMusicEngine {
                     bestUrl = url
                 }
             }
-            if (!bestUrl.isNullOrBlank()) return bestUrl
+            if (!bestUrl.isNullOrBlank()) return StreamResult(bestUrl, c.userAgent)
 
             val formats = streaming.optJSONArray("formats") ?: JSONArray()
             for (i in 0 until formats.length()) {
                 val f = formats.optJSONObject(i) ?: continue
                 val url = f.optString("url")
-                if (url.isNotBlank()) return url
+                if (url.isNotBlank()) return StreamResult(url, c.userAgent)
             }
         }
         return null
@@ -1010,8 +1142,11 @@ object YtMusicEngine {
             ?.optJSONObject("musicThumbnailRenderer")
             ?.optJSONObject("thumbnail")
             ?.optJSONArray("thumbnails")
-        val thumbUrl = if (thumbs != null && thumbs.length() > 0) {
+        val rawThumb = if (thumbs != null && thumbs.length() > 0) {
             thumbs.optJSONObject(thumbs.length() - 1)?.optString("url") ?: ""
+        } else ""
+        val thumbUrl = if (rawThumb.isNotBlank()) {
+            rawThumb.replace(Regex("=w\\d+-h\\d+[^\"&]*"), "=w720-h720-l90-rj")
         } else ""
 
         return YtTrack(
