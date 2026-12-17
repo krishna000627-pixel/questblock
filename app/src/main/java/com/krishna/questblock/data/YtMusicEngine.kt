@@ -133,9 +133,12 @@ object YtMusicEngine {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var player: MediaPlayer? = null
     private var tickerJob: Job? = null
+    private var playJob: Job? = null
+    private var prepareTimeoutJob: Job? = null
     private var loaded = false
     private var appContext: Context? = null
     private var autoVisitorData: String = ""
+    private var visitorFetchAttempted = false
     private var lastStreamFailReason: String = ""
 
     private val artCache = LruCache<String, Bitmap>(24)
@@ -712,6 +715,10 @@ object YtMusicEngine {
 
     private fun playAtIndex(ctx: Context, index: Int) {
         if (index !in queue.indices) return
+        playJob?.cancel()
+        playJob = null
+        prepareTimeoutJob?.cancel()
+        prepareTimeoutJob = null
         appContext = ctx.applicationContext
         val track = queue[index]
         currentIndex = index
@@ -748,8 +755,17 @@ object YtMusicEngine {
 
         // 3. Online InnerTube stream
         statusText = "TUNING..."
-        scope.launch {
-            val stream = withContext(Dispatchers.IO) { resolveAudioStream(track.id) }
+        playJob = scope.launch {
+            val stream = withContext(Dispatchers.IO) {
+                resolveAudioStream(track.id) { stageLabel ->
+                    scope.launch {
+                        if (currentTrack?.id == track.id && isBuffering) {
+                            statusText = stageLabel
+                        }
+                    }
+                }
+            }
+            if (!isActive || currentTrack?.id != track.id) return@launch
             if (stream == null || stream.url.isBlank()) {
                 isBuffering = false
                 isPlaying = false
@@ -763,6 +779,7 @@ object YtMusicEngine {
                 WalkmanMediaController.update(ctx)
                 return@launch
             }
+            statusText = "BUFFERING..."
             startMediaPlayer(
                 ctx = ctx,
                 source = stream.url,
@@ -792,11 +809,13 @@ object YtMusicEngine {
                 if (isContentUri) {
                     setDataSource(ctx, Uri.parse(source))
                 } else if (!isLocal && (source.startsWith("http://") || source.startsWith("https://"))) {
-                    setDataSource(ctx, Uri.parse(source), mapOf("User-Agent" to streamUa))
+                    setDataSource(ctx, Uri.parse(source), mapOf("User-Agent" to streamUa, "Accept" to "*/*"))
                 } else {
                     setDataSource(source)
                 }
                 setOnPreparedListener { readyMp ->
+                    prepareTimeoutJob?.cancel()
+                    prepareTimeoutJob = null
                     isBuffering = false
                     durationMs = max(readyMp.duration.toLong(), durationMs)
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && playbackSpeed != 1.0f) {
@@ -823,6 +842,8 @@ object YtMusicEngine {
                     }
                 }
                 setOnErrorListener { _, what, extra ->
+                    prepareTimeoutJob?.cancel()
+                    prepareTimeoutJob = null
                     isBuffering = false
                     this@YtMusicEngine.isPlaying = false
                     statusText = "AUDIO ERROR"
@@ -833,6 +854,19 @@ object YtMusicEngine {
                 prepareAsync()
             }
             player = mp
+            if (!isLocal) {
+                prepareTimeoutJob?.cancel()
+                prepareTimeoutJob = scope.launch {
+                    delay(12_000L)
+                    if (player === mp && isBuffering && !isPlaying) {
+                        releasePlayer()
+                        isBuffering = false
+                        statusText = "BUFFER TIMEOUT"
+                        errorText = "Stream timed out while buffering. Tap PLAY to retry."
+                        WalkmanMediaController.update(ctx)
+                    }
+                }
+            }
         }.onFailure {
             isBuffering = false
             isPlaying = false
@@ -1044,6 +1078,8 @@ object YtMusicEngine {
     }
 
     fun releasePlayer() {
+        prepareTimeoutJob?.cancel()
+        prepareTimeoutJob = null
         tickerJob?.cancel()
         tickerJob = null
         runCatching {
@@ -1060,7 +1096,8 @@ object YtMusicEngine {
 
     private fun effectiveVisitorData(): String {
         if (visitorData.isNotBlank()) return visitorData
-        if (autoVisitorData.isNotBlank()) return autoVisitorData
+        if (autoVisitorData.isNotBlank() || visitorFetchAttempted) return autoVisitorData
+        visitorFetchAttempted = true
         val fetched = runCatching {
             val body = JSONObject().put(
                 "context",
@@ -1081,21 +1118,36 @@ object YtMusicEngine {
             val conn = (URL("$HOST_API/youtubei/v1/visitor_id?prettyPrint=false").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
-                connectTimeout = 8_000
-                readTimeout = 8_000
+                connectTimeout = 3_000
+                readTimeout = 3_000
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("User-Agent", UA_ANDROID_VR)
                 setRequestProperty("X-YouTube-Client-Name", "28")
                 setRequestProperty("X-YouTube-Client-Version", "1.62.20")
             }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
-            val txt = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            val txt = conn.inputStream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } } ?: ""
             conn.disconnect()
             JSONObject(txt).optJSONObject("responseContext")?.optString("visitorData") ?: ""
         }.getOrDefault("")
         if (fetched.isNotBlank()) autoVisitorData = fetched
         return autoVisitorData
     }
+
+    private fun probeStreamPlayable(url: String, userAgent: String): Boolean = runCatching {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            instanceFollowRedirects = true
+            connectTimeout = 4_000
+            readTimeout = 4_000
+            setRequestProperty("User-Agent", userAgent)
+            setRequestProperty("Range", "bytes=0-1")
+            setRequestProperty("Accept", "*/*")
+        }
+        val code = conn.responseCode
+        conn.disconnect()
+        code in 200..299
+    }.getOrDefault(false)
 
     private fun postInnerTube(
         endpoint: String,
@@ -1111,8 +1163,8 @@ object YtMusicEngine {
         val conn = (URL("$host/youtubei/v1/$endpoint?prettyPrint=false").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
-            connectTimeout = 12_000
-            readTimeout = 16_000
+            connectTimeout = 5_000
+            readTimeout = 7_000
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("User-Agent", userAgent)
             setRequestProperty("X-YouTube-Client-Name", clientNameHeader)
@@ -1137,7 +1189,10 @@ object YtMusicEngine {
             }
         }
         OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
-        val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
+        val stream = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream) ?: run {
+            conn.disconnect()
+            return@runCatching null
+        }
         val text = BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
         conn.disconnect()
         JSONObject(text)
@@ -1168,7 +1223,10 @@ object YtMusicEngine {
         return parsed.distinctBy { it.id }.take(25)
     }
 
-    private fun resolveAudioStream(videoId: String): StreamResult? {
+    private fun resolveAudioStream(
+        videoId: String,
+        onStage: (String) -> Unit = {},
+    ): StreamResult? {
         lastStreamFailReason = ""
         val clients = buildList {
             // 1. ANDROID_VR (unauthenticated on youtubei.googleapis.com, no browser Origin/Referer)
@@ -1285,6 +1343,15 @@ object YtMusicEngine {
 
         val vis = effectiveVisitorData()
         for (c in clients) {
+            val shortTag = when (c.name) {
+                "ANDROID_VR" -> "VR"
+                "IOS" -> "IOS"
+                "ANDROID_TESTSUITE" -> "TEST"
+                "ANDROID_MUSIC" -> "MUSIC"
+                "TVHTML5_SIMPLY_EMBEDDED_PLAYER" -> "TV"
+                else -> "WEB"
+            }
+            onStage("TUNING ($shortTag)...")
             val clientObj = JSONObject()
                 .put("clientName", c.name)
                 .put("clientVersion", c.version)
@@ -1330,33 +1397,44 @@ object YtMusicEngine {
             }
 
             val streaming = json.optJSONObject("streamingData") ?: continue
+            val candidates = mutableListOf<Pair<Int, String>>()
             val adaptive = streaming.optJSONArray("adaptiveFormats") ?: JSONArray()
-            var bestUrl: String? = null
-            var bestScore = -1
             for (i in 0 until adaptive.length()) {
                 val f = adaptive.optJSONObject(i) ?: continue
-                val mime = f.optString("mimeType")
+                val mime = f.optString("mimeType").lowercase()
                 val url = f.optString("url")
                 if (url.isBlank() || !mime.startsWith("audio/")) continue
+                if (mime.contains("ac-3") || mime.contains("ec-3") || mime.contains("dtse")) continue
                 val bitrate = f.optInt("bitrate", 0)
-                val m4aBonus = if (mime.contains("mp4")) 200_000 else 0
-                val score = bitrate + m4aBonus
-                if (score > bestScore) {
-                    bestScore = score
-                    bestUrl = url
+                val bonus = when {
+                    mime.contains("mp4a") || mime.contains("audio/mp4") -> 500_000
+                    mime.contains("opus") || mime.contains("webm") -> 100_000
+                    else -> 0
                 }
+                candidates.add((bitrate + bonus) to url)
             }
-            if (!bestUrl.isNullOrBlank()) return StreamResult(bestUrl, c.userAgent)
+            candidates.sortByDescending { it.first }
+            for ((_, candUrl) in candidates.take(2)) {
+                onStage("VERIFY ($shortTag)...")
+                if (probeStreamPlayable(candUrl, c.userAgent)) {
+                    return StreamResult(candUrl, c.userAgent)
+                }
+                lastStreamFailReason = "$shortTag stream 403"
+            }
 
             val formats = streaming.optJSONArray("formats") ?: JSONArray()
             for (i in 0 until formats.length()) {
                 val f = formats.optJSONObject(i) ?: continue
                 val url = f.optString("url")
-                if (url.isNotBlank()) return StreamResult(url, c.userAgent)
+                if (url.isNotBlank() && probeStreamPlayable(url, c.userAgent)) {
+                    return StreamResult(url, c.userAgent)
+                }
             }
 
             val hls = streaming.optString("hlsManifestUrl")
-            if (hls.isNotBlank()) return StreamResult(hls, c.userAgent)
+            if (hls.isNotBlank() && probeStreamPlayable(hls, c.userAgent)) {
+                return StreamResult(hls, c.userAgent)
+            }
         }
         return null
     }
