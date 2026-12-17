@@ -137,20 +137,24 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     val mainScaffold: @Composable () -> Unit = {
         Scaffold(
             containerColor = ColorBg,
-            topBar = { androidx.compose.foundation.layout.Column {
-                if (FxOn) {
-                    FxBar()
-                    if (SystemOn) SystemHost(strict) { navController.goTab("quests") }
-                    if (ThemeExtras.on) ThemeExtrasHost()
-                } else if (isHabitica) {
-                    HabiticaTopHud(player = playerNow, onOpenMenu = { drawerScope.launch { drawerState.open() } })
-                    Fx2Host()
-                } else if (Fx2X.on) {
-                    Fx2Bar()
-                    Fx2Host()
+            topBar = {
+                if (!isQuestBlockDefaultLauncher(themeCtx)) {
+                    androidx.compose.foundation.layout.Column {
+                        if (FxOn) {
+                            FxBar()
+                            if (SystemOn) SystemHost(strict) { navController.goTab("quests") }
+                            if (ThemeExtras.on) ThemeExtrasHost()
+                        } else if (isHabitica) {
+                            HabiticaTopHud(player = playerNow, onOpenMenu = { drawerScope.launch { drawerState.open() } })
+                            Fx2Host()
+                        } else if (Fx2X.on) {
+                            Fx2Bar()
+                            Fx2Host()
+                        }
+                        ComboHost()
+                    }
                 }
-                ComboHost()
-            } },
+            },
             snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
                 val useLcdBar = isQuestBlockDefaultLauncher(themeCtx)
