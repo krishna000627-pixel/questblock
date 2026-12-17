@@ -167,6 +167,10 @@ object SmarterPrefs {
     var hiddenApps by mutableStateOf<Set<String>>(emptySet())
     var renamedApps by mutableStateOf<Map<String, String>>(emptyMap())
     var customAppIcons by mutableStateOf<Map<String, String>>(emptyMap())
+    var walkmanShowOnHome by mutableStateOf(false)
+        private set
+    var walkmanLockedAsPage by mutableStateOf(false)
+        private set
 
     var showStepsCell by mutableStateOf(true)
     var showBreakCell by mutableStateOf(true)
@@ -227,6 +231,8 @@ object SmarterPrefs {
         hiddenApps = p.getStringSet("hidden_apps", emptySet())?.toSet() ?: emptySet()
         renamedApps = parseMap(p.getString("renamed_apps", "").orEmpty())
         customAppIcons = parseMap(p.getString("custom_app_icons", "").orEmpty())
+        walkmanShowOnHome = p.getBoolean("walkman_show_home", false)
+        walkmanLockedAsPage = p.getBoolean("walkman_locked_page", false)
 
         showStepsCell = p.getBoolean("show_steps_cell", true)
         showBreakCell = p.getBoolean("show_break_cell", true)
@@ -404,7 +410,15 @@ object SmarterPrefs {
 
     const val MAX_HOME_SLOTS = 32
 
-    /** Returns true if updated, false if Home is full (MAX_HOME_SLOTS reached). */
+    /** Max regular apps allowed on Home: 31 when Walkman tile is ON, 32 when OFF. */
+    fun maxRegularHomeApps(): Int =
+        if (Flags.get("walkman_ytm") && walkmanShowOnHome) MAX_HOME_SLOTS - 1 else MAX_HOME_SLOTS
+
+    /** Total Home tiles currently occupied (regular apps + 1 if Walkman tile is ON). */
+    fun totalHomeTilesUsed(): Int =
+        essentials.size + if (Flags.get("walkman_ytm") && walkmanShowOnHome) 1 else 0
+
+    /** Returns true if updated, false if Home is full (32 total tiles reached). */
     fun toggleEssential(ctx: Context, pkg: String): Boolean {
         val cur = essentials.toMutableList()
         if (pkg in cur) {
@@ -412,7 +426,7 @@ object SmarterPrefs {
             saveEssentials(ctx, cur)
             return true
         }
-        if (cur.size >= MAX_HOME_SLOTS) return false
+        if (cur.size >= maxRegularHomeApps()) return false
         cur.add(pkg)
         saveEssentials(ctx, cur)
         return true
@@ -434,10 +448,10 @@ object SmarterPrefs {
             renamedApps = next
             sp(ctx).edit().putString("renamed_apps", encodeMap(next)).apply()
         }
-        if (appIcons.containsKey(pkg)) {
-            val next = appIcons.toMutableMap().apply { remove(pkg) }
-            appIcons = next
-            sp(ctx).edit().putString("app_icons", encodeMap(next)).apply()
+        if (customAppIcons.containsKey(pkg)) {
+            val next = customAppIcons.toMutableMap().apply { remove(pkg) }
+            customAppIcons = next
+            sp(ctx).edit().putString("custom_app_icons", encodeMap(next)).apply()
         }
     }
 
@@ -453,6 +467,34 @@ object SmarterPrefs {
         if (newName.isBlank()) next.remove(pkg) else next[pkg] = newName.trim()
         renamedApps = next
         sp(ctx).edit().putString("renamed_apps", encodeMap(next)).apply()
+    }
+
+    /** Returns true if updated, false if Home is already full (32/32 regular apps). */
+    fun setWalkmanShowHome(ctx: Context, show: Boolean): Boolean {
+        if (show && !walkmanShowOnHome && essentials.size >= MAX_HOME_SLOTS) {
+            return false
+        }
+        walkmanShowOnHome = show
+        if (!show) {
+            walkmanLockedAsPage = false
+            sp(ctx).edit().putBoolean("walkman_locked_page", false).apply()
+        }
+        sp(ctx).edit().putBoolean("walkman_show_home", show).apply()
+        return true
+    }
+
+    /** Returns true if updated, false if Walkman cannot be added to a full Home (32/32). */
+    fun setWalkmanLocked(ctx: Context, locked: Boolean): Boolean {
+        if (locked && !walkmanShowOnHome && essentials.size >= MAX_HOME_SLOTS) {
+            return false
+        }
+        walkmanLockedAsPage = locked
+        if (locked && !walkmanShowOnHome) {
+            walkmanShowOnHome = true
+            sp(ctx).edit().putBoolean("walkman_show_home", true).apply()
+        }
+        sp(ctx).edit().putBoolean("walkman_locked_page", locked).apply()
+        return true
     }
 
     fun setAppIcon(ctx: Context, pkg: String, iconKey: String) {

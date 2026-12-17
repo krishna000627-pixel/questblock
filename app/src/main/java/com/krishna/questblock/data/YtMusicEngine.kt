@@ -1,11 +1,14 @@
 package com.krishna.questblock.data
 
+import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.net.Uri
+import android.provider.MediaStore
 import android.util.LruCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,6 +35,7 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
 
@@ -42,16 +46,23 @@ data class YtTrack(
     val album: String = "",
     val durationSec: Int = 0,
     val thumbnailUrl: String = "",
+    val localUri: String = "", // content://... or file path for local storage tracks
+)
+
+data class YtPlaylist(
+    val id: String,
+    val name: String,
+    val tracks: List<YtTrack> = emptyList(),
 )
 
 enum class RepeatMode { OFF, ALL, ONE }
 
 /**
- * Lightweight zero-dependency YouTube Music InnerTube engine.
- * - Uses java.net.HttpURLConnection + org.json (no Ktor/OkHttp/Media3/Coil bloat).
- * - Indian region defaults (gl = "IN", hl = "en") with curated Hindi/Bollywood/Indie/Punjabi moods.
- * - Optional WebView login cookie persistence with SAPISIDHASH Authorization headers.
- * - Offline downloads saved under filesDir/ytm_downloads/<videoId>.m4a.
+ * Lightweight zero-dependency YouTube Music InnerTube + Local Audio engine.
+ * - Echo-Music style InnerTube cookie authentication (paste raw cookies or capture via WebView -> SAPISIDHASH).
+ * - Indian region defaults (gl = "IN", hl = "en") with curated mood chips.
+ * - Local storage scanner (MediaStore.Audio.Media + offline filesDir/ytm_downloads/).
+ * - Persistent custom playlists supporting both online and local tracks.
  */
 object YtMusicEngine {
     private const val PREFS_NAME = "ytm_prefs"
@@ -61,6 +72,7 @@ object YtMusicEngine {
     private const val KEY_LIKED = "ytm_liked"
     private const val KEY_RECENT = "ytm_recent"
     private const val KEY_DOWNLOADS = "ytm_downloads"
+    private const val KEY_PLAYLISTS = "ytm_playlists"
     private const val KEY_LCD_ART = "ytm_lcd_art"
 
     private const val ORIGIN_YTM = "https://music.youtube.com"
@@ -87,20 +99,24 @@ object YtMusicEngine {
 
     private val artCache = LruCache<String, Bitmap>(24)
 
-    // Reactive auth state
+    // Auth state (Echo-Music InnerTube cookie system)
     var isLoggedIn by mutableStateOf(false)
         private set
     var accountLabel by mutableStateOf("GUEST")
         private set
+    var rawCookiePreview by mutableStateOf("")
+        private set
     private var cookieHeader: String = ""
     private var sapisid: String = ""
 
-    // Reactive playback state
+    // Library & playback state
     val queue = mutableStateListOf<YtTrack>()
     val liked = mutableStateListOf<YtTrack>()
     val recent = mutableStateListOf<YtTrack>()
     val downloads = mutableStateListOf<YtTrack>()
-    val downloadingIds = mutableStateMapOf<String, Int>() // id -> progress 0..100 (or -1)
+    val localTracks = mutableStateListOf<YtTrack>()
+    val playlists = mutableStateListOf<YtPlaylist>()
+    val downloadingIds = mutableStateMapOf<String, Int>()
 
     var currentIndex by mutableIntStateOf(-1)
         private set
@@ -109,6 +125,8 @@ object YtMusicEngine {
     var isPlaying by mutableStateOf(false)
         private set
     var isBuffering by mutableStateOf(false)
+        private set
+    var isScanningLocal by mutableStateOf(false)
         private set
     var positionMs by mutableLongStateOf(0L)
         private set
@@ -146,10 +164,8 @@ object YtMusicEngine {
         return f.exists() && f.length() > 16_384L
     }
 
-    fun downloadsTotalBytes(ctx: Context): Long {
-        val dir = downloadsDir(ctx)
-        return dir.listFiles()?.sumOf { it.length() } ?: 0L
-    }
+    fun downloadsTotalBytes(ctx: Context): Long =
+        downloadsDir(ctx).listFiles()?.sumOf { it.length() } ?: 0L
 
     fun isLiked(trackId: String): Boolean = liked.any { it.id == trackId }
 
@@ -160,7 +176,8 @@ object YtMusicEngine {
         cookieHeader = p.getString(KEY_COOKIE, "") ?: ""
         sapisid = p.getString(KEY_SAPISID, "") ?: ""
         isLoggedIn = sapisid.isNotBlank() && cookieHeader.isNotBlank()
-        accountLabel = p.getString(KEY_ACCOUNT, if (isLoggedIn) "YTM USER" else "GUEST") ?: "GUEST"
+        accountLabel = p.getString(KEY_ACCOUNT, if (isLoggedIn) "INNERTUBE AUTH" else "GUEST") ?: "GUEST"
+        rawCookiePreview = if (isLoggedIn) cookieHeader.take(48) + "..." else ""
         lcdArtTint = p.getBoolean(KEY_LCD_ART, true)
 
         liked.clear()
@@ -169,6 +186,8 @@ object YtMusicEngine {
         recent.addAll(decodeTrackList(p.getString(KEY_RECENT, "[]")))
         downloads.clear()
         downloads.addAll(decodeTrackList(p.getString(KEY_DOWNLOADS, "[]")).filter { isDownloaded(ctx, it.id) })
+        playlists.clear()
+        playlists.addAll(decodePlaylists(p.getString(KEY_PLAYLISTS, "[]")))
     }
 
     fun toggleLcdArt(ctx: Context) {
@@ -176,19 +195,25 @@ object YtMusicEngine {
         sp(ctx).edit().putBoolean(KEY_LCD_ART, lcdArtTint).apply()
     }
 
-    fun saveLoginCookies(ctx: Context, rawCookies: String, label: String = "GOOGLE ACCT"): Boolean {
-        val extracted = extractSapisid(rawCookies)
+    // =========================================================================
+    // Echo-Music InnerTube Cookie Auth
+    // =========================================================================
+
+    fun saveLoginCookies(ctx: Context, rawCookies: String, label: String = "INNERTUBE AUTH"): Boolean {
+        val cleaned = rawCookies.replace("\n", " ").replace("\r", " ").trim()
+        val extracted = extractSapisid(cleaned)
         if (extracted.isBlank()) return false
-        cookieHeader = rawCookies.trim()
+        cookieHeader = cleaned
         sapisid = extracted
         isLoggedIn = true
         accountLabel = label
+        rawCookiePreview = cleaned.take(48) + if (cleaned.length > 48) "..." else ""
         sp(ctx).edit()
             .putString(KEY_COOKIE, cookieHeader)
             .putString(KEY_SAPISID, sapisid)
             .putString(KEY_ACCOUNT, accountLabel)
             .apply()
-        statusText = "SIGNED IN"
+        statusText = "COOKIE SAVED"
         errorText = null
         return true
     }
@@ -198,6 +223,7 @@ object YtMusicEngine {
         sapisid = ""
         isLoggedIn = false
         accountLabel = "GUEST"
+        rawCookiePreview = ""
         runCatching {
             android.webkit.CookieManager.getInstance().removeAllCookies(null)
             android.webkit.CookieManager.getInstance().flush()
@@ -233,17 +259,177 @@ object YtMusicEngine {
         return "SAPISIDHASH ${ts}_$hex"
     }
 
+    // =========================================================================
+    // Local Storage Audio Scanner (MediaStore + offline ytm_downloads/)
+    // =========================================================================
+
+    fun scanLocalAudio(ctx: Context) {
+        if (isScanningLocal) return
+        isScanningLocal = true
+        scope.launch {
+            val scanned = withContext(Dispatchers.IO) {
+                val out = mutableListOf<YtTrack>()
+                // 1. Offline Walkman downloads
+                downloads.toList().forEach { t ->
+                    val f = localFile(ctx, t.id)
+                    if (f.exists() && f.length() > 16_384L) {
+                        out.add(t.copy(album = "OFFLINE DL", localUri = f.absolutePath))
+                    }
+                }
+                // 2. Device MediaStore audio files
+                runCatching {
+                    val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                    val proj = arrayOf(
+                        MediaStore.Audio.Media._ID,
+                        MediaStore.Audio.Media.TITLE,
+                        MediaStore.Audio.Media.ARTIST,
+                        MediaStore.Audio.Media.ALBUM,
+                        MediaStore.Audio.Media.DURATION,
+                        MediaStore.Audio.Media.IS_MUSIC,
+                    )
+                    ctx.contentResolver.query(
+                        uri,
+                        proj,
+                        "${MediaStore.Audio.Media.DURATION} > 10000",
+                        null,
+                        "${MediaStore.Audio.Media.TITLE} ASC",
+                    )?.use { cur ->
+                        val idCol = cur.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+                        val titleCol = cur.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                        val artistCol = cur.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                        val albumCol = cur.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+                        val durCol = cur.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                        while (cur.moveToNext()) {
+                            val id = cur.getLong(idCol)
+                            val title = cur.getString(titleCol)?.takeIf { it.isNotBlank() } ?: "Audio #$id"
+                            val artist = cur.getString(artistCol)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "Local Audio"
+                            val album = cur.getString(albumCol)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: "LOCAL"
+                            val durSec = (cur.getLong(durCol) / 1000L).toInt().coerceAtLeast(0)
+                            val contentUri = ContentUris.withAppendedId(uri, id).toString()
+                            out.add(
+                                YtTrack(
+                                    id = "local_$id",
+                                    title = title,
+                                    artist = artist,
+                                    album = album,
+                                    durationSec = durSec,
+                                    localUri = contentUri,
+                                ),
+                            )
+                        }
+                    }
+                }
+                out
+            }
+            localTracks.clear()
+            localTracks.addAll(scanned)
+            isScanningLocal = false
+            statusText = "${scanned.size} LOCAL TRACKS"
+        }
+    }
+
+    fun clearDownloadsCache(ctx: Context) {
+        downloadsDir(ctx).listFiles()?.forEach { it.delete() }
+        downloads.clear()
+        sp(ctx).edit().putString(KEY_DOWNLOADS, "[]").apply()
+        statusText = "CACHE CLEARED"
+        scanLocalAudio(ctx)
+    }
+
+    // =========================================================================
+    // Custom Playlists
+    // =========================================================================
+
+    fun createPlaylist(ctx: Context, name: String): YtPlaylist? {
+        val clean = name.trim()
+        if (clean.isBlank()) return null
+        val pl = YtPlaylist(id = UUID.randomUUID().toString(), name = clean, tracks = emptyList())
+        playlists.add(0, pl)
+        persistPlaylists(ctx)
+        statusText = "PLAYLIST CREATED"
+        return pl
+    }
+
+    fun renamePlaylist(ctx: Context, playlistId: String, newName: String) {
+        val clean = newName.trim()
+        if (clean.isBlank()) return
+        val idx = playlists.indexOfFirst { it.id == playlistId }
+        if (idx >= 0) {
+            playlists[idx] = playlists[idx].copy(name = clean)
+            persistPlaylists(ctx)
+        }
+    }
+
+    fun deletePlaylist(ctx: Context, playlistId: String) {
+        playlists.removeAll { it.id == playlistId }
+        persistPlaylists(ctx)
+        statusText = "PLAYLIST DELETED"
+    }
+
+    fun addTrackToPlaylist(ctx: Context, playlistId: String, track: YtTrack): Boolean {
+        val idx = playlists.indexOfFirst { it.id == playlistId }
+        if (idx < 0) return false
+        val pl = playlists[idx]
+        if (pl.tracks.any { it.id == track.id }) return false
+        playlists[idx] = pl.copy(tracks = pl.tracks + track)
+        persistPlaylists(ctx)
+        statusText = "ADDED TO ${pl.name.take(10).uppercase()}"
+        return true
+    }
+
+    fun removeTrackFromPlaylist(ctx: Context, playlistId: String, trackId: String) {
+        val idx = playlists.indexOfFirst { it.id == playlistId }
+        if (idx < 0) return
+        val pl = playlists[idx]
+        playlists[idx] = pl.copy(tracks = pl.tracks.filterNot { it.id == trackId })
+        persistPlaylists(ctx)
+    }
+
+    private fun persistPlaylists(ctx: Context) {
+        val arr = JSONArray()
+        playlists.forEach { pl ->
+            arr.put(
+                JSONObject()
+                    .put("id", pl.id)
+                    .put("name", pl.name)
+                    .put("tracks", encodeTrackArray(pl.tracks)),
+            )
+        }
+        sp(ctx).edit().putString(KEY_PLAYLISTS, arr.toString()).apply()
+    }
+
+    private fun decodePlaylists(raw: String?): List<YtPlaylist> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id")
+                    val name = o.optString("name")
+                    if (id.isBlank() || name.isBlank()) continue
+                    val tArr = o.optJSONArray("tracks") ?: JSONArray()
+                    add(YtPlaylist(id = id, name = name, tracks = decodeTrackArray(tArr)))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    // =========================================================================
+    // Playback & Queue
+    // =========================================================================
+
     fun toggleLike(ctx: Context, track: YtTrack) {
         val idx = liked.indexOfFirst { it.id == track.id }
         if (idx >= 0) liked.removeAt(idx) else liked.add(0, track)
-        sp(ctx).edit().putString(KEY_LIKED, encodeTrackList(liked)).apply()
+        sp(ctx).edit().putString(KEY_LIKED, encodeTrackArray(liked).toString()).apply()
     }
 
     private fun pushRecent(ctx: Context, track: YtTrack) {
         recent.removeAll { it.id == track.id }
         recent.add(0, track)
         while (recent.size > 40) recent.removeAt(recent.lastIndex)
-        sp(ctx).edit().putString(KEY_RECENT, encodeTrackList(recent)).apply()
+        sp(ctx).edit().putString(KEY_RECENT, encodeTrackArray(recent).toString()).apply()
     }
 
     fun addToQueue(track: YtTrack) {
@@ -256,13 +442,9 @@ object YtMusicEngine {
     fun removeFromQueue(index: Int) {
         if (index !in queue.indices) return
         queue.removeAt(index)
-        if (queue.isEmpty()) {
-            currentIndex = -1
-        } else if (index < currentIndex) {
-            currentIndex -= 1
-        } else if (index == currentIndex) {
-            currentIndex = min(currentIndex, queue.lastIndex)
-        }
+        if (queue.isEmpty()) currentIndex = -1
+        else if (index < currentIndex) currentIndex -= 1
+        else if (index == currentIndex) currentIndex = min(currentIndex, queue.lastIndex)
     }
 
     fun toggleShuffle() {
@@ -302,7 +484,7 @@ object YtMusicEngine {
             searchResults.clear()
             searchResults.addAll(res)
             statusText = if (res.isEmpty()) "NO RESULTS" else "${res.size} TRACKS · IN"
-            if (res.isEmpty()) errorText = "Check internet or try another Indian song query."
+            if (res.isEmpty()) errorText = "Check internet or try another query."
         }
     }
 
@@ -315,9 +497,8 @@ object YtMusicEngine {
 
     fun playTrack(ctx: Context, track: YtTrack) {
         val existing = queue.indexOfFirst { it.id == track.id }
-        if (existing >= 0) {
-            playAtIndex(ctx, existing)
-        } else {
+        if (existing >= 0) playAtIndex(ctx, existing)
+        else {
             queue.add(track)
             playAtIndex(ctx, queue.lastIndex)
         }
@@ -332,30 +513,39 @@ object YtMusicEngine {
         isBuffering = true
         positionMs = 0L
         durationMs = track.durationSec * 1000L
-        statusText = if (isDownloaded(ctx, track.id)) "OFFLINE PLAY" else "TUNING..."
         pushRecent(ctx, track)
 
-        val local = localFile(ctx, track.id)
-        scope.launch {
-            val dataSource: String? = if (local.exists() && local.length() > 16_384L) {
-                local.absolutePath
-            } else {
-                withContext(Dispatchers.IO) { resolveAudioStreamUrl(track.id) }
-            }
+        // 1. Direct local storage URI (MediaStore or downloaded file path)
+        if (track.localUri.isNotBlank()) {
+            statusText = "PLAY · LOCAL"
+            startMediaPlayer(ctx, track.localUri, isLocal = true, isContentUri = track.localUri.startsWith("content://"))
+            return
+        }
 
-            if (dataSource.isNullOrBlank()) {
+        // 2. Cached offline download
+        val local = localFile(ctx, track.id)
+        if (local.exists() && local.length() > 16_384L) {
+            statusText = "PLAY · OFFLINE"
+            startMediaPlayer(ctx, local.absolutePath, isLocal = true, isContentUri = false)
+            return
+        }
+
+        // 3. Online InnerTube stream
+        statusText = "TUNING..."
+        scope.launch {
+            val streamUrl = withContext(Dispatchers.IO) { resolveAudioStreamUrl(track.id) }
+            if (streamUrl.isNullOrBlank()) {
                 isBuffering = false
                 isPlaying = false
                 statusText = "STREAM ERR"
-                errorText = "Could not resolve audio stream. Try downloading or signing in."
+                errorText = "Stream failed. Save cookie in Settings or play offline."
                 return@launch
             }
-
-            startMediaPlayer(ctx, dataSource, isLocal = dataSource == local.absolutePath)
+            startMediaPlayer(ctx, streamUrl, isLocal = false, isContentUri = false)
         }
     }
 
-    private fun startMediaPlayer(ctx: Context, source: String, isLocal: Boolean) {
+    private fun startMediaPlayer(ctx: Context, source: String, isLocal: Boolean, isContentUri: Boolean) {
         releasePlayer()
         runCatching {
             val mp = MediaPlayer().apply {
@@ -363,15 +553,19 @@ object YtMusicEngine {
                     AudioAttributes.Builder()
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .build()
+                        .build(),
                 )
-                setDataSource(source)
+                if (isContentUri) {
+                    setDataSource(ctx, Uri.parse(source))
+                } else {
+                    setDataSource(source)
+                }
                 setOnPreparedListener { readyMp ->
                     isBuffering = false
                     durationMs = max(readyMp.duration.toLong(), durationMs)
                     readyMp.start()
                     isPlaying = true
-                    statusText = if (isLocal) "PLAY · OFFLINE" else "PLAY · STREAM"
+                    statusText = if (isLocal) "PLAY · LOCAL" else "PLAY · STREAM"
                     startTicker()
                 }
                 setOnCompletionListener {
@@ -386,7 +580,7 @@ object YtMusicEngine {
                     isBuffering = false
                     isPlaying = false
                     statusText = "AUDIO ERROR"
-                    errorText = "Playback failed on this format. Try another track."
+                    errorText = "Playback failed on this format."
                     true
                 }
                 prepareAsync()
@@ -419,11 +613,9 @@ object YtMusicEngine {
     fun togglePlayPause(ctx: Context) {
         val mp = player
         if (mp == null) {
-            if (currentTrack != null && currentIndex in queue.indices) {
-                playAtIndex(ctx, currentIndex)
-            } else if (searchResults.isNotEmpty()) {
-                playFromList(ctx, searchResults.toList(), 0)
-            }
+            if (currentTrack != null && currentIndex in queue.indices) playAtIndex(ctx, currentIndex)
+            else if (localTracks.isNotEmpty()) playFromList(ctx, localTracks.toList(), 0)
+            else if (searchResults.isNotEmpty()) playFromList(ctx, searchResults.toList(), 0)
             return
         }
         runCatching {
@@ -449,9 +641,7 @@ object YtMusicEngine {
         }
     }
 
-    fun skipBy(deltaMs: Long) {
-        seekTo(positionMs + deltaMs)
-    }
+    fun skipBy(deltaMs: Long) = seekTo(positionMs + deltaMs)
 
     fun next(ctx: Context) {
         if (queue.isEmpty()) return
@@ -483,7 +673,7 @@ object YtMusicEngine {
     }
 
     fun downloadTrack(ctx: Context, track: YtTrack) {
-        if (downloadingIds.containsKey(track.id) || isDownloaded(ctx, track.id)) return
+        if (track.localUri.isNotBlank() || downloadingIds.containsKey(track.id) || isDownloaded(ctx, track.id)) return
         downloadingIds[track.id] = 1
         statusText = "DL ${track.title.take(12).uppercase()}"
         scope.launch {
@@ -509,9 +699,7 @@ object YtMusicEngine {
                                 output.write(buf, 0, n)
                                 readTotal += n
                                 val pct = ((readTotal * 100L) / total).toInt().coerceIn(1, 99)
-                                launch(Dispatchers.Main) {
-                                    downloadingIds[track.id] = pct
-                                }
+                                launch(Dispatchers.Main) { downloadingIds[track.id] = pct }
                             }
                         }
                     }
@@ -531,8 +719,9 @@ object YtMusicEngine {
             downloadingIds.remove(track.id)
             if (ok) {
                 if (downloads.none { it.id == track.id }) downloads.add(0, track)
-                sp(ctx).edit().putString(KEY_DOWNLOADS, encodeTrackList(downloads)).apply()
+                sp(ctx).edit().putString(KEY_DOWNLOADS, encodeTrackArray(downloads).toString()).apply()
                 statusText = "SAVED OFFLINE"
+                scanLocalAudio(ctx)
             } else {
                 statusText = "DL FAILED"
                 errorText = "Offline download failed for ${track.title}."
@@ -543,8 +732,9 @@ object YtMusicEngine {
     fun deleteDownload(ctx: Context, trackId: String) {
         localFile(ctx, trackId).delete()
         downloads.removeAll { it.id == trackId }
-        sp(ctx).edit().putString(KEY_DOWNLOADS, encodeTrackList(downloads)).apply()
+        sp(ctx).edit().putString(KEY_DOWNLOADS, encodeTrackArray(downloads).toString()).apply()
         statusText = "DL REMOVED"
+        scanLocalAudio(ctx)
     }
 
     suspend fun loadBitmap(url: String): Bitmap? {
@@ -578,7 +768,7 @@ object YtMusicEngine {
     }
 
     // =========================================================================
-    // InnerTube JSON Network Layer (zero extra dependencies)
+    // InnerTube JSON Network Layer
     // =========================================================================
 
     private fun postInnerTube(
@@ -619,7 +809,6 @@ object YtMusicEngine {
                 .put("hl", "en")
                 .put("gl", "IN"),
         )
-        // params for Songs filter on YouTube Music
         val payload = JSONObject()
             .put("context", ctxObj)
             .put("query", query)
@@ -629,7 +818,6 @@ object YtMusicEngine {
         val parsed = mutableListOf<YtTrack>()
         collectMusicItems(json, parsed)
         if (parsed.isEmpty()) {
-            // Retry without strict songs filter
             payload.remove("params")
             val broad = postInnerTube("search", payload, useAuth = isLoggedIn)
             if (broad != null) collectMusicItems(broad, parsed)
@@ -694,21 +882,15 @@ object YtMusicEngine {
         when (node) {
             is JSONObject -> {
                 val item = node.optJSONObject("musicResponsiveListItemRenderer")
-                if (item != null) {
-                    parseListItem(item)?.let { out.add(it) }
-                }
+                if (item != null) parseListItem(item)?.let { out.add(it) }
                 val keys = node.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()
-                    if (k != "musicResponsiveListItemRenderer") {
-                        collectMusicItems(node.opt(k), out)
-                    }
+                    if (k != "musicResponsiveListItemRenderer") collectMusicItems(node.opt(k), out)
                 }
             }
             is JSONArray -> {
-                for (i in 0 until node.length()) {
-                    collectMusicItems(node.opt(i), out)
-                }
+                for (i in 0 until node.length()) collectMusicItems(node.opt(i), out)
             }
         }
     }
@@ -741,10 +923,10 @@ object YtMusicEngine {
             ?.optJSONObject("musicThumbnailRenderer")
             ?.optJSONObject("thumbnail")
             ?.optJSONArray("thumbnails")
-        var thumbUrl = ""
-        if (thumbs != null && thumbs.length() > 0) {
-            thumbUrl = thumbs.optJSONObject(thumbs.length() - 1)?.optString("url") ?: ""
-        }
+        val thumbUrl = if (thumbs != null && thumbs.length() > 0) {
+            thumbs.optJSONObject(thumbs.length() - 1)?.optString("url") ?: ""
+        } else ""
+
         return YtTrack(
             id = videoId,
             title = title,
@@ -758,9 +940,7 @@ object YtMusicEngine {
     private fun readRunsText(textObj: JSONObject?): String {
         val runs = textObj?.optJSONArray("runs") ?: return ""
         val sb = StringBuilder()
-        for (i in 0 until runs.length()) {
-            sb.append(runs.optJSONObject(i)?.optString("text") ?: "")
-        }
+        for (i in 0 until runs.length()) sb.append(runs.optJSONObject(i)?.optString("text") ?: "")
         return sb.toString().trim()
     }
 
@@ -773,7 +953,7 @@ object YtMusicEngine {
         }
     }
 
-    private fun encodeTrackList(list: List<YtTrack>): String {
+    private fun encodeTrackArray(list: List<YtTrack>): JSONArray {
         val arr = JSONArray()
         list.forEach { t ->
             arr.put(
@@ -783,33 +963,34 @@ object YtMusicEngine {
                     .put("artist", t.artist)
                     .put("album", t.album)
                     .put("durationSec", t.durationSec)
-                    .put("thumbnailUrl", t.thumbnailUrl),
+                    .put("thumbnailUrl", t.thumbnailUrl)
+                    .put("localUri", t.localUri),
             )
         }
-        return arr.toString()
+        return arr
     }
 
     private fun decodeTrackList(raw: String?): List<YtTrack> {
         if (raw.isNullOrBlank()) return emptyList()
-        return runCatching {
-            val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val id = o.optString("id")
-                    if (id.isBlank()) continue
-                    add(
-                        YtTrack(
-                            id = id,
-                            title = o.optString("title"),
-                            artist = o.optString("artist"),
-                            album = o.optString("album"),
-                            durationSec = o.optInt("durationSec", 0),
-                            thumbnailUrl = o.optString("thumbnailUrl"),
-                        ),
-                    )
-                }
-            }
-        }.getOrDefault(emptyList())
+        return runCatching { decodeTrackArray(JSONArray(raw)) }.getOrDefault(emptyList())
+    }
+
+    private fun decodeTrackArray(arr: JSONArray): List<YtTrack> = buildList {
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id")
+            if (id.isBlank()) continue
+            add(
+                YtTrack(
+                    id = id,
+                    title = o.optString("title"),
+                    artist = o.optString("artist"),
+                    album = o.optString("album"),
+                    durationSec = o.optInt("durationSec", 0),
+                    thumbnailUrl = o.optString("thumbnailUrl"),
+                    localUri = o.optString("localUri"),
+                ),
+            )
+        }
     }
 }

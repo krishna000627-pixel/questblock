@@ -71,6 +71,7 @@ import com.krishna.questblock.data.Player
 import com.krishna.questblock.data.dayNumber
 import com.krishna.questblock.data.enforcedAt
 import com.krishna.questblock.data.SmarterLcdColors
+import com.krishna.questblock.data.Flags
 import com.krishna.questblock.data.SmarterPrefs
 import com.krishna.questblock.data.TaskEntity
 import com.krishna.questblock.data.UsageTracker
@@ -84,6 +85,8 @@ import java.util.Locale
 import java.util.TimeZone
 import javax.inject.Inject
 
+internal const val WALKMAN_PKG = "__questblock_walkman__"
+
 internal data class LaunchableApp(
     val pkg: String,
     val label: String,
@@ -96,6 +99,7 @@ private sealed class LauncherPage {
     data class Extras(val tool: String? = null) : LauncherPage()
     data object LockScreens : LauncherPage()
     data class Game(val id: String) : LauncherPage()
+    data object Walkman : LauncherPage()
 }
 
 /**
@@ -319,6 +323,12 @@ private fun LauncherRoot(
                     },
                 )
             }
+            page is LauncherPage.Walkman || (page is LauncherPage.Home && Flags.get("walkman_ytm") && SmarterPrefs.walkmanLockedAsPage) -> {
+                WalkmanYtMusicScreen(
+                    colors = colors,
+                    onBack = { onNavigate(LauncherPage.Home) },
+                )
+            }
             page is LauncherPage.Home -> {
                 val nowFocusMs = System.currentTimeMillis()
                 val focusActive = player.focusModeUntil > nowFocusMs
@@ -345,6 +355,7 @@ private fun LauncherRoot(
                         onOpenQuestBlock = onOpenQuestBlock,
                         onLaunchPkg = onLaunchPkg,
                         onLongPressApp = { app -> longPressApp = app },
+                        onOpenWalkman = { onNavigate(LauncherPage.Walkman) },
                     )
                 }
             }
@@ -418,6 +429,7 @@ private fun SmarterHomeScreen(
     onOpenQuestBlock: (String?) -> Unit,
     onLaunchPkg: (String) -> Unit,
     onLongPressApp: (LaunchableApp) -> Unit,
+    onOpenWalkman: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -462,11 +474,16 @@ private fun SmarterHomeScreen(
     val dayOfYear = remember(nowMs) { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
     val activeQuote = SmarterPrefs.DAILY_QUOTES[(dayOfYear + quoteOffset) % SmarterPrefs.DAILY_QUOTES.size]
 
-    val essentialApps = remember(allApps, SmarterPrefs.essentials, SmarterPrefs.renamedApps) {
+    val essentialApps = remember(allApps, SmarterPrefs.essentials, SmarterPrefs.renamedApps, SmarterPrefs.walkmanShowOnHome) {
         val byPkg = allApps.associateBy { it.pkg }
-        SmarterPrefs.essentials.mapNotNull { pkg ->
+        val base = SmarterPrefs.essentials.mapNotNull { pkg ->
             val a = byPkg[pkg] ?: return@mapNotNull null
             a.copy(label = SmarterPrefs.renamedApps[pkg] ?: a.label)
+        }
+        if (Flags.get("walkman_ytm") && SmarterPrefs.walkmanShowOnHome) {
+            base + LaunchableApp(pkg = WALKMAN_PKG, label = if (SmarterPrefs.walkmanLockedAsPage) "Walkman*" else "Walkman")
+        } else {
+            base
         }
     }
 
@@ -704,7 +721,7 @@ private fun SmarterHomeScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .combinedClickable(
-                                        onClick = { onLaunchPkg(app.pkg) },
+                                        onClick = { if (app.pkg == WALKMAN_PKG) onOpenWalkman() else onLaunchPkg(app.pkg) },
                                         onLongClick = { onLongPressApp(app) },
                                     )
                                     .padding(vertical = 4.dp),
@@ -1263,7 +1280,7 @@ private fun SmarterAppActionModal(
                         )
                     }
                 }
-                val slotCount = SmarterPrefs.essentials.size
+                val slotCount = SmarterPrefs.totalHomeTilesUsed()
                 LcdToggleBadge(
                     if (isHome) "REMOVE FROM HOME ($slotCount/${SmarterPrefs.MAX_HOME_SLOTS})" else "PIN TO HOME ($slotCount/${SmarterPrefs.MAX_HOME_SLOTS})",
                     isHome,
@@ -1273,7 +1290,7 @@ private fun SmarterAppActionModal(
                         if (ok) {
                             onDismiss()
                         } else {
-                            homeFullMsg = "HOME IS FULL ($slotCount/${SmarterPrefs.MAX_HOME_SLOTS}). REMOVE AN APP FIRST."
+                            homeFullMsg = if (SmarterPrefs.walkmanShowOnHome) "HOME FULL (31 apps + Walkman = 32/32). Remove an app or hide Walkman." else "HOME IS FULL ($slotCount/${SmarterPrefs.MAX_HOME_SLOTS}). REMOVE AN APP FIRST."
                             android.widget.Toast.makeText(
                                 ctx,
                                 "Home screen full (${SmarterPrefs.MAX_HOME_SLOTS} apps max). Remove an app first.",

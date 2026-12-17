@@ -67,6 +67,7 @@ fun SmarterSettingsScreen(
         "pager" -> SmarterPagerSettingsView(colors, onBack = { if (initialSubPage != null) onBack() else subPage = null })
         "permissions" -> SmarterPermissionsView(colors, onBack = { if (initialSubPage != null) onBack() else subPage = null })
         "data" -> SmarterDataView(colors, onBack = { if (initialSubPage != null) onBack() else subPage = null })
+        "walkman" -> WalkmanSettingsView(colors = colors, onBack = { if (initialSubPage != null) onBack() else subPage = null })
         else -> {
             var resumeTick by remember { mutableIntStateOf(0) }
             val lifecycleOwner = LocalLifecycleOwner.current
@@ -135,6 +136,8 @@ fun SmarterSettingsScreen(
                     SettingsNavRow("Focus", "Pager ▸", colors) { subPage = "focus" }
                     Spacer(Modifier.height(10.dp))
                     SettingsNavRow("Pager", "${if (SmarterPrefs.pagerEnabled) "On" else "Off"} ▸", colors) { subPage = "pager" }
+                    Spacer(Modifier.height(10.dp))
+                    SettingsNavRow("Walkman YT Music", "${if (SmarterPrefs.walkmanLockedAsPage) "Locked" else if (SmarterPrefs.walkmanShowOnHome) "On Home" else "Hidden"} ▸", colors) { subPage = "walkman" }
                 }
 
                 // REGION
