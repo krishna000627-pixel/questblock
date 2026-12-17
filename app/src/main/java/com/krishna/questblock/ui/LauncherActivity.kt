@@ -119,6 +119,9 @@ class LauncherActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         SmarterPrefs.ensureLoaded(this)
+        if (intent?.getBooleanExtra("open_walkman", false) == true) {
+            page = LauncherPage.Walkman
+        }
         applySystemBars()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -176,7 +179,11 @@ class LauncherActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        page = LauncherPage.Home
+        page = if (intent.getBooleanExtra("open_walkman", false)) {
+            LauncherPage.Walkman
+        } else {
+            LauncherPage.Home
+        }
         if (StrictFocusGuard.strictNow(this)) {
             openQuestBlockHub("focus")
         }

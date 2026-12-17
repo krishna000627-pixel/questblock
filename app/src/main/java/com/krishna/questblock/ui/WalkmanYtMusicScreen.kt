@@ -1110,6 +1110,31 @@ fun WalkmanSettingsView(
             }
         }
 
+        // Album Art Display Settings
+        LcdFrameBox(colors) {
+            Text("ALBUM ART DISPLAY", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.2.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Full Color Album Art", color = colors.ink, fontFamily = LcdMono, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (!YtMusicEngine.lcdArtTint) "Showing original full color covers" else "Showing monochrome LCD tinted covers",
+                        color = colors.muted,
+                        fontFamily = LcdMono,
+                        fontSize = 9.sp,
+                    )
+                }
+                LcdToggleBadge(
+                    if (!YtMusicEngine.lcdArtTint) "ON" else "OFF",
+                    !YtMusicEngine.lcdArtTint,
+                    colors,
+                    {
+                        YtMusicEngine.setFullColorArt(ctx, YtMusicEngine.lcdArtTint)
+                    },
+                )
+            }
+        }
+
         // Echo-Music InnerTube Cookie Login Box
         LcdFrameBox(colors) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

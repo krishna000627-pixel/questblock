@@ -36,6 +36,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.UUID
+import com.krishna.questblock.service.WalkmanMediaController
 import kotlin.math.max
 import kotlin.math.min
 
@@ -82,14 +83,19 @@ object YtMusicEngine {
 
     private const val ORIGIN_YTM = "https://music.youtube.com"
     private const val ORIGIN_YT = "https://www.youtube.com"
+    private const val HOST_API = "https://youtubei.googleapis.com"
     private const val UA_WEB =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     private const val UA_ANDROID_MUSIC =
         "com.google.android.apps.youtube.music/7.27.52 (Linux; U; Android 14; en_IN) gzip"
     private const val UA_ANDROID_VR =
+        "com.google.android.apps.youtube.vr.oculus/1.62.20 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+    private const val UA_ANDROID_VR_LEGACY =
         "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
     private const val UA_IOS =
-        "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 17_7 like Mac OS X)"
+        "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)"
+    private const val UA_ANDROID_TESTSUITE =
+        "com.google.android.youtube/1.9 (Linux; U; Android 11) gzip"
 
     private data class StreamResult(
         val url: String,
@@ -101,8 +107,16 @@ object YtMusicEngine {
         val clientId: String,
         val version: String,
         val userAgent: String,
+        val host: String,
         val origin: String,
         val sendAuth: Boolean,
+        val deviceMake: String? = null,
+        val deviceModel: String? = null,
+        val osName: String? = null,
+        val osVersion: String? = null,
+        val androidSdkVersion: Int? = null,
+        val platform: String? = null,
+        val embedUrl: String? = null,
     )
 
     val INDIAN_MOODS: List<Pair<String, String>> = listOf(
@@ -120,6 +134,9 @@ object YtMusicEngine {
     private var player: MediaPlayer? = null
     private var tickerJob: Job? = null
     private var loaded = false
+    private var appContext: Context? = null
+    private var autoVisitorData: String = ""
+    private var lastStreamFailReason: String = ""
 
     private val artCache = LruCache<String, Bitmap>(24)
 
@@ -230,6 +247,7 @@ object YtMusicEngine {
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     fun ensureLoaded(ctx: Context) {
+        appContext = ctx.applicationContext
         if (loaded) return
         loaded = true
         val p = sp(ctx)
@@ -256,7 +274,11 @@ object YtMusicEngine {
     }
 
     fun toggleLcdArt(ctx: Context) {
-        lcdArtTint = !lcdArtTint
+        setFullColorArt(ctx, lcdArtTint)
+    }
+
+    fun setFullColorArt(ctx: Context, fullColor: Boolean) {
+        lcdArtTint = !fullColor
         sp(ctx).edit().putBoolean(KEY_LCD_ART, lcdArtTint).apply()
     }
 
@@ -281,6 +303,7 @@ object YtMusicEngine {
             }
         }
         statusText = "SPD ${playbackSpeed}X"
+        appContext?.let { WalkmanMediaController.update(it) }
     }
 
     fun cancelSleepTimer() {
@@ -314,6 +337,7 @@ object YtMusicEngine {
                 }
                 this@YtMusicEngine.isPlaying = false
                 statusText = "SLEEP PAUSED"
+                appContext?.let { WalkmanMediaController.update(it) }
             }
         }
     }
@@ -688,6 +712,7 @@ object YtMusicEngine {
 
     private fun playAtIndex(ctx: Context, index: Int) {
         if (index !in queue.indices) return
+        appContext = ctx.applicationContext
         val track = queue[index]
         currentIndex = index
         currentTrack = track
@@ -696,6 +721,15 @@ object YtMusicEngine {
         positionMs = 0L
         durationMs = track.durationSec * 1000L
         pushRecent(ctx, track)
+        WalkmanMediaController.update(ctx)
+        if (track.thumbnailUrl.isNotBlank()) {
+            scope.launch {
+                val bmp = loadBitmap(track.thumbnailUrl)
+                if (bmp != null && currentTrack?.id == track.id) {
+                    WalkmanMediaController.update(ctx, bmp)
+                }
+            }
+        }
 
         // 1. Direct local storage URI (MediaStore or downloaded file path)
         if (track.localUri.isNotBlank()) {
@@ -720,7 +754,13 @@ object YtMusicEngine {
                 isBuffering = false
                 isPlaying = false
                 statusText = "STREAM ERR"
-                errorText = "Stream failed. Save cookie in Settings or play offline."
+                val detail = lastStreamFailReason.take(80)
+                errorText = if (detail.isNotBlank()) {
+                    "Stream failed ($detail). Try again or play local."
+                } else {
+                    "Stream failed. Check internet, re-save cookie, or play local."
+                }
+                WalkmanMediaController.update(ctx)
                 return@launch
             }
             startMediaPlayer(
@@ -767,24 +807,27 @@ object YtMusicEngine {
                     this@YtMusicEngine.isPlaying = true
                     statusText = if (isLocal) "PLAY · LOCAL" else "PLAY · STREAM"
                     startTicker()
+                    WalkmanMediaController.update(ctx, currentTrack?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { artCache.get(it) })
                 }
                 setOnCompletionListener {
                     if (sleepEndOfTrack) {
                         sleepEndOfTrack = false
                         this@YtMusicEngine.isPlaying = false
                         statusText = "SLEEP PAUSED"
+                        WalkmanMediaController.update(ctx)
                     } else if (repeatMode == RepeatMode.ONE) {
-                        this@YtMusicEngine.seekTo(0L)
+                        this@YtMusicEngine.seekTo(0L, ctx)
                         start()
                     } else {
                         next(ctx)
                     }
                 }
-                setOnErrorListener { _, _, _ ->
+                setOnErrorListener { _, what, extra ->
                     isBuffering = false
                     this@YtMusicEngine.isPlaying = false
                     statusText = "AUDIO ERROR"
-                    errorText = "Playback failed on this format."
+                    errorText = "Playback failed (code $what/$extra)."
+                    WalkmanMediaController.update(ctx)
                     true
                 }
                 prepareAsync()
@@ -815,6 +858,7 @@ object YtMusicEngine {
     }
 
     fun togglePlayPause(ctx: Context) {
+        appContext = ctx.applicationContext
         val mp = player
         if (mp == null) {
             if (currentTrack != null && currentIndex in queue.indices) playAtIndex(ctx, currentIndex)
@@ -833,15 +877,54 @@ object YtMusicEngine {
                 statusText = "PLAYING"
                 startTicker()
             }
+            WalkmanMediaController.update(ctx, currentTrack?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { artCache.get(it) })
         }
     }
 
-    fun seekTo(ms: Long) {
+    fun pause(ctx: Context) {
+        appContext = ctx.applicationContext
+        val mp = player ?: return
+        runCatching {
+            if (mp.isPlaying) {
+                mp.pause()
+                isPlaying = false
+                statusText = "PAUSED"
+                WalkmanMediaController.update(ctx, currentTrack?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { artCache.get(it) })
+            }
+        }
+    }
+
+    fun resumeOrPlay(ctx: Context) {
+        appContext = ctx.applicationContext
+        val mp = player
+        if (mp == null) {
+            togglePlayPause(ctx)
+            return
+        }
+        runCatching {
+            if (!mp.isPlaying) {
+                mp.start()
+                isPlaying = true
+                statusText = "PLAYING"
+                startTicker()
+                WalkmanMediaController.update(ctx, currentTrack?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { artCache.get(it) })
+            }
+        }
+    }
+
+    fun stopPlayback(ctx: Context) {
+        releasePlayer()
+        statusText = "STOPPED"
+        WalkmanMediaController.dismiss(ctx)
+    }
+
+    fun seekTo(ms: Long, ctx: Context? = appContext) {
         val mp = player ?: return
         val clamped = ms.coerceIn(0L, max(durationMs, 1L))
         runCatching {
             mp.seekTo(clamped.toInt())
             positionMs = clamped
+            ctx?.let { WalkmanMediaController.update(it, currentTrack?.thumbnailUrl?.takeIf { u -> u.isNotBlank() }?.let { u -> artCache.get(u) }) }
         }
     }
 
@@ -975,32 +1058,79 @@ object YtMusicEngine {
     // InnerTube JSON Network Layer
     // =========================================================================
 
+    private fun effectiveVisitorData(): String {
+        if (visitorData.isNotBlank()) return visitorData
+        if (autoVisitorData.isNotBlank()) return autoVisitorData
+        val fetched = runCatching {
+            val body = JSONObject().put(
+                "context",
+                JSONObject().put(
+                    "client",
+                    JSONObject()
+                        .put("clientName", "ANDROID_VR")
+                        .put("clientVersion", "1.62.20")
+                        .put("deviceMake", "Oculus")
+                        .put("deviceModel", "Quest 3")
+                        .put("osName", "Android")
+                        .put("osVersion", "12L")
+                        .put("androidSdkVersion", 32)
+                        .put("hl", "en")
+                        .put("gl", "IN"),
+                ),
+            )
+            val conn = (URL("$HOST_API/youtubei/v1/visitor_id?prettyPrint=false").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("User-Agent", UA_ANDROID_VR)
+                setRequestProperty("X-YouTube-Client-Name", "28")
+                setRequestProperty("X-YouTube-Client-Version", "1.62.20")
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
+            val txt = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            conn.disconnect()
+            JSONObject(txt).optJSONObject("responseContext")?.optString("visitorData") ?: ""
+        }.getOrDefault("")
+        if (fetched.isNotBlank()) autoVisitorData = fetched
+        return autoVisitorData
+    }
+
     private fun postInnerTube(
         endpoint: String,
         body: JSONObject,
         userAgent: String = UA_WEB,
         clientNameHeader: String = "67",
         clientVersionHeader: String = "1.20250101.01.00",
+        host: String = ORIGIN_YTM,
         origin: String = ORIGIN_YTM,
         useAuth: Boolean = true,
+        sendBrowserOrigin: Boolean = true,
     ): JSONObject? = runCatching {
-        val conn = (URL("$origin/youtubei/v1/$endpoint?prettyPrint=false").openConnection() as HttpURLConnection).apply {
+        val conn = (URL("$host/youtubei/v1/$endpoint?prettyPrint=false").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
             connectTimeout = 12_000
             readTimeout = 16_000
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("User-Agent", userAgent)
-            setRequestProperty("Origin", origin)
-            setRequestProperty("Referer", "$origin/")
             setRequestProperty("X-YouTube-Client-Name", clientNameHeader)
             setRequestProperty("X-YouTube-Client-Version", clientVersionHeader)
-            if (visitorData.isNotBlank()) {
-                setRequestProperty("X-Goog-Visitor-Id", visitorData)
+            val vis = effectiveVisitorData()
+            if (vis.isNotBlank()) {
+                setRequestProperty("X-Goog-Visitor-Id", vis)
             }
-            if (useAuth && sapisid.isNotBlank() && cookieHeader.isNotBlank()) {
+            val shouldAuth = useAuth && sapisid.isNotBlank() && cookieHeader.isNotBlank()
+            if (sendBrowserOrigin || shouldAuth) {
+                setRequestProperty("Origin", origin)
+                setRequestProperty("X-Origin", origin)
+                setRequestProperty("Referer", "$origin/")
+            }
+            if (shouldAuth) {
                 setRequestProperty("Cookie", cookieHeader)
                 setRequestProperty("Authorization", buildSapisidHash(sapisid, origin))
+                setRequestProperty("X-Goog-AuthUser", "0")
                 if (dataSyncId.isNotBlank()) {
                     setRequestProperty("X-Goog-PageId", dataSyncId.substringBefore("||"))
                 }
@@ -1039,35 +1169,166 @@ object YtMusicEngine {
     }
 
     private fun resolveAudioStream(videoId: String): StreamResult? {
-        val clients = listOf(
-            InnerTubeClient("ANDROID_VR", "28", "1.60.19", UA_ANDROID_VR, ORIGIN_YT, sendAuth = false),
-            InnerTubeClient("IOS", "5", "19.45.4", UA_IOS, ORIGIN_YT, sendAuth = false),
-            InnerTubeClient("ANDROID_MUSIC", "21", "7.27.52", UA_ANDROID_MUSIC, ORIGIN_YTM, sendAuth = isLoggedIn),
-            InnerTubeClient("WEB_REMIX", "67", "1.20250101.01.00", UA_WEB, ORIGIN_YTM, sendAuth = isLoggedIn),
-        )
+        lastStreamFailReason = ""
+        val clients = buildList {
+            // 1. ANDROID_VR (unauthenticated on youtubei.googleapis.com, no browser Origin/Referer)
+            add(
+                InnerTubeClient(
+                    name = "ANDROID_VR",
+                    clientId = "28",
+                    version = "1.62.20",
+                    userAgent = UA_ANDROID_VR,
+                    host = HOST_API,
+                    origin = ORIGIN_YT,
+                    sendAuth = false,
+                    deviceMake = "Oculus",
+                    deviceModel = "Quest 3",
+                    osName = "Android",
+                    osVersion = "12L",
+                    androidSdkVersion = 32,
+                    platform = "MOBILE",
+                ),
+            )
+            // 2. ANDROID_VR (authenticated if signed in)
+            if (isLoggedIn) {
+                add(
+                    InnerTubeClient(
+                        name = "ANDROID_VR",
+                        clientId = "28",
+                        version = "1.60.19",
+                        userAgent = UA_ANDROID_VR_LEGACY,
+                        host = HOST_API,
+                        origin = ORIGIN_YT,
+                        sendAuth = true,
+                        deviceMake = "Oculus",
+                        deviceModel = "Quest 3",
+                        osName = "Android",
+                        osVersion = "12L",
+                        androidSdkVersion = 32,
+                        platform = "MOBILE",
+                    ),
+                )
+            }
+            // 3. IOS (youtubei.googleapis.com, supports both direct adaptiveFormats and hlsManifestUrl)
+            add(
+                InnerTubeClient(
+                    name = "IOS",
+                    clientId = "5",
+                    version = "20.10.4",
+                    userAgent = UA_IOS,
+                    host = HOST_API,
+                    origin = ORIGIN_YT,
+                    sendAuth = false,
+                    deviceMake = "Apple",
+                    deviceModel = "iPhone16,2",
+                    osName = "iPhone",
+                    osVersion = "18.3.2.22D82",
+                    platform = "MOBILE",
+                ),
+            )
+            // 4. ANDROID_TESTSUITE (unauthenticated fallback)
+            add(
+                InnerTubeClient(
+                    name = "ANDROID_TESTSUITE",
+                    clientId = "30",
+                    version = "1.9",
+                    userAgent = UA_ANDROID_TESTSUITE,
+                    host = HOST_API,
+                    origin = ORIGIN_YT,
+                    sendAuth = false,
+                    osName = "Android",
+                    osVersion = "11",
+                    androidSdkVersion = 30,
+                ),
+            )
+            // 5. ANDROID_MUSIC (with full Android context on youtubei.googleapis.com)
+            add(
+                InnerTubeClient(
+                    name = "ANDROID_MUSIC",
+                    clientId = "21",
+                    version = "7.27.52",
+                    userAgent = UA_ANDROID_MUSIC,
+                    host = HOST_API,
+                    origin = ORIGIN_YTM,
+                    sendAuth = isLoggedIn,
+                    osName = "Android",
+                    osVersion = "14",
+                    androidSdkVersion = 34,
+                ),
+            )
+            // 6. TVHTML5_SIMPLY_EMBEDDED_PLAYER
+            add(
+                InnerTubeClient(
+                    name = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+                    clientId = "85",
+                    version = "2.0",
+                    userAgent = UA_WEB,
+                    host = HOST_API,
+                    origin = ORIGIN_YT,
+                    sendAuth = isLoggedIn,
+                    embedUrl = "https://www.youtube.com/",
+                ),
+            )
+            // 7. WEB_REMIX
+            add(
+                InnerTubeClient(
+                    name = "WEB_REMIX",
+                    clientId = "67",
+                    version = "1.20250101.01.00",
+                    userAgent = UA_WEB,
+                    host = ORIGIN_YTM,
+                    origin = ORIGIN_YTM,
+                    sendAuth = isLoggedIn,
+                ),
+            )
+        }
+
+        val vis = effectiveVisitorData()
         for (c in clients) {
             val clientObj = JSONObject()
                 .put("clientName", c.name)
                 .put("clientVersion", c.version)
                 .put("hl", "en")
                 .put("gl", "IN")
-            if (visitorData.isNotBlank()) {
-                clientObj.put("visitorData", visitorData)
+            c.deviceMake?.let { clientObj.put("deviceMake", it) }
+            c.deviceModel?.let { clientObj.put("deviceModel", it) }
+            c.osName?.let { clientObj.put("osName", it) }
+            c.osVersion?.let { clientObj.put("osVersion", it) }
+            c.androidSdkVersion?.let { clientObj.put("androidSdkVersion", it) }
+            c.platform?.let { clientObj.put("platform", it) }
+            if (vis.isNotBlank()) {
+                clientObj.put("visitorData", vis)
+            }
+            val contextObj = JSONObject().put("client", clientObj)
+            if (c.embedUrl != null) {
+                contextObj.put("thirdParty", JSONObject().put("embedUrl", c.embedUrl))
             }
             val payload = JSONObject()
-                .put("context", JSONObject().put("client", clientObj))
+                .put("context", contextObj)
                 .put("videoId", videoId)
                 .put("contentCheckOk", true)
                 .put("racyCheckOk", true)
+
+            val isWebClient = c.name == "WEB_REMIX" || c.name == "TVHTML5_SIMPLY_EMBEDDED_PLAYER"
             val json = postInnerTube(
                 endpoint = "player",
                 body = payload,
                 userAgent = c.userAgent,
                 clientNameHeader = c.clientId,
                 clientVersionHeader = c.version,
+                host = c.host,
                 origin = c.origin,
                 useAuth = c.sendAuth,
+                sendBrowserOrigin = isWebClient,
             ) ?: continue
+
+            val playability = json.optJSONObject("playabilityStatus")
+            val pStatus = playability?.optString("status") ?: ""
+            val pReason = playability?.optString("reason") ?: ""
+            if (pStatus.isNotBlank() && pStatus != "OK") {
+                lastStreamFailReason = if (pReason.isNotBlank()) "$pStatus: $pReason" else pStatus
+            }
+
             val streaming = json.optJSONObject("streamingData") ?: continue
             val adaptive = streaming.optJSONArray("adaptiveFormats") ?: JSONArray()
             var bestUrl: String? = null
@@ -1093,6 +1354,9 @@ object YtMusicEngine {
                 val url = f.optString("url")
                 if (url.isNotBlank()) return StreamResult(url, c.userAgent)
             }
+
+            val hls = streaming.optString("hlsManifestUrl")
+            if (hls.isNotBlank()) return StreamResult(hls, c.userAgent)
         }
         return null
     }
