@@ -130,11 +130,12 @@ class BlockActivity : ComponentActivity() {
         loadThemeMode(this)
         SvgIconsMode.load(this)
         com.krishna.questblock.data.SmarterPrefs.ensureLoaded(this)
+        val isDefaultHome = isQuestBlockDefaultLauncher(this)
         val initLcd = com.krishna.questblock.data.SmarterPrefs.resolveColors()
-        val initLcdBg = initLcd.bg
+        val useDarkBars = if (isDefaultHome) initLcd.isDark else !LightMode
         enableEdgeToEdge(
-            statusBarStyle = if (initLcd.isDark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-            navigationBarStyle = if (initLcd.isDark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            statusBarStyle = if (useDarkBars) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = if (useDarkBars) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         target = intent.getStringExtra(EXTRA_PKG).orEmpty()
         funLimit = intent.getBooleanExtra(EXTRA_FUN_LIMIT, false)
@@ -360,7 +361,7 @@ fun BlockScreen(
     com.krishna.questblock.data.SmarterPrefs.ensureLoaded(ctx)
     val lcdColors = com.krishna.questblock.data.SmarterPrefs.resolveColors()
 
-    val useSmarterBlocker = remember { isQuestBlockDefaultLauncher(ctx) }
+    val useSmarterBlocker = remember(nonce) { isQuestBlockDefaultLauncher(ctx) }
     if (!useSmarterBlocker) {
         // Normal QuestBlock Material 3 blocker when QuestBlock is NOT the default launcher
         Box(
@@ -379,12 +380,42 @@ fun BlockScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                androidx.compose.material3.Text(
-                    text = if (unlockLeftMs == 0L) "App Locked" else "Unlocked",
-                    color = ColorPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+                val m3Icon = remember(pkg) {
+                    runCatching {
+                        val d = ctx.packageManager.getApplicationIcon(pkg)
+                        val w = d.intrinsicWidth.coerceAtLeast(1).coerceAtMost(144)
+                        val h = d.intrinsicHeight.coerceAtLeast(1).coerceAtMost(144)
+                        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        val cv = Canvas(b)
+                        d.setBounds(0, 0, w, h)
+                        d.draw(cv)
+                        b.asImageBitmap()
+                    }.getOrNull()
+                }
+                if (m3Icon != null) {
+                    Image(
+                        bitmap = m3Icon,
+                        contentDescription = label,
+                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)),
+                        contentScale = ContentScale.Fit,
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Text(
+                        text = if (unlockLeftMs == 0L) "APP LOCKED" else "UNLOCKED",
+                        color = ColorPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    androidx.compose.material3.Text(
+                        text = "· ${player.coins} coins",
+                        color = ColorMuted,
+                        fontSize = 12.sp,
+                    )
+                }
                 androidx.compose.material3.Text(
                     text = label,
                     color = ColorText,
@@ -448,8 +479,16 @@ fun BlockScreen(
                         androidx.compose.material3.Text("Open $label")
                     }
                 }
-                TextButton(onClick = onHome) {
-                    androidx.compose.material3.Text("Go Home", color = ColorMuted)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onQuests) {
+                        androidx.compose.material3.Text("Go to Quests", color = ColorPrimary)
+                    }
+                    TextButton(onClick = onHome) {
+                        androidx.compose.material3.Text("Go Home", color = ColorMuted)
+                    }
                 }
             }
         }

@@ -84,6 +84,13 @@ fun SmarterFocusPagerScreen(vm: FocusViewModel) {
         runCatching { ctx.startActivity(i) }
     }
 
+    fun openPagerHome() {
+        SmarterPrefs.setPager(ctx, true)
+        val i = Intent(ctx, LauncherActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        runCatching { ctx.startActivity(i) }
+    }
+
     if (active) {
         val totalSec = (leftMs / 1000L).toInt()
         val mins = totalSec / 60
@@ -343,6 +350,7 @@ fun SmarterFocusPagerScreen(vm: FocusViewModel) {
                         allowed = pickedApps,
                         strict = true,
                     )
+                    openPagerHome()
                 }
                 .padding(vertical = 14.dp),
             contentAlignment = Alignment.Center,
@@ -364,18 +372,19 @@ fun SmarterFocusPagerScreen(vm: FocusViewModel) {
                 .border(1.dp, colors.border)
                 .clickable {
                     vm.start(
-                        durationMs = selectedMin * 60_000L,
+                        durationMs = 2 * 60_000L,
                         quest = null,
                         allowed = pickedApps,
                         strict = true,
                         isTest = true,
                     )
+                    openPagerHome()
                 }
                 .padding(vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = "TEST FOCUS (REAL LOCK + FREE GIVE UP)",
+                text = "TEST FOCUS (2M PAGER LOCK + FREE GIVE UP)",
                 color = colors.ink,
                 fontFamily = LcdMono,
                 fontSize = 11.sp,
