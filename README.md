@@ -1,33 +1,67 @@
 # QuestBlock
 
-**Screen time you earn.** Finish quests, collect coins, and spend them to open the apps you locked.
+**Screen time you earn.** Finish quests, earn XP and coins, and spend them to unlock the apps you blocked — all inside a 176-file, 49,000+ LOC Kotlin + Jetpack Compose Android ecosystem built for serious self-discipline and study.
 
-QuestBlock is an Android app (Kotlin, Jetpack Compose, Hilt, Room) that turns self-discipline into a small RPG. An accessibility service watches for locked apps and shows a lock screen until you pay coins or finish a quest. It works with **any** launcher, and also includes a full **Termux-style terminal theme** plus an optional built-in plugin module (**SmarterPhone** minimal launcher and **Walkman** YT Music & audiobook player).
+QuestBlock combines a full **RPG productivity engine**, an **accessibility-backed app, website & Shorts/Reels blocker**, a **smart YouTube study gate**, **School & JEE study tools**, **30+ themes with custom FX & Termux terminal mode**, **Power Suite & Lock Screen Studio**, **encrypted backups**, and an **optional built-in plugin** (**SmarterPhone** minimal launcher + **Walkman** YT Music & audiobook player).
 
-![QuestBlock screens](docs/screenshots/app-core.png)
+![QuestBlock core screens](docs/screenshots/app-core.png)
 
 <p align="center">
   <img src="docs/screenshots/questblock-board.png" width="220" alt="QuestBlock Board">
 </p>
 
-## What it does
+## At a Glance
 
-| Area | Highlights |
+| Metric | Value |
 | --- | --- |
-| **Quests and rewards** | Six quest types: Daily, Weekly, One-time, Challenge, Routine (with steps), and Focus (a timed session). Each has its own form, category (Study, Work, Health, Personal, or Custom), difficulty, priority, optional notes, due dates, and repeat days. Finishing a quest gives XP and coins with one-tap undo. |
-| **Locking and coins** | Lock any app, website, or Shorts/Reels. Hold to unlock, paid in coins per 5 minutes. Free opens for study apps, Focus quests, daily-limit apps, and hours outside lock schedules. Loosening fun rules waits until midnight. Coin log names the reason for every earn and spend, plus a Usage page and unlock-timers view. |
-| **YouTube gate** | Study videos pass, fun videos cost coins, with a Shorts counter and a study-first page for chapters you have not studied yet. |
-| **Focus** | Ring timer, per-session allowed app list, and background sound (Off, Rain, Brown, Pink, or White noise). Strict focus locks every app except the Focus tab and shows upcoming homework due soon. |
-| **School** | Attendance for school (once a day) and coaching (two classes a day) with coins; Homework tracker with subject chips, per-subject board, due-soon list, estimates, and weekly report; Chapters progress with one-time coin rewards; Marks feeder (MT 1, Quarterly, MT 2, Half-yearly, MT 3); Weekly review and Mood check-in. |
-| **Player and Shop** | Level, XP, rank, hero profile, line-style avatars, badges, achievements, Stats with a daily leaderboard, Hub (goals, rules, experiments, sites), and Shop/Inventory with power-ups, prizes, frames, badges, and 30+ themes bought with coins (plus Gift for me). |
-| **Reliability** | Keep-alive service and watchdog, per-brand autostart shortcuts, battery exemption guide, Self test, and Debug log. |
-| **Tools** | Encrypted backup and safe restore, home-screen widget, Ideas page (write the next update and copy it into a chat), Flags page, Version info, and About me. |
+| **Codebase** | 176 Kotlin files · 49,381 LOC |
+| **Architecture** | Kotlin, Jetpack Compose, Material 3, Hilt, Room (DB v9), R8 minified |
+| **UI Modules** | 109 Compose screens, theme engines, Termux shell & launcher views |
+| **Data & Engines** | 35 data modules + 8 progression/AI/insights engines + 10 services |
+| **Compatibility** | `minSdk 26` (Android 8.0) · `targetSdk 35` · `compileSdk 35` |
+| **External Deps** | Zero extra dependencies added for SmarterPhone or Walkman |
 
-The full in-app feature list is in `data/AppFeatures.kt` (About me > Why I built QuestBlock).
+## Feature Breakdown
+
+### 1. RPG Quest Engine & Progression
+
+- **Six quest types**: Daily, Weekly, One-time, Challenge (multi-day), Routine (step-by-step checklists), and Focus (timed sessions), each with its own dedicated creator form (`QuestCreatorScreen`, `QuestTypesScreen`).
+- **Rich metadata**: Category (Study, Work, Health, Personal, or Custom), difficulty tiers, priority sorting, due dates/times, repeat schedules, notes, and suggested daily quests (`SuggestedQuests`).
+- **XP, coins & ranks**: One-tap completion and undo, daily streak calendar (`StreakCalendar`, `StreakPage`), badges and achievements (`BadgesScreen`), Cultivation progression (`Cultivation.kt`), and an inline **Companion AI** (`CompanionAi.kt`, `CompanionStore.kt`).
+- **Player Hub & Stats**: Hero profile, line-style SVG avatars (`Avatars.kt`), Stats with daily leaderboard (`LeaderboardCard`), Player Hub with goals, rules, experiments, and blocked sites (`PlayerHubScreen`, `ExperimentsScreen`, `SitesScreen`).
+
+### 2. App Locking, Coin Economy & YouTube Gate
+
+- **System-wide blocker**: `BlockerAccessibilityService` watches for locked apps, websites, and Shorts/Reels and displays a lock overlay (`BlockActivity`) that works with **any** Android launcher.
+- **Earned screen time**: Hold-to-unlock powered by coins per 5 minutes, with per-app pricing, lock schedules, daily limits, and free opens for study apps or active Focus quests.
+- **Anti-tamper & Strict mode**: Loosening fun rules waits until midnight (`RulesAdvisor.kt`, `FunLimitPage`). Strict mode bounces you out of Settings pages showing QuestBlock; optional Device Admin makes uninstalling harder.
+- **Full transparency**: Coin log records the reason for every earn and spend (`CoinLogScreen`), paired with an **Unlock Timers** page (`UnlockTimersScreen`) and detailed screen-time **Usage** breakdown (`UsageScreen`).
+- **Smart YouTube gate**: Distinguishes study videos (free pass) from fun videos (costs coins), tracks Shorts counts (`ShortsStats.kt`), handles YouTube split rules (`YtSplit.kt`), and presents a study-first prompt (`StudyFirstPage`) for chapters you haven't finished.
+
+### 3. Focus Mode & Study / School Suite
+
+- **Focus Timer**: Custom ring timer (`DailyRing.kt`), per-session allowed app list, background noise generator (Off, Rain, Brown, Pink, White), and **Strict Focus** (locks every app outside the Focus tab).
+- **Homework Tracker**: Subject chips, per-subject board, due-soon list on the Focus tab, time estimates, and weekly reports (`HomeworkScreen`, `HomeworkService`).
+- **Attendance & Marks**: School (daily) and coaching (two classes/day) attendance with coin rewards (`AttendanceScreen`), chapter-by-chapter study tracker with one-time coin payouts (`ChaptersScreen`), and marks feeder for MT 1, Quarterly, MT 2, Half-yearly, and MT 3 (`MarksScreen`).
+- **Reflection**: Weekly review of the last 7 days with an actionable suggestion (`WeeklyReviewScreen`) and Mood check-in.
+
+### 4. Shop, Inventory & Visual Customisation
+
+- **In-app Shop**: Spend earned coins on themes, power-ups, prizes, avatar frames, badges, and custom self-rewards (**Gift for me**).
+- **Lock Screen Studio**: Visual customisation of lock screen graphics and bitmaps (`LockScreenStudioScreen`, `LockScreenBitmaps.kt`).
+- **Icons & Styling**: Dynamic app icon switcher (`AppIconManager`, `AppIconPage`), claymorphism mode (`ClayStyle.kt`), grayscale mode, custom SVG icon set (`SvgIconsPage`), pixel sprites (`PixelSprites.kt`), custom gallery wallpapers, and theme-matched sounds (`ThemeSounds.kt`).
+- **Termux Shell Mode**: A free full-app alternative UI that turns QuestBlock, its lock screen, homework tracker, and Quest Home launcher into a working terminal (`TermuxShell`, `TermuxTerminal`, `TermuxBlock`, `TermuxHomework`, `TermuxQuestHome`).
+
+### 5. Power Suite, Sync Hub & Reliability
+
+- **Power Suite & Feature Flags**: `PowerSuiteScreen`, `FlagsScreen` (per-theme try-it pages and experimental switches), `IdeasScreen` (write the next update prompt and copy it straight into chat), and `OfflineFeatureStore` / `FeatureAdderScreen`.
+- **Sync Hub & QuestPhone Bridge**: Cross-mode state mirroring (`SyncHubScreen`, `AutoMirrorEngine`, `QuestPhoneBridge`, `QuestPhoneSyncReceiver`).
+- **Built to stay alive**: `KeepAliveService` with watchdog, per-brand autostart shortcuts (`Autostart.kt`), battery optimisation guides, **Self Test** (`SelfTestScreen`), **Debug Log** (`DebugLogScreen`), and encrypted backup with safe restore (`Backup.kt`).
+- **Home-screen Widget**: Live `QuestWidget` powered by `WidgetFeed` for quick quest tracking.
 
 ## Themes
 
-Themes recolour the whole app. The nine style themes also change shapes, fonts, borders, the Focus ring, the XP bar, level-up, the lock screen, and the quest-done pop. Each theme has a switch and a try-it page under Flags.
+Themes recolour the entire app. The **9 style themes** also transform shapes, fonts, borders, the Focus ring, XP bar, level-up animations, lock screens, and quest-done popups (`ThemeFx.kt`, `ThemeFx2.kt`, `ThemeFonts.kt`, `ThemeCopy.kt`).
 
 ![Featured themes](docs/screenshots/themes-hero.png)
 
@@ -60,11 +94,11 @@ Mono is the third minimal theme.
 
 ![All themes](docs/screenshots/themes-all.png)
 
-Also in the shop: Sky Paper, Lilac Paper, Mono, and Ninja Scroll. Two app shells are free: **Quest Phone** (standard pages) and **Termux** (the whole app as one terminal). Plus claymorphism, grayscale mode, SVG icons, and custom gallery backgrounds.
+Also in the shop: Sky Paper, Lilac Paper, Mono, and Ninja Scroll. Free app shells: **Quest Phone** (standard pages) and **Termux** (full terminal).
 
 ## Optional Plugin: SmarterPhone Launcher & Walkman
 
-You can use QuestBlock with any Android launcher. If you want an all-in-one distraction-free setup, QuestBlock also bundles an optional **SmarterPhone** minimal launcher and **Walkman** (a built-in YT Music & local audiobook player).
+QuestBlock works with any Android launcher. For an optional all-in-one minimal phone experience, it also ships **SmarterPhone** (a calm Paper/OLED home launcher with built-in mini-games and focus pager) and **Walkman** (an integrated YT Music & local audiobook player).
 
 | SmarterPhone Home | Walkman Player | Walkman Home | Up Next Queue |
 | :---: | :---: | :---: | :---: |
@@ -76,10 +110,10 @@ You can use QuestBlock with any Android launcher. If you want an all-in-one dist
 | <img src="docs/screenshots/walkman-library.png" width="180"> | <img src="docs/screenshots/walkman-sleep-timer.png" width="180"> | <img src="docs/screenshots/walkman-options.png" width="180"> | <img src="docs/screenshots/walkman-notif.png" width="180"> |
 | Liked songs & custom playlists | `5m`–`2h` presets, End of Track & 10s fade-out | Lock as Home, speed, cover mode & settings | Foreground `MediaSession` controller |
 
-- **SmarterPhone Home**: Paper/OLED-adaptive launcher with live clock, coin balance, longest break counter, daily quests, and a live `WALKMAN · NOW PLAYING` widget with `[PREV] [PAUSE] [NEXT]` controls (Walkman pinned first).
+- **SmarterPhone Home**: Paper/OLED-adaptive launcher with live clock, coin balance, longest break counter, daily quest checklist, focus pager (`SmarterFocusPagerScreen`), mini-games (`SmarterGamesScreen`), and live `WALKMAN · NOW PLAYING` controls (Walkman pinned first).
 - **Walkman Streaming & Radio**: Custom 256 KB chunked `MediaDataSource` with RAM `LruCache`, InnerTube `/youtubei/v1/next` YT Music Radio queue (`Radio +` and `autoRadioEnabled`), cookie auth support, 512 KB ranged offline downloads, and persistent feed/art caches with `onTrimMemory()` cleanup.
-- **Background Playback & Gestures**: `WalkmanPlaybackService` foreground media controller with `AudioFocusRequest`, persistent pause notification, embedded art extraction, double-tap `±10s` seek on the album cover, swipe-down collapse to Browse, and adaptive `AUTO` / `OLED` / `PAPER` palettes.
-- **Audiobook & Sleep Timer Support**: Persistent per-track resume across app updates/restarts, `d:hh:mm:ss` timestamps, dark-fantasy novel cover for audiobooks and `"novel"` playlists, and Sleep Timer lock (`pausedBySleepTimer`) so playback only resumes when restarted inside Walkman.
+- **Background Media & Gestures**: `WalkmanPlaybackService` foreground controller with `AudioFocusRequest`, persistent pause notification, embedded art extraction, double-tap `±10s` seeking on the album banner, swipe-down collapse to Browse, and adaptive `AUTO` / `OLED` / `PAPER` palettes.
+- **Audiobook & Sleep Timer Support**: Persistent per-track resume across app updates/restarts, `d:hh:mm:ss` timestamps, dark-fantasy novel cover for audiobooks and `"novel"` playlists, and Sleep Timer lock (`pausedBySleepTimer`) so playback only resumes when explicitly restarted inside Walkman.
 
 ## First-time setup from Termux
 
@@ -97,7 +131,7 @@ bash termux/setup.sh            # optional arg: repo name (default: questblock)
 bash termux/release.sh "message"
 ```
 
-Commits, pushes, waits for the GitHub Actions build, and downloads the signed APK. If the build fails, the compile errors are printed and saved to `~/build_errors.txt` so you can paste them back.
+Commits, pushes, waits for the GitHub Actions build, and downloads the signed APK. If the build fails, compile errors are printed and saved to `~/build_errors.txt` so you can paste them back.
 
 Full-zip update (the command the Ideas page generates):
 
@@ -136,25 +170,26 @@ app/
   build.gradle.kts        SDK 26-35, Compose, Hilt, Room, R8 minify enabled
   proguard-rules.pro      Keep rules for Room, services, MediaSession & models
 app/src/main/java/com/krishna/questblock/
-  data/                   Room DB, repositories, Prefs, shop catalog, flags, YouTube gate, YtMusicEngine.kt
-  engine/                 Progression, XP and coin rules, insights, auto-verifier
-  service/                Accessibility blocker, keep-alive service, widget, reminders, WalkmanMediaController.kt
-  ui/                     QuestBlock Compose screens, themes (Theme*.kt, ThemeFx*.kt), Termux UI
-                          Optional plugin: LauncherActivity.kt, Walkman{Theme,PlayerScreen,SettingsView,YtMusicScreen}.kt
-  util/                   Backup, haptics, sounds, autostart, debug log
-  di/                     Hilt module
+  data/ (35 files)        Room DB, DAOs, Entities, Prefs, ShopCatalog, Flags, VersionLog,
+                          HomeworkStore, StudyTracker, YtGate, YtSplit, ShortsStats, YtMusicEngine
+  engine/ (8 files)       Progression, Cultivation, CompanionAi, InsightsBuilder, AutoVerifier, RulesAdvisor
+  service/ (10 files)     BlockerAccessibilityService, KeepAliveService, MediaListenerService,
+                          QuestWidget, Reminders, QuestAdminReceiver, WalkmanMediaController
+  ui/ (109 files)         Core RPG screens, Focus, School, Shop, LockScreenStudio, PowerSuite,
+                          SyncHub, Termux shell, ThemeFx, Quest Home launcher, and optional
+                          SmarterPhone & Walkman (Walkman{Theme,PlayerScreen,SettingsView,YtMusicScreen})
+  util/ (12 files)        Autostart, Backup, DebugLog, Haptics, Health, MusicLog, Perms, Sounds, ThemeSounds
+  di/ (1 file)            Hilt AppModule
 app/src/main/res/drawable-nodpi/
   walkman_cover_*.jpg     Fallback covers for Walkman (novel, cassette, vinyl, rain, headphones)
 termux/                   setup.sh and release.sh
 docs/                     README images (screenshots, themes) and the early changelog
 ```
 
-Database version 9 (migrates without wiping data). `minSdk 26`, `targetSdk 35`, `compileSdk 35`. Zero extra Gradle dependencies added for the SmarterPhone/Walkman plugin.
-
 ## Notes
 
 - Back up `~/.questblock/`. The same keystore is needed for every future update of the installed app.
 - Without the keystore secrets CI falls back to debug signing, so builds never fail for that reason.
 - No Gradle wrapper is committed. CI installs Gradle 8.10.2. Run `gradle wrapper` once if you want a local one.
-- Release notes for every version are in the app (Profile > Version info) and in `data/VersionLog.kt`. Versions 7 to 18 are in [docs/CHANGELOG-early.md](docs/CHANGELOG-early.md).
+- Full version history is in the app (Profile > Version info) and in `data/VersionLog.kt` (1,495 lines). Versions 7 to 18 are in [docs/CHANGELOG-early.md](docs/CHANGELOG-early.md).
 - It is a self-discipline tool: safe mode or ADB can still get around it.
