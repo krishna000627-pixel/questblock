@@ -80,7 +80,7 @@ object YtMusicEngine {
     private const val KEY_RECENT = "ytm_recent"
     private const val KEY_DOWNLOADS = "ytm_downloads"
     private const val KEY_PLAYLISTS = "ytm_playlists"
-    private const val KEY_LCD_ART = "ytm_lcd_art"
+    private const val KEY_FULL_COLOR_ART = "ytm_full_color_art"
 
     private const val ORIGIN_YTM = "https://music.youtube.com"
     private const val ORIGIN_YT = "https://www.youtube.com"
@@ -244,7 +244,7 @@ object YtMusicEngine {
         private set
     var repeatMode by mutableStateOf(RepeatMode.OFF)
         private set
-    var lcdArtTint by mutableStateOf(true)
+    var lcdArtTint by mutableStateOf(false)
         private set
     var autoGenCover by mutableStateOf(true)
         private set
@@ -318,7 +318,7 @@ object YtMusicEngine {
         isLoggedIn = sapisid.isNotBlank() && cookieHeader.isNotBlank()
         accountLabel = p.getString(KEY_ACCOUNT, if (isLoggedIn) "INNERTUBE AUTH" else "GUEST") ?: "GUEST"
         rawCookiePreview = if (isLoggedIn) cookieHeader.take(48) + "..." else ""
-        lcdArtTint = p.getBoolean(KEY_LCD_ART, true)
+        lcdArtTint = !p.getBoolean(KEY_FULL_COLOR_ART, true)
 
         liked.clear()
         liked.addAll(decodeTrackList(p.getString(KEY_LIKED, "[]")))
@@ -336,7 +336,7 @@ object YtMusicEngine {
 
     fun setFullColorArt(ctx: Context, fullColor: Boolean) {
         lcdArtTint = !fullColor
-        sp(ctx).edit().putBoolean(KEY_LCD_ART, lcdArtTint).apply()
+        sp(ctx).edit().putBoolean(KEY_FULL_COLOR_ART, fullColor).apply()
     }
 
     fun toggleAutoGenCover() {
