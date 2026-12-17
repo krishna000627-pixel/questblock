@@ -87,6 +87,10 @@ object YtMusicEngine {
     private const val KEY_LAST_POS_MS = "ytm_last_pos_ms"
     private const val KEY_LAST_DUR_MS = "ytm_last_dur_ms"
     private const val KEY_TRACK_POSITIONS = "ytm_track_positions"
+    private const val KEY_THEME_MODE = "ytm_theme_mode"
+    private const val KEY_CACHED_FEED = "ytm_cached_feed"
+    private const val KEY_CACHED_MOOD = "ytm_cached_mood"
+    private const val KEY_CACHED_LOCAL = "ytm_cached_local"
 
     private const val ORIGIN_YTM = "https://music.youtube.com"
     private const val ORIGIN_YT = "https://www.youtube.com"
@@ -264,8 +268,11 @@ object YtMusicEngine {
         private set
     var autoGenCover by mutableStateOf(true)
         private set
-    var coverStyleIndex by mutableIntStateOf(0) // 0=AUTO, 1=CASSETTE, 2=VINYL, 3=RAIN, 4=HEADPHONES
+    var coverStyleIndex by mutableIntStateOf(0) // 0=AUTO, 1=NOVEL, 2=CASSETTE, 3=VINYL, 4=RAIN, 5=HEADPHONES
         private set
+    var themeMode by mutableIntStateOf(0) // 0=AUTO (launcher theme), 1=OLED, 2=PAPER
+        private set
+    val THEME_MODES = listOf("AUTO", "OLED", "PAPER")
     var playbackSpeed by mutableStateOf(1.0f)
         private set
     var sleepTimerRemainingSec by mutableIntStateOf(0)
@@ -292,6 +299,28 @@ object YtMusicEngine {
         val dir = File(ctx.filesDir, "ytm_downloads")
         if (!dir.exists()) dir.mkdirs()
         return dir
+    }
+
+    private fun artCacheDir(ctx: Context): File {
+        val dir = File(ctx.cacheDir, "ytm_art_cache")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    private fun artCacheFile(ctx: Context, url: String): File {
+        val md = MessageDigest.getInstance("SHA-1")
+        val hex = md.digest(url.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        return File(artCacheDir(ctx), "$hex.jpg")
+    }
+
+    fun artCacheTotalBytes(ctx: Context): Long =
+        artCacheDir(ctx).listFiles()?.sumOf { it.length() } ?: 0L
+
+    fun clearArtAndFeedCache(ctx: Context) {
+        artCache.evictAll()
+        artCacheDir(ctx).listFiles()?.forEach { runCatching { it.delete() } }
+        sp(ctx).edit().remove(KEY_CACHED_FEED).remove(KEY_CACHED_MOOD).remove(KEY_CACHED_LOCAL).apply()
+        statusText = "CACHE CLEARED"
     }
 
     fun localFile(ctx: Context, trackId: String): File = File(downloadsDir(ctx), "$trackId.m4a")
@@ -335,6 +364,17 @@ object YtMusicEngine {
         accountLabel = p.getString(KEY_ACCOUNT, if (isLoggedIn) "INNERTUBE AUTH" else "GUEST") ?: "GUEST"
         rawCookiePreview = if (isLoggedIn) cookieHeader.take(48) + "..." else ""
         lcdArtTint = !p.getBoolean(KEY_FULL_COLOR_ART, true)
+        themeMode = p.getInt(KEY_THEME_MODE, 0).coerceIn(0, THEME_MODES.lastIndex)
+        val cachedMood = p.getString(KEY_CACHED_MOOD, null)
+        if (!cachedMood.isNullOrBlank()) activeMood = cachedMood
+        val cachedFeed = decodeTrackList(p.getString(KEY_CACHED_FEED, "[]"))
+        if (searchResults.isEmpty() && cachedFeed.isNotEmpty()) {
+            searchResults.addAll(cachedFeed)
+        }
+        val cachedLocal = decodeTrackList(p.getString(KEY_CACHED_LOCAL, "[]"))
+        if (localTracks.isEmpty() && cachedLocal.isNotEmpty()) {
+            localTracks.addAll(cachedLocal)
+        }
 
         liked.clear()
         liked.addAll(decodeTrackList(p.getString(KEY_LIKED, "[]")))
@@ -420,6 +460,12 @@ object YtMusicEngine {
 
     fun cycleCoverStyle() {
         coverStyleIndex = (coverStyleIndex + 1) % COVER_STYLES.size
+    }
+
+    fun cycleThemeMode(ctx: Context) {
+        themeMode = (themeMode + 1) % THEME_MODES.size
+        sp(ctx).edit().putInt(KEY_THEME_MODE, themeMode).apply()
+        statusText = "THEME ${THEME_MODES[themeMode]}"
     }
 
     fun toggleSleepFadeOut() {
@@ -674,6 +720,7 @@ object YtMusicEngine {
             }
             localTracks.clear()
             localTracks.addAll(scanned)
+            sp(ctx).edit().putString(KEY_CACHED_LOCAL, encodeTrackArray(scanned.take(200)).toString()).apply()
             isScanningLocal = false
             statusText = "${scanned.size} LOCAL TRACKS"
         }
@@ -832,8 +879,16 @@ object YtMusicEngine {
         scope.launch {
             val res = withContext(Dispatchers.IO) { fetchSearchTracks(q) }
             isSearching = false
-            searchResults.clear()
-            searchResults.addAll(res)
+            if (res.isNotEmpty()) {
+                searchResults.clear()
+                searchResults.addAll(res)
+                appContext?.let { c ->
+                    sp(c).edit()
+                        .putString(KEY_CACHED_FEED, encodeTrackArray(res).toString())
+                        .putString(KEY_CACHED_MOOD, activeMood)
+                        .apply()
+                }
+            }
             statusText = if (res.isEmpty()) "NO RESULTS" else "${res.size} TRACKS · IN"
             if (res.isEmpty()) errorText = "Check internet or try another query."
         }
@@ -1362,6 +1417,17 @@ object YtMusicEngine {
         if (url.isBlank()) return null
         artCache.get(url)?.let { return it }
         return withContext(Dispatchers.IO) {
+            val ctx = appContext
+            if (ctx != null) {
+                val cachedFile = runCatching { artCacheFile(ctx, url) }.getOrNull()
+                if (cachedFile != null && cachedFile.exists() && cachedFile.length() > 1024L) {
+                    val diskBmp = runCatching { BitmapFactory.decodeFile(cachedFile.absolutePath) }.getOrNull()
+                    if (diskBmp != null) {
+                        artCache.put(url, diskBmp)
+                        return@withContext diskBmp
+                    }
+                }
+            }
             runCatching {
                 val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 8_000
@@ -1371,7 +1437,17 @@ object YtMusicEngine {
                 conn.connect()
                 val bmp = conn.inputStream.use { BitmapFactory.decodeStream(it) }
                 conn.disconnect()
-                if (bmp != null) artCache.put(url, bmp)
+                if (bmp != null) {
+                    artCache.put(url, bmp)
+                    if (ctx != null) {
+                        runCatching {
+                            val cachedFile = artCacheFile(ctx, url)
+                            FileOutputStream(cachedFile).use { out ->
+                                bmp.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                            }
+                        }
+                    }
+                }
                 bmp
             }.getOrNull()
         }

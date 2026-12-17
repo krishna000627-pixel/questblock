@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -91,6 +92,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -104,6 +108,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -137,17 +142,102 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Monochrome Transparent / Charcoal Glass palette (zero red tint)
-private val EchoBg = Color(0xFF000000)
-private val EchoBgDeep = Color(0xFF101012)
-private val EchoAccent = Color(0xFFE5E5EA)
-private val EchoAccentFill = Color(0xFF3A3A3E)
-private val EchoAccentSoft = Color(0x2BFFFFFF)
-private val EchoGlassFill = Color(0x362A2A2E)
-private val EchoGlassStrong = Color(0xCC161618)
-private val EchoGlassBorder = Color(0x28FFFFFF)
-private val EchoInk = Color(0xFFF5F5F7)
-private val EchoMuted = Color(0xFF9A9AA2)
+// Adaptive Walkman Theme Palette (AUTO follows SmarterPhone launcher, OLED dark, PAPER light)
+private data class WalkmanThemePalette(
+    val bg: Color,
+    val bgDeep: Color,
+    val accent: Color,
+    val accentFill: Color,
+    val accentSoft: Color,
+    val glassFill: Color,
+    val glassStrong: Color,
+    val glassBorder: Color,
+    val ink: Color,
+    val muted: Color,
+    val isLight: Boolean,
+)
+
+private val DarkOledPalette = WalkmanThemePalette(
+    bg = Color(0xFF000000),
+    bgDeep = Color(0xFF101012),
+    accent = Color(0xFFF2F2F7),
+    accentFill = Color(0xFF3A3A3E),
+    accentSoft = Color(0x2BFFFFFF),
+    glassFill = Color(0x362A2A2E),
+    glassStrong = Color(0xE8161618),
+    glassBorder = Color(0x2EFFFFFF),
+    ink = Color(0xFFF5F5F7),
+    muted = Color(0xFF9A9AA2),
+    isLight = false,
+)
+
+private val LightPaperPalette = WalkmanThemePalette(
+    bg = Color(0xFFF4F3EF),
+    bgDeep = Color(0xFFE8E6DF),
+    accent = Color(0xFF141416),
+    accentFill = Color(0xFF222226),
+    accentSoft = Color(0x1C000000),
+    glassFill = Color(0xCCFFFFFF),
+    glassStrong = Color(0xF2FFFFFF),
+    glassBorder = Color(0x24000000),
+    ink = Color(0xFF111114),
+    muted = Color(0xFF5D5D66),
+    isLight = true,
+)
+
+private fun buildWalkmanPalette(colors: SmarterLcdColors, mode: Int): WalkmanThemePalette {
+    return when (mode) {
+        1 -> DarkOledPalette
+        2 -> LightPaperPalette
+        else -> {
+            val isLight = colors.bg.luminance() > 0.45f
+            if (isLight) {
+                WalkmanThemePalette(
+                    bg = colors.bg,
+                    bgDeep = colors.panel,
+                    accent = colors.ink,
+                    accentFill = colors.ink,
+                    accentSoft = colors.ink.copy(alpha = 0.12f),
+                    glassFill = colors.panel.copy(alpha = 0.90f),
+                    glassStrong = colors.panel.copy(alpha = 0.96f),
+                    glassBorder = colors.border.copy(alpha = 0.55f),
+                    ink = colors.ink,
+                    muted = colors.muted,
+                    isLight = true,
+                )
+            } else {
+                WalkmanThemePalette(
+                    bg = colors.bg,
+                    bgDeep = colors.panel,
+                    accent = colors.ink,
+                    accentFill = colors.border.copy(alpha = 0.45f),
+                    accentSoft = colors.ink.copy(alpha = 0.16f),
+                    glassFill = colors.panel.copy(alpha = 0.65f),
+                    glassStrong = colors.panel.copy(alpha = 0.92f),
+                    glassBorder = colors.border.copy(alpha = 0.42f),
+                    ink = colors.ink,
+                    muted = colors.muted,
+                    isLight = false,
+                )
+            }
+        }
+    }
+}
+
+private val LocalWalkmanPalette = staticCompositionLocalOf { DarkOledPalette }
+
+private val EchoBg: Color @Composable @ReadOnlyComposable get() = LocalWalkmanPalette.current.bg
+private val EchoBgDeep: Color @Composable @ReadOnlyComposable get() = LocalWalkmanPalette.current.bgDeep
+private val EchoAccent: Color @Composable @ReadOnlyComposable get() = LocalWalkmanPalette.current.accent
+private val EchoAccentFill: Color @Composable @ReadOnlyComposable get() = LocalWalkmanPalette.current.accentFill
+private val EchoAccentSoft: Color @Composable @ReadOnlyComposable get() = LocalWalkmanPalette.current.accentSoft
+private val EchoGlassFill: Color @Composable @ReadOnlyComposable get() = LocalWalkmanPalette.current.glassFill
+private val EchoGlassStrong: Color @Composable @ReadOnlyComposable get() = LocalWalkmanPalette.current.glassStrong
+private val EchoGlassBorder: Color @Composable @ReadOnlyComposable get() = LocalWalkmanPalette.current.glassBorder
+private val EchoInk: Color @Composable @ReadOnlyComposable get() = LocalWalkmanPalette.current.ink
+private val EchoMuted: Color @Composable @ReadOnlyComposable get() = LocalWalkmanPalette.current.muted
+
+private fun pluralTracks(count: Int): String = if (count == 1) "1 track" else "$count tracks"
 
 private enum class EchoTab { HOME, SEARCH, LIBRARY, LOCAL }
 private enum class EchoOverlay { NONE, PLAYER, QUEUE, SETTINGS }
@@ -182,12 +272,16 @@ fun WalkmanYtMusicScreen(
         }
     }
 
+    val walkmanPalette = remember(colors, YtMusicEngine.themeMode) {
+        buildWalkmanPalette(colors, YtMusicEngine.themeMode)
+    }
+    CompositionLocalProvider(LocalWalkmanPalette provides walkmanPalette) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF121214), Color(0xFF060607), EchoBg),
+                    colors = listOf(EchoBgDeep, EchoBg, EchoBg),
                 ),
             ),
     ) {
@@ -219,17 +313,19 @@ fun WalkmanYtMusicScreen(
             )
         }
 
-        // Bottom Floating Mini-Player + Echo Floating Glass Pill Tab Bar
+        // Bottom Floating Mini-Player + Enhanced Floating Pill Tab Bar (tap-leak guarded)
         if (overlay == EchoOverlay.NONE) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .pointerInput(Unit) { detectTapGestures {} }
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, EchoBg.copy(alpha = 0.88f), EchoBg),
+                            colors = listOf(Color.Transparent, EchoBg.copy(alpha = 0.90f), EchoBg),
                         ),
                     )
+                    .navigationBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -275,6 +371,7 @@ fun WalkmanYtMusicScreen(
             )
         }
     }
+    }
 }
 
 // =========================================================================
@@ -298,7 +395,7 @@ private fun EchoHomeTab(
             else -> "Late night"
         }
     }
-    val bottomPad = if (YtMusicEngine.currentTrack != null) 156.dp else 88.dp
+    val bottomPad = if (YtMusicEngine.currentTrack != null) 178.dp else 98.dp
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -511,7 +608,7 @@ private fun EchoSearchTab(
 ) {
     val ctx = LocalContext.current
     var query by remember { mutableStateOf("") }
-    val bottomPad = if (YtMusicEngine.currentTrack != null) 156.dp else 88.dp
+    val bottomPad = if (YtMusicEngine.currentTrack != null) 178.dp else 98.dp
 
     Column(
         modifier = Modifier
@@ -634,7 +731,7 @@ private fun EchoLibraryTab(
     val ctx = LocalContext.current
     var newName by remember { mutableStateOf("") }
     var openPlaylistId by remember { mutableStateOf<String?>(null) }
-    val bottomPad = if (YtMusicEngine.currentTrack != null) 156.dp else 88.dp
+    val bottomPad = if (YtMusicEngine.currentTrack != null) 178.dp else 98.dp
 
     BackHandler(enabled = openPlaylistId != null) {
         openPlaylistId = null
@@ -658,7 +755,7 @@ private fun EchoLibraryTab(
                     EchoGlassIconButton(Icons.Rounded.ArrowBack, "Back") { openPlaylistId = null }
                     Column {
                         Text(activePlaylist.name, color = EchoInk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("${activePlaylist.tracks.size} tracks", color = EchoMuted, fontSize = 12.sp)
+                        Text(pluralTracks(activePlaylist.tracks.size), color = EchoMuted, fontSize = 12.sp)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -721,7 +818,7 @@ private fun EchoLibraryTab(
                 }
             }
         } else {
-            Text("Library", color = EchoInk, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Library", color = EchoInk, fontFamily = FontFamily.Serif, fontSize = 26.sp, fontWeight = FontWeight.Bold)
 
             // Quick Smart Cards: Liked Songs & Current Queue
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -740,7 +837,7 @@ private fun EchoLibraryTab(
                     Icon(Icons.Rounded.Favorite, contentDescription = null, tint = EchoAccent, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.height(8.dp))
                     Text("Liked Songs", color = EchoInk, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text("${YtMusicEngine.liked.size} tracks", color = EchoMuted, fontSize = 12.sp)
+                    Text(pluralTracks(YtMusicEngine.liked.size), color = EchoMuted, fontSize = 12.sp)
                 }
                 EchoGlassCard(
                     modifier = Modifier
@@ -786,7 +883,7 @@ private fun EchoLibraryTab(
                         }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Text("Create", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Create", color = EchoBg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -828,7 +925,7 @@ private fun EchoLibraryTab(
                                 }
                                 Column {
                                     Text(pl.name, color = EchoInk, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                    Text("${pl.tracks.size} tracks", color = EchoMuted, fontSize = 12.sp)
+                                    Text(pluralTracks(pl.tracks.size), color = EchoMuted, fontSize = 12.sp)
                                 }
                             }
                             Text("Open", color = EchoAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -852,7 +949,7 @@ private fun EchoLocalTab(
     val mb = YtMusicEngine.downloadsTotalBytes(ctx) / (1024f * 1024f)
     var hasStoragePerm by remember { mutableStateOf(YtMusicEngine.hasAudioStoragePermission(ctx)) }
     var askedOnce by remember { mutableStateOf(false) }
-    val bottomPad = if (YtMusicEngine.currentTrack != null) 156.dp else 88.dp
+    val bottomPad = if (YtMusicEngine.currentTrack != null) 178.dp else 98.dp
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -1943,6 +2040,21 @@ fun WalkmanSettingsView(
     colors: SmarterLcdColors,
     onBack: () -> Unit,
 ) {
+    val ctxCheck = LocalContext.current
+    LaunchedEffect(Unit) { YtMusicEngine.ensureLoaded(ctxCheck) }
+    val walkmanPalette = remember(colors, YtMusicEngine.themeMode) {
+        buildWalkmanPalette(colors, YtMusicEngine.themeMode)
+    }
+    CompositionLocalProvider(LocalWalkmanPalette provides walkmanPalette) {
+    WalkmanSettingsViewContent(colors = colors, onBack = onBack)
+    }
+}
+
+@Composable
+private fun WalkmanSettingsViewContent(
+    colors: SmarterLcdColors,
+    onBack: () -> Unit,
+) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { YtMusicEngine.ensureLoaded(ctx) }
     var cookieDraft by remember { mutableStateOf("") }
@@ -2061,6 +2173,63 @@ fun WalkmanSettingsView(
         // Album Art Display Card
         EchoGlassCard {
             Text("ALBUM ART DISPLAY", color = EchoMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Spacer(Modifier.height(10.dp))
+            val themeLabel = YtMusicEngine.THEME_MODES.getOrElse(YtMusicEngine.themeMode) { "AUTO" }
+            EchoGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { YtMusicEngine.cycleThemeMode(ctx) },
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text("Walkman Theme", color = EchoInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("AUTO follows QuestBlock theme, OLED dark, or PAPER light", color = EchoMuted, fontSize = 11.sp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(EchoAccent)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(themeLabel, color = EchoBg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            val artCacheMb = YtMusicEngine.artCacheTotalBytes(ctx) / (1024f * 1024f)
+            EchoGlassCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text("Feed & Art Cache", color = EchoInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Art cache: %.1f MB · Feed cached for instant launch".format(artCacheMb),
+                            color = EchoMuted,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(EchoAccentSoft)
+                            .border(1.dp, EchoGlassBorder, RoundedCornerShape(50))
+                            .clickable {
+                                YtMusicEngine.clearArtAndFeedCache(ctx)
+                                Toast.makeText(ctx, "Art & feed cache cleared", Toast.LENGTH_SHORT).show()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text("Clear", color = EchoInk, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
             Spacer(Modifier.height(10.dp))
             EchoSettingToggleRow(
                 title = "Full Color Album Art",
@@ -2191,15 +2360,16 @@ private fun EchoFloatingTabBar(
     activeTab: EchoTab,
     onSelect: (EchoTab) -> Unit,
 ) {
+    val palette = LocalWalkmanPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(58.dp)
+            .height(62.dp)
             .clip(RoundedCornerShape(50))
-            .background(EchoGlassStrong)
-            .border(1.dp, EchoGlassBorder, RoundedCornerShape(50))
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+            .background(palette.glassStrong)
+            .border(1.dp, palette.glassBorder, RoundedCornerShape(50))
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val items = listOf(
@@ -2212,25 +2382,30 @@ private fun EchoFloatingTabBar(
             val selected = activeTab == t
             Row(
                 modifier = Modifier
+                    .weight(if (selected) 1.35f else 1f)
+                    .height(48.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (selected) EchoAccentSoft else Color.Transparent)
+                    .background(if (selected) palette.accent else Color.Transparent)
                     .clickable { onSelect(t) }
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                    .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = if (selected) EchoAccent else EchoMuted,
+                    tint = if (selected) palette.bg else palette.muted,
                     modifier = Modifier.size(20.dp),
                 )
                 if (selected) {
+                    Spacer(Modifier.width(6.dp))
                     Text(
                         text = label,
-                        color = EchoAccent,
+                        color = palette.bg,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -2244,61 +2419,79 @@ private fun EchoMiniPlayerBar(
     onExpand: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val dur = YtMusicEngine.durationMs.coerceAtLeast(1000L)
-    val frac = (YtMusicEngine.positionMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+    val palette = LocalWalkmanPalette.current
+    val hasDur = YtMusicEngine.durationMs > 0L && !YtMusicEngine.isBuffering
+    val dur = if (hasDur) YtMusicEngine.durationMs else 1000L
+    val frac = if (hasDur) (YtMusicEngine.positionMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
-            .background(EchoGlassStrong)
-            .border(1.dp, EchoGlassBorder, RoundedCornerShape(22.dp))
+            .background(palette.glassStrong)
+            .border(1.dp, palette.glassBorder, RoundedCornerShape(22.dp))
             .clickable(onClick = onExpand),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            EchoTrackThumb(track = track, size = 42.dp, corner = 12.dp)
+            EchoTrackThumb(track = track, size = 44.dp, corner = 12.dp)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = track.title,
-                    color = EchoInk,
+                    color = palette.ink,
+                    fontFamily = FontFamily.Serif,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.basicMarquee(),
                 )
                 Text(
                     text = if (YtMusicEngine.isBuffering) YtMusicEngine.statusText else track.artist,
-                    color = EchoMuted,
+                    color = palette.muted,
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(
-                imageVector = if (YtMusicEngine.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = "Play or Pause",
-                tint = EchoInk,
+            Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(palette.accent)
                     .clickable { YtMusicEngine.togglePlayPause(ctx) },
-            )
-            Icon(
-                imageVector = Icons.Rounded.SkipNext,
-                contentDescription = "Next",
-                tint = EchoInk,
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (YtMusicEngine.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = "Play or Pause",
+                    tint = palette.bg,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(38.dp)
+                    .clip(CircleShape)
                     .clickable { YtMusicEngine.next(ctx) },
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = "Next",
+                    tint = palette.ink,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
-        Box(modifier = Modifier.fillMaxWidth().height(2.dp).background(Color(0x22FFFFFF))) {
-            Box(modifier = Modifier.fillMaxWidth(frac).height(2.dp).background(EchoAccent))
+        Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(palette.accentSoft)) {
+            if (frac > 0f) {
+                Box(modifier = Modifier.fillMaxWidth(frac).height(3.dp).background(palette.accent))
+            }
         }
     }
 }
@@ -2657,7 +2850,7 @@ private fun EchoPlaylistPickerModal(
                         ExpressiveSheetActionRow(
                             icon = Icons.Rounded.LibraryMusic,
                             label = pl.name,
-                            sub = "${pl.tracks.size} tracks",
+                            sub = pluralTracks(pl.tracks.size),
                             badge = "Add",
                             badgeActive = false,
                             onClick = {
