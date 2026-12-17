@@ -16,7 +16,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +44,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -50,7 +55,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
@@ -97,6 +106,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -104,6 +115,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -122,6 +134,8 @@ import com.krishna.questblock.data.YtMusicEngine
 import com.krishna.questblock.data.YtTrack
 import java.util.Calendar
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 // Echo Music design tokens (from EchoMusicApp/Echo-Music DESIGN.md: seed #ED5564, translucent glass surfaces, 24dp radii)
 private val EchoBg = Color(0xFF0A0A0F)
@@ -962,6 +976,37 @@ private fun EchoLocalTab(
 // =========================================================================
 // ECHO MUSIC FULL-SCREEN NOW PLAYING SHEET (Blurred Art Backdrop + Glass Controls)
 // =========================================================================
+private val ExpressiveCookieShape = GenericShape { size, _ ->
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val minHalf = minOf(cx, cy)
+    val baseR = minHalf * 0.89f
+    val amp = minHalf * 0.11f
+    val lobes = 12
+    val steps = 180
+    for (i in 0..steps) {
+        val theta = (2.0 * Math.PI * i) / steps
+        val r = baseR + amp * cos(lobes * theta).toFloat()
+        val x = cx + r * cos(theta).toFloat()
+        val y = cy + r * sin(theta).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+private fun formatPlayerClock(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val d = totalSec / 86_400L
+    val h = (totalSec % 86_400L) / 3_600L
+    val m = (totalSec % 3_600L) / 60L
+    val s = totalSec % 60L
+    return when {
+        d > 0L -> "%d:%02d:%02d:%02d".format(d, h, m, s)
+        h > 0L -> "%d:%02d:%02d".format(h, m, s)
+        else -> "%02d:%02d".format(m, s)
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EchoNowPlayingSheet(
@@ -974,10 +1019,12 @@ private fun EchoNowPlayingSheet(
     val track = YtMusicEngine.currentTrack
     var artBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var tapeMenuOpen by remember { mutableStateOf(false) }
+    var moreMenuOpen by remember { mutableStateOf(false) }
     var forceInbuiltCover by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = tapeMenuOpen) {
-        tapeMenuOpen = false
+    BackHandler(enabled = tapeMenuOpen || moreMenuOpen) {
+        if (moreMenuOpen) moreMenuOpen = false
+        else if (tapeMenuOpen) tapeMenuOpen = false
     }
 
     LaunchedEffect(track?.thumbnailUrl, track?.id) {
@@ -996,123 +1043,66 @@ private fun EchoNowPlayingSheet(
     val monoMatrix = remember { ColorMatrix().apply { setToSaturation(0f) } }
     val artFilter = if (YtMusicEngine.lcdArtTint) ColorFilter.colorMatrix(monoMatrix) else null
     val isLocked = SmarterPrefs.walkmanLockedAsPage
+    val sleepActive = YtMusicEngine.sleepEndOfTrack || YtMusicEngine.sleepTimerRemainingSec > 0
 
-    Box(modifier = Modifier.fillMaxSize().background(EchoBg)) {
-        // Deep Full-Screen Blurred Album Art Backdrop (Echo Music Apple-Music-style player blur)
-        if (track != null) {
-            if (!useInbuilt && bmp != null) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    colorFilter = artFilter,
-                    modifier = Modifier.fillMaxSize().blur(48.dp),
-                )
-            } else {
-                Image(
-                    painter = painterResource(id = coverRes),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    colorFilter = artFilter,
-                    modifier = Modifier.fillMaxSize().blur(48.dp),
-                )
-            }
-        }
-        // Dark translucent vignette over blurred backdrop for high WCAG legibility
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xB809090F),
-                            Color(0x9E0B0B12),
-                            Color(0xE808080D),
-                        ),
-                    ),
-                ),
-        )
-
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top Bar
+            // 1. Top Segmented Mode Pill (Song | Queue | Browse)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF0A0A0C))
+                    .border(1.dp, Color(0xFF2E2E32), RoundedCornerShape(50))
+                    .padding(3.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                EchoGlassIconButton(
-                    icon = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = "Collapse player",
-                    onClick = onCollapse,
-                )
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        YtMusicEngine.isPlaying -> EchoAccent
-                                        YtMusicEngine.isBuffering -> Color(0xFFFFB74D)
-                                        else -> EchoMuted
-                                    },
-                                ),
-                        )
-                        Text(
-                            text = "WALKMAN · WM-YT",
-                            color = EchoMuted,
-                            fontFamily = LcdMono,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.6.sp,
-                        )
-                    }
-                    val sleepLabel = when {
-                        YtMusicEngine.sleepEndOfTrack -> " · SLEEP EOT"
-                        YtMusicEngine.sleepTimerRemainingSec > 0 -> " · SLEEP ${formatDurationHuman(YtMusicEngine.sleepTimerRemainingSec.toLong())}"
-                        else -> ""
-                    }
-                    Text(
-                        text = YtMusicEngine.statusText + sleepLabel,
-                        color = EchoInk,
-                        fontFamily = LcdMono,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF3A3A3D))
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    Text("Song", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EchoGlassIconButton(
-                        icon = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                        contentDescription = "Lock",
-                        tint = if (isLocked) EchoAccent else EchoInk,
-                        active = isLocked,
-                        onClick = {
-                            val ok = SmarterPrefs.setWalkmanLocked(ctx, !isLocked)
-                            if (!ok) {
-                                Toast.makeText(ctx, "Home is full (32/32). Remove 1 app first.", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                    )
-                    EchoGlassIconButton(
-                        icon = Icons.Rounded.Settings,
-                        contentDescription = "Settings",
-                        onClick = onOpenSettings,
-                    )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(onClick = onOpenQueue)
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = Color(0xFFD0D0D6), modifier = Modifier.size(14.dp))
+                    Text("Queue", color = Color(0xFFD0D0D6), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(onClick = onCollapse)
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(Icons.Rounded.Explore, contentDescription = null, tint = Color(0xFFD0D0D6), modifier = Modifier.size(14.dp))
+                    Text("Browse", color = Color(0xFFD0D0D6), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
 
-            // Large Rounded Album Cover (long-press for Tape Controls)
+            // 2. Large Square Album Cover (long-press for Tape Controls)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1124,9 +1114,8 @@ private fun EchoNowPlayingSheet(
                     modifier = Modifier
                         .fillMaxWidth(0.92f)
                         .aspectRatio(1f)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(Color(0xFF14141C))
-                        .border(1.5.dp, Color(0x44FFFFFF), RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF48484A))
                         .combinedClickable(
                             onClick = {
                                 if (track == null) onCollapse()
@@ -1136,45 +1125,26 @@ private fun EchoNowPlayingSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (track == null) {
-                        Image(
-                            painter = painterResource(id = coverRes),
-                            contentDescription = "Walkman Deck",
-                            contentScale = ContentScale.Crop,
-                            colorFilter = artFilter,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color(0x700A0A0F)),
-                        )
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = "WALKMAN DECK READY",
-                                color = EchoInk,
-                                fontFamily = LcdMono,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.6.sp,
+                        // Iconic concentric music-note emblem matching OLED expressive deck
+                        Canvas(modifier = Modifier.fillMaxSize(0.76f)) {
+                            val radius = size.minDimension / 2f
+                            drawCircle(
+                                color = Color.White,
+                                radius = radius * 0.94f,
+                                style = Stroke(width = radius * 0.14f),
                             )
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(EchoAccent)
-                                    .padding(horizontal = 16.dp, vertical = 7.dp),
-                            ) {
-                                Text(
-                                    text = "BROWSE TRACKS",
-                                    color = Color.White,
-                                    fontFamily = LcdMono,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
+                            drawCircle(
+                                color = Color.White,
+                                radius = radius * 0.64f,
+                                style = Stroke(width = radius * 0.13f),
+                            )
                         }
+                        Icon(
+                            imageVector = Icons.Rounded.MusicNote,
+                            contentDescription = "Browse tracks",
+                            tint = Color.White,
+                            modifier = Modifier.size(96.dp),
+                        )
                     } else if (!useInbuilt && bmp != null) {
                         Image(
                             bitmap = bmp.asImageBitmap(),
@@ -1195,210 +1165,389 @@ private fun EchoNowPlayingSheet(
                 }
             }
 
-            // Track Title + Artist + Like / Playlist / Download Actions
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 3. Track Title (Bold Serif + Marquee) + 3 Connected White Action Buttons
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
                         Text(
-                            text = track?.title ?: "Echo Walkman",
-                            color = EchoInk,
-                            fontSize = 20.sp,
+                            text = track?.title ?: "Walkman Ready",
+                            color = Color.White,
+                            fontFamily = FontFamily.Serif,
+                            fontSize = 21.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.basicMarquee(),
                         )
+                        val subLine = when {
+                            YtMusicEngine.errorText != null -> YtMusicEngine.errorText!!
+                            YtMusicEngine.isBuffering -> YtMusicEngine.statusText
+                            track != null -> track.artist
+                            else -> "Tap cover or Browse to play"
+                        }
                         Text(
-                            text = track?.artist ?: "Pick a track from Home or Search",
-                            color = EchoMuted,
+                            text = subLine,
+                            color = if (YtMusicEngine.errorText != null) EchoAccent else Color(0xFFD0D0D6),
+                            fontFamily = FontFamily.Serif,
                             fontSize = 14.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (track != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val liked = YtMusicEngine.isLiked(track.id)
-                            EchoGlassIconButton(
-                                icon = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+
+                    // 3-Button Connected White Segmented Action Pill
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val isSaved = track != null && track.localUri.isBlank() && YtMusicEngine.isDownloaded(ctx, track.id)
+                        val dlPct = track?.let { YtMusicEngine.downloadingIds[it.id] }
+                        val liked = track != null && YtMusicEngine.isLiked(track.id)
+
+                        // Left rounded pill: Download
+                        Box(
+                            modifier = Modifier
+                                .size(width = 44.dp, height = 40.dp)
+                                .clip(RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 5.dp, bottomEnd = 5.dp))
+                                .background(Color.White)
+                                .clickable {
+                                    if (track != null && track.localUri.isBlank() && !isSaved && dlPct == null) {
+                                        YtMusicEngine.downloadTrack(ctx, track)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (isSaved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                                contentDescription = "Download",
+                                tint = Color.Black,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+
+                        // Middle button: Tape Controls / Speed
+                        Box(
+                            modifier = Modifier
+                                .size(width = 42.dp, height = 40.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(Color.White)
+                                .clickable { tapeMenuOpen = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Audio controls",
+                                tint = Color.Black,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+
+                        // Right rounded pill: Like / Heart
+                        Box(
+                            modifier = Modifier
+                                .size(width = 44.dp, height = 40.dp)
+                                .clip(RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp, topEnd = 20.dp, bottomEnd = 20.dp))
+                                .background(Color.White)
+                                .clickable {
+                                    if (track != null) YtMusicEngine.toggleLike(ctx, track)
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 contentDescription = "Like",
-                                tint = if (liked) EchoAccent else EchoInk,
-                                active = liked,
-                                onClick = { YtMusicEngine.toggleLike(ctx, track) },
+                                tint = if (liked) EchoAccent else Color.Black,
+                                modifier = Modifier.size(20.dp),
                             )
-                            EchoGlassIconButton(
-                                icon = Icons.Rounded.PlaylistAdd,
-                                contentDescription = "Add to playlist",
-                                onClick = { onAddToPlaylist(track) },
-                            )
-                            if (track.localUri.isBlank()) {
-                                val saved = YtMusicEngine.isDownloaded(ctx, track.id)
-                                val dlPct = YtMusicEngine.downloadingIds[track.id]
-                                EchoGlassIconButton(
-                                    icon = if (saved) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
-                                    contentDescription = "Download",
-                                    tint = if (saved) EchoAccent else EchoInk,
-                                    active = saved,
-                                    onClick = { if (!saved && dlPct == null) YtMusicEngine.downloadTrack(ctx, track) },
-                                )
-                            }
                         }
                     }
                 }
 
-                YtMusicEngine.errorText?.let { err ->
-                    Text(
-                        text = err,
-                        color = EchoAccent,
-                        fontSize = 12.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                // Seekbar + Time Labels
-                Column {
+                // 4. Thick Flat Pill Seekbar + Crisp Timecodes (00:00 both sides when unloaded)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val hasDur = YtMusicEngine.durationMs > 0L && !YtMusicEngine.isBuffering
                     val dur = if (hasDur) YtMusicEngine.durationMs else 0L
                     val pos = if (hasDur) YtMusicEngine.positionMs.coerceIn(0L, dur) else 0L
-                    Slider(
-                        value = if (hasDur && dur > 0L) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f,
-                        onValueChange = { f -> if (hasDur && dur > 0L) YtMusicEngine.seekTo((f * dur).toLong(), ctx) },
-                        colors = SliderDefaults.colors(
-                            thumbColor = EchoInk,
-                            activeTrackColor = EchoAccent,
-                            inactiveTrackColor = Color(0x40FFFFFF),
-                        ),
-                        modifier = Modifier.fillMaxWidth().height(26.dp),
-                    )
+                    val fraction = if (hasDur && dur > 0L) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(24.dp)
+                            .pointerInput(hasDur, dur) {
+                                detectTapGestures { offset ->
+                                    if (hasDur && dur > 0L && size.width > 0) {
+                                        val pct = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                        YtMusicEngine.seekTo((pct * dur).toLong(), ctx)
+                                    }
+                                }
+                            }
+                            .pointerInput(hasDur, dur) {
+                                detectHorizontalDragGestures { change, _ ->
+                                    change.consume()
+                                    if (hasDur && dur > 0L && size.width > 0) {
+                                        val pct = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                        YtMusicEngine.seekTo((pct * dur).toLong(), ctx)
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xFF5A5A5E)),
+                        ) {
+                            if (fraction > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fraction)
+                                        .height(10.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color.White),
+                                )
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(formatMs(pos), color = EchoMuted, fontFamily = LcdMono, fontSize = 11.sp)
                         Text(
-                            text = "STEREO · ${YtMusicEngine.playbackSpeed}X",
-                            color = EchoMuted.copy(alpha = 0.8f),
-                            fontFamily = LcdMono,
-                            fontSize = 10.sp,
-                            letterSpacing = 1.sp,
+                            text = formatPlayerClock(pos),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
                         )
-                        Text(formatMs(dur), color = EchoMuted, fontFamily = LcdMono, fontSize = 11.sp)
+                        Text(
+                            text = formatPlayerClock(dur),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 }
 
-                // Primary Transport Row
+                // 5. Giant Expressive Transport Row (Squircle Prev | 12-Petal White Cookie Play/Pause | Squircle Next)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shuffle,
-                        contentDescription = "Shuffle",
-                        tint = if (YtMusicEngine.shuffleEnabled) EchoAccent else EchoMuted,
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clickable { YtMusicEngine.toggleShuffle() },
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Previous",
-                        tint = EchoInk,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clickable { YtMusicEngine.prev(ctx) },
-                    )
                     Box(
                         modifier = Modifier
-                            .size(66.dp)
-                            .clip(CircleShape)
-                            .background(EchoAccent)
+                            .size(width = 86.dp, height = 82.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color(0xFF2B2B2D))
+                            .clickable { YtMusicEngine.prev(ctx) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipPrevious,
+                            contentDescription = "Previous",
+                            tint = Color.White,
+                            modifier = Modifier.size(34.dp),
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(94.dp)
+                            .clip(ExpressiveCookieShape)
+                            .background(Color.White)
                             .clickable { YtMusicEngine.togglePlayPause(ctx) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = if (YtMusicEngine.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = "Play or Pause",
-                            tint = Color.White,
-                            modifier = Modifier.size(36.dp),
+                            tint = Color.Black,
+                            modifier = Modifier.size(38.dp),
                         )
                     }
-                    Icon(
-                        imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Next",
-                        tint = EchoInk,
+
+                    Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(width = 86.dp, height = 82.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color(0xFF2B2B2D))
                             .clickable { YtMusicEngine.next(ctx) },
-                    )
-                    val repeatIcon = if (YtMusicEngine.repeatMode == RepeatMode.ONE) {
-                        Icons.Rounded.RepeatOne
-                    } else {
-                        Icons.Rounded.Repeat
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = "Next",
+                            tint = Color.White,
+                            modifier = Modifier.size(34.dp),
+                        )
                     }
-                    Icon(
-                        imageVector = repeatIcon,
-                        contentDescription = "Repeat",
-                        tint = if (YtMusicEngine.repeatMode != RepeatMode.OFF) EchoAccent else EchoMuted,
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clickable { YtMusicEngine.cycleRepeat() },
-                    )
                 }
 
-                // Bottom Utility Glass Strip (Volume, Tape Controls, Queue)
+                // 6. Bottom Expressive Utility Dock (5 Connected Buttons + White Circle Menu)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(EchoGlassFill)
-                        .border(1.dp, EchoGlassBorder, RoundedCornerShape(24.dp))
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(top = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        // 1. Queue (left rounded)
+                        ExpressiveDockButton(
+                            icon = Icons.Rounded.QueueMusic,
+                            contentDescription = "Queue",
+                            active = false,
+                            shape = RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 5.dp, bottomEnd = 5.dp),
+                            onClick = onOpenQueue,
+                        )
+                        // 2. Sleep Timer (moon)
+                        ExpressiveDockButton(
+                            icon = Icons.Rounded.DarkMode,
+                            contentDescription = "Sleep Timer",
+                            active = sleepActive,
+                            shape = RoundedCornerShape(5.dp),
+                            onClick = { tapeMenuOpen = true },
+                        )
+                        // 3. Playlist Add
+                        ExpressiveDockButton(
+                            icon = Icons.Rounded.PlaylistAdd,
+                            contentDescription = "Add to Playlist",
+                            active = false,
+                            shape = RoundedCornerShape(5.dp),
+                            onClick = {
+                                if (track != null) onAddToPlaylist(track) else onCollapse()
+                            },
+                        )
+                        // 4. Shuffle
+                        ExpressiveDockButton(
+                            icon = Icons.Rounded.Shuffle,
+                            contentDescription = "Shuffle",
+                            active = YtMusicEngine.shuffleEnabled,
+                            shape = RoundedCornerShape(5.dp),
+                            onClick = { YtMusicEngine.toggleShuffle() },
+                        )
+                        // 5. Repeat (right rounded)
+                        val repeatIcon = if (YtMusicEngine.repeatMode == RepeatMode.ONE) {
+                            Icons.Rounded.RepeatOne
+                        } else {
+                            Icons.Rounded.Repeat
+                        }
+                        ExpressiveDockButton(
+                            icon = repeatIcon,
+                            contentDescription = "Repeat",
+                            active = YtMusicEngine.repeatMode != RepeatMode.OFF,
+                            shape = RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp, topEnd = 22.dp, bottomEnd = 22.dp),
+                            onClick = { YtMusicEngine.cycleRepeat() },
+                        )
+                    }
+
+                    // Right white circular menu button (Lock, Settings, Controls, Browse)
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable { moreMenuOpen = true },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.Rounded.VolumeDown,
-                            contentDescription = "Volume down",
-                            tint = EchoInk,
-                            modifier = Modifier.size(22.dp).clickable { YtMusicEngine.adjustVolume(ctx, -1) },
-                        )
-                        Icon(
-                            Icons.Rounded.VolumeUp,
-                            contentDescription = "Volume up",
-                            tint = EchoInk,
-                            modifier = Modifier.size(22.dp).clickable { YtMusicEngine.adjustVolume(ctx, 1) },
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "More options",
+                            tint = Color.Black,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.clickable { tapeMenuOpen = true },
-                    ) {
-                        Icon(Icons.Rounded.Tune, contentDescription = "Controls", tint = EchoInk, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = if (YtMusicEngine.playbackSpeed != 1.0f) "${YtMusicEngine.playbackSpeed}x" else "Controls",
-                            color = EchoInk,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.clickable(onClick = onOpenQueue),
-                    ) {
-                        Icon(Icons.Rounded.QueueMusic, contentDescription = "Queue", tint = EchoInk, modifier = Modifier.size(18.dp))
-                        Text("Queue", color = EchoInk, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    }
+                }
+            }
+        }
+
+        if (moreMenuOpen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xB3000000))
+                    .clickable { moreMenuOpen = false },
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color(0xFF16161A))
+                        .border(1.dp, Color(0xFF2E2E34), RoundedCornerShape(24.dp))
+                        .clickable(enabled = false) {}
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "WALKMAN OPTIONS",
+                        color = Color(0xFFA0A0A8),
+                        fontFamily = LcdMono,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                    )
+                    ExpressiveMenuRow(
+                        label = if (isLocked) "Unlock from Launcher Home" else "Lock as Launcher Home",
+                        sub = if (isLocked) "Walkman is currently set as default home page" else "Open directly to this Album Player",
+                        onClick = {
+                            moreMenuOpen = false
+                            val ok = SmarterPrefs.setWalkmanLocked(ctx, !isLocked)
+                            if (!ok) {
+                                Toast.makeText(ctx, "Home is full (32/32). Remove 1 app first.", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(
+                                    ctx,
+                                    if (!isLocked) "Walkman locked as launcher home" else "Walkman unlocked",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        },
+                    )
+                    ExpressiveMenuRow(
+                        label = "Audio, Speed & Sleep Controls",
+                        sub = "Speed ${YtMusicEngine.playbackSpeed}x · Cover style · Volume",
+                        onClick = {
+                            moreMenuOpen = false
+                            tapeMenuOpen = true
+                        },
+                    )
+                    ExpressiveMenuRow(
+                        label = "Walkman Settings & Account",
+                        sub = if (YtMusicEngine.isLoggedIn) YtMusicEngine.accountLabel else "Cookie login, permissions, album art",
+                        onClick = {
+                            moreMenuOpen = false
+                            onOpenSettings()
+                        },
+                    )
+                    ExpressiveMenuRow(
+                        label = "Browse Home, Search & Local",
+                        sub = "Return to Echo Walkman tabs",
+                        onClick = {
+                            moreMenuOpen = false
+                            onCollapse()
+                        },
+                    )
                 }
             }
         }
@@ -1415,6 +1564,52 @@ private fun EchoNowPlayingSheet(
                 onDismiss = { tapeMenuOpen = false },
             )
         }
+    }
+}
+
+@Composable
+private fun ExpressiveDockButton(
+    icon: ImageVector,
+    contentDescription: String,
+    active: Boolean,
+    shape: RoundedCornerShape,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(width = 44.dp, height = 44.dp)
+            .clip(shape)
+            .background(if (active) Color.White else Color(0xFF0A0A0C))
+            .border(1.dp, if (active) Color.White else Color(0xFF3A3A3E), shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (active) Color.Black else Color.White,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun ExpressiveMenuRow(
+    label: String,
+    sub: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF222228))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(sub, color = Color(0xFFA0A0A8), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
