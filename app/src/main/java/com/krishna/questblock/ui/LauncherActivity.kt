@@ -77,6 +77,7 @@ import com.krishna.questblock.data.Flags
 import com.krishna.questblock.data.SmarterPrefs
 import com.krishna.questblock.data.TaskEntity
 import com.krishna.questblock.data.UsageTracker
+import com.krishna.questblock.data.YtMusicEngine
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1261,7 +1262,7 @@ private fun formatTrackTimeShort(ms: Long): String {
     return when {
         d > 0L -> "${d}d ${h}h ${m}m"
         h > 0L -> "%dh %02dm".format(h, m)
-        else -> "%d:%02d".format(m, s)
+        else -> "%02d:%02d".format(m, s)
     }
 }
 

@@ -798,8 +798,7 @@ object YtMusicEngine {
         if (index !in queue.indices) return
         playJob?.cancel()
         playJob = null
-        prepareTimeoutJob?.cancel()
-        prepareTimeoutJob = null
+        releasePlayer()
         appContext = ctx.applicationContext
         val track = queue[index]
         currentIndex = index
@@ -807,7 +806,7 @@ object YtMusicEngine {
         errorText = null
         isBuffering = true
         positionMs = 0L
-        durationMs = track.durationSec * 1000L
+        durationMs = 0L
         pushRecent(ctx, track)
         WalkmanMediaController.update(ctx)
         if (track.thumbnailUrl.isNotBlank()) {
@@ -921,7 +920,7 @@ object YtMusicEngine {
                     prepareTimeoutJob = null
                     isPrepared = true
                     isBuffering = false
-                    durationMs = max(readyMp.duration.toLong(), durationMs)
+                    durationMs = if (readyMp.duration > 0) readyMp.duration.toLong() else (currentTrack?.durationSec ?: 0) * 1000L
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && playbackSpeed != 1.0f) {
                         runCatching { readyMp.playbackParams = readyMp.playbackParams.setSpeed(playbackSpeed) }
                     }
@@ -971,6 +970,8 @@ object YtMusicEngine {
                     releasePlayer()
                     isBuffering = false
                     this@YtMusicEngine.isPlaying = false
+                    positionMs = 0L
+                    durationMs = 0L
                     statusText = "AUDIO ERROR"
                     errorText = "Playback failed (code $what/$extra). Tap PLAY to retry."
                     WalkmanMediaController.update(ctx)
@@ -986,6 +987,8 @@ object YtMusicEngine {
                     if (player === mp && isBuffering && !isPlaying) {
                         releasePlayer()
                         isBuffering = false
+                        positionMs = 0L
+                        durationMs = 0L
                         statusText = "BUFFER TIMEOUT"
                         errorText = "Stream timed out while buffering. Tap PLAY to retry."
                         WalkmanMediaController.update(ctx)
@@ -1334,7 +1337,7 @@ object YtMusicEngine {
     private const val STREAM_CHUNK_SIZE = 262_144
 
     private fun extractClenFromUrl(url: String): Long {
-        val m = Regex("[?&]clen=(\d+)").find(url) ?: return -1L
+        val m = Regex("""[?&]clen=(\d+)""").find(url) ?: return -1L
         return m.groupValues[1].toLongOrNull() ?: -1L
     }
 

@@ -1261,11 +1261,12 @@ private fun EchoNowPlayingSheet(
 
                 // Seekbar + Time Labels
                 Column {
-                    val dur = YtMusicEngine.durationMs.coerceAtLeast(1000L)
-                    val pos = YtMusicEngine.positionMs.coerceIn(0L, dur)
+                    val hasDur = YtMusicEngine.durationMs > 0L && !YtMusicEngine.isBuffering
+                    val dur = if (hasDur) YtMusicEngine.durationMs else 0L
+                    val pos = if (hasDur) YtMusicEngine.positionMs.coerceIn(0L, dur) else 0L
                     Slider(
-                        value = (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f),
-                        onValueChange = { f -> YtMusicEngine.seekTo((f * dur).toLong(), ctx) },
+                        value = if (hasDur && dur > 0L) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f,
+                        onValueChange = { f -> if (hasDur && dur > 0L) YtMusicEngine.seekTo((f * dur).toLong(), ctx) },
                         colors = SliderDefaults.colors(
                             thumbColor = EchoInk,
                             activeTrackColor = EchoAccent,
@@ -2297,7 +2298,7 @@ private fun formatMs(ms: Long): String {
     return when {
         d > 0L -> "${d}d ${h}h ${m}m"
         h > 0L -> "%dh %02dm %02ds".format(h, m, s)
-        else -> "%d:%02d".format(m, s)
+        else -> "%02d:%02d".format(m, s)
     }
 }
 
