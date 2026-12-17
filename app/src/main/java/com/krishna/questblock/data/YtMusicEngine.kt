@@ -138,6 +138,19 @@ object YtMusicEngine {
         private set
     var lcdArtTint by mutableStateOf(true)
         private set
+    var autoGenCover by mutableStateOf(true)
+        private set
+    var coverStyleIndex by mutableIntStateOf(0) // 0=AUTO, 1=CASSETTE, 2=VINYL, 3=WAVE, 4=GRID, 5=HALFTONE
+        private set
+    var playbackSpeed by mutableStateOf(1.0f)
+        private set
+    var sleepTimerRemainingSec by mutableIntStateOf(0)
+        private set
+    var sleepEndOfTrack by mutableStateOf(false)
+        private set
+    var sleepFadeOut by mutableStateOf(true)
+        private set
+    private var sleepJob: Job? = null
     var statusText by mutableStateOf("READY · IN")
         private set
     var errorText by mutableStateOf<String?>(null)
@@ -194,6 +207,72 @@ object YtMusicEngine {
         lcdArtTint = !lcdArtTint
         sp(ctx).edit().putBoolean(KEY_LCD_ART, lcdArtTint).apply()
     }
+
+    fun toggleAutoGenCover() {
+        autoGenCover = !autoGenCover
+    }
+
+    fun cycleCoverStyle() {
+        coverStyleIndex = (coverStyleIndex + 1) % 6
+    }
+
+    fun toggleSleepFadeOut() {
+        sleepFadeOut = !sleepFadeOut
+    }
+
+    fun setSpeed(speed: Float) {
+        playbackSpeed = speed.coerceIn(0.5f, 2.5f)
+        runCatching {
+            val mp = player ?: return
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                mp.playbackParams = mp.playbackParams.setSpeed(playbackSpeed)
+            }
+        }
+        statusText = "SPD ${playbackSpeed}X"
+    }
+
+    fun cancelSleepTimer() {
+        sleepJob?.cancel()
+        sleepJob = null
+        sleepTimerRemainingSec = 0
+        sleepEndOfTrack = false
+        runCatching { player?.setVolume(1f, 1f) }
+        statusText = "SLEEP OFF"
+    }
+
+    fun startSleepTimer(minutes: Int) {
+        cancelSleepTimer()
+        if (minutes <= 0) return
+        sleepTimerRemainingSec = minutes * 60
+        statusText = "SLEEP ${minutes}M"
+        sleepJob = scope.launch {
+            while (isActive && sleepTimerRemainingSec > 0) {
+                delay(1000L)
+                sleepTimerRemainingSec -= 1
+                if (sleepFadeOut && sleepTimerRemainingSec in 1..10) {
+                    val vol = (sleepTimerRemainingSec / 10f).coerceIn(0.05f, 1f)
+                    runCatching { player?.setVolume(vol, vol) }
+                }
+            }
+            if (sleepTimerRemainingSec <= 0) {
+                sleepTimerRemainingSec = 0
+                runCatching {
+                    player?.pause()
+                    player?.setVolume(1f, 1f)
+                }
+                this@YtMusicEngine.isPlaying = false
+                statusText = "SLEEP PAUSED"
+            }
+        }
+    }
+
+    fun setSleepAtEndOfTrack(on: Boolean) {
+        cancelSleepTimer()
+        sleepEndOfTrack = on
+        statusText = if (on) "SLEEP: EOT" else "SLEEP OFF"
+    }
+
+    val COVER_STYLES = listOf("AUTO", "CASSETTE", "VINYL", "WAVE", "GRID", "HALFTONE")
 
     // =========================================================================
     // Echo-Music InnerTube Cookie Auth
@@ -563,13 +642,21 @@ object YtMusicEngine {
                 setOnPreparedListener { readyMp ->
                     isBuffering = false
                     durationMs = max(readyMp.duration.toLong(), durationMs)
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && playbackSpeed != 1.0f) {
+                        runCatching { readyMp.playbackParams = readyMp.playbackParams.setSpeed(playbackSpeed) }
+                    }
+                    readyMp.setVolume(1f, 1f)
                     readyMp.start()
                     this@YtMusicEngine.isPlaying = true
                     statusText = if (isLocal) "PLAY · LOCAL" else "PLAY · STREAM"
                     startTicker()
                 }
                 setOnCompletionListener {
-                    if (repeatMode == RepeatMode.ONE) {
+                    if (sleepEndOfTrack) {
+                        sleepEndOfTrack = false
+                        this@YtMusicEngine.isPlaying = false
+                        statusText = "SLEEP PAUSED"
+                    } else if (repeatMode == RepeatMode.ONE) {
                         this@YtMusicEngine.seekTo(0L)
                         start()
                     } else {

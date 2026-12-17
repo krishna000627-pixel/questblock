@@ -10,7 +10,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,7 +54,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -145,6 +152,7 @@ fun WalkmanYtMusicScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WalkmanPlayerPage(
     colors: SmarterLcdColors,
@@ -159,9 +167,12 @@ private fun WalkmanPlayerPage(
     val ctx = LocalContext.current
     var vuTick by remember { mutableIntStateOf(0) }
     var artBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var tapeMenuOpen by remember { mutableStateOf(false) }
+    var forceGenCover by remember { mutableStateOf(false) }
 
     val track = YtMusicEngine.currentTrack
-    LaunchedEffect(track?.thumbnailUrl) {
+    LaunchedEffect(track?.thumbnailUrl, track?.id) {
+        forceGenCover = false
         artBitmap = if (track != null && track.thumbnailUrl.isNotBlank()) {
             YtMusicEngine.loadBitmap(track.thumbnailUrl)
         } else null
@@ -241,16 +252,31 @@ private fun WalkmanPlayerPage(
             }
         }
 
-        // ALBUM ART LCD FRAME
+        // ALBUM ART LCD FRAME (long-press cover for Sleep Timer, Speed, AI/Procedural Cover)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .border(1.5.dp, colors.ink)
-                .background(colors.surface),
+                .background(colors.surface)
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = { tapeMenuOpen = true },
+                ),
         ) {
             val bmp = artBitmap
-            if (bmp != null) {
+            val isLowResOrMissing = bmp == null || bmp.width < 220 || bmp.height < 220
+            val useGeneratedCover = forceGenCover || (YtMusicEngine.autoGenCover && isLowResOrMissing)
+            if (useGeneratedCover && track != null) {
+                ProceduralAlbumCover(
+                    seedKey = "${track.title}|${track.artist}",
+                    styleIndex = YtMusicEngine.coverStyleIndex,
+                    colors = colors,
+                    isPlaying = YtMusicEngine.isPlaying,
+                    vuTick = vuTick,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (bmp != null) {
                 val monoMatrix = remember { ColorMatrix().apply { setToSaturation(0f) } }
                 Image(
                     bitmap = bmp.asImageBitmap(),
@@ -297,7 +323,15 @@ private fun WalkmanPlayerPage(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(YtMusicEngine.statusText, color = colors.ink, fontFamily = LcdMono, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                val sleepLabel = when {
+                    YtMusicEngine.sleepEndOfTrack -> " · SLP:EOT"
+                    YtMusicEngine.sleepTimerRemainingSec > 0 -> " · SLP:%02d:%02d".format(
+                        YtMusicEngine.sleepTimerRemainingSec / 60,
+                        YtMusicEngine.sleepTimerRemainingSec % 60,
+                    )
+                    else -> ""
+                }
+                Text(YtMusicEngine.statusText + sleepLabel, color = colors.ink, fontFamily = LcdMono, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         if (YtMusicEngine.lcdArtTint) "LCD ART" else "COLOR",
@@ -508,6 +542,20 @@ private fun WalkmanPlayerPage(
             WalkmanNavKey("LISTS", colors, Modifier.weight(1f), onOpenPlaylists)
             WalkmanNavKey("QUEUE", colors, Modifier.weight(1f), onOpenQueue)
         }
+    }
+
+    if (tapeMenuOpen) {
+        TapeCoverMenuModal(
+            track = track,
+            colors = colors,
+            forceGenCover = forceGenCover,
+            onToggleForceGen = { forceGenCover = !forceGenCover },
+            onAddToPlaylist = {
+                tapeMenuOpen = false
+                if (track != null) onAddToPlaylist(track)
+            },
+            onDismiss = { tapeMenuOpen = false },
+        )
     }
 }
 
@@ -1202,4 +1250,232 @@ private fun WalkmanMiniKey(label: String, colors: SmarterLcdColors, onClick: () 
 private fun formatMs(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
     return "%d:%02d".format(totalSec / 60L, totalSec % 60L)
+}
+
+// =========================================================================
+// PROCEDURAL LCD ALBUM COVER GENERATOR (for missing or low-res artwork)
+// Deterministic, palette-matched, crisp high-res vector Canvas art
+// =========================================================================
+@Composable
+private fun ProceduralAlbumCover(
+    seedKey: String,
+    styleIndex: Int,
+    colors: SmarterLcdColors,
+    isPlaying: Boolean,
+    vuTick: Int,
+    modifier: Modifier = Modifier,
+) {
+    val hash = remember(seedKey) {
+        var h = 17
+        for (c in seedKey) h = h * 31 + c.code
+        abs(h)
+    }
+    val resolvedStyle = if (styleIndex == 0) (hash % 5) + 1 else styleIndex
+    Canvas(modifier = modifier.background(colors.surface)) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val ink = colors.ink
+        val muted = colors.muted
+
+        when (resolvedStyle) {
+            1 -> {
+                // CASSETTE TAPE
+                val cw = w * 0.72f
+                val ch = h * 0.44f
+                val left = cx - cw / 2f
+                val top = cy - ch / 2f
+                drawRect(colors.bg, Offset(left, top), Size(cw, ch))
+                drawRect(ink, Offset(left, top), Size(cw, ch), style = Stroke(3.dp.toPx()))
+                val rw = ch * 0.24f
+                drawCircle(ink, rw, Offset(cx - cw * 0.22f, cy - ch * 0.04f), style = Stroke(2.5.dp.toPx()))
+                drawCircle(ink, rw, Offset(cx + cw * 0.22f, cy - ch * 0.04f), style = Stroke(2.5.dp.toPx()))
+                drawCircle(ink, rw * 0.35f, Offset(cx - cw * 0.22f, cy - ch * 0.04f))
+                drawCircle(ink, rw * 0.35f, Offset(cx + cw * 0.22f, cy - ch * 0.04f))
+                // label stripe
+                drawRect(ink, Offset(left + 12.dp.toPx(), top + ch * 0.68f), Size(cw - 24.dp.toPx(), ch * 0.14f))
+            }
+            2 -> {
+                // VINYL DISC
+                val maxR = minOf(w, h) * 0.34f
+                for (i in 0 until 6) {
+                    val r = maxR * (1f - i * 0.12f)
+                    drawCircle(if (i == 0) ink else muted, r, Offset(cx, cy), style = Stroke(if (i == 0) 3.dp.toPx() else 1.2.dp.toPx()))
+                }
+                drawCircle(ink, maxR * 0.26f, Offset(cx, cy))
+                drawCircle(colors.bg, maxR * 0.06f, Offset(cx, cy))
+            }
+            3 -> {
+                // OSCILLOSCOPE WAVE
+                val path = Path()
+                val steps = 48
+                val amp = h * (if (isPlaying) 0.18f else 0.10f)
+                val freq = 2f + (hash % 4)
+                for (i in 0..steps) {
+                    val t = i.toFloat() / steps
+                    val x = w * 0.08f + t * w * 0.84f
+                    val y = cy + (sin(t * Math.PI * 2f * freq + vuTick * 0.35) * amp).toFloat()
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(path, ink, style = Stroke(2.5.dp.toPx()))
+                drawLine(muted, Offset(w * 0.08f, cy), Offset(w * 0.92f, cy), strokeWidth = 1.dp.toPx())
+            }
+            4 -> {
+                // BAUHAUS GRID
+                val cols = 6
+                val rows = 4
+                val cellW = (w * 0.76f) / cols
+                val cellH = (h * 0.56f) / rows
+                val startX = cx - (cols * cellW) / 2f
+                val startY = cy - (rows * cellH) / 2f
+                for (r in 0 until rows) {
+                    for (c in 0 until cols) {
+                        val bit = (hash shr ((r * cols + c) % 24)) and 1
+                        if (bit == 1) {
+                            drawRect(ink, Offset(startX + c * cellW + 3f, startY + r * cellH + 3f), Size(cellW - 6f, cellH - 6f))
+                        } else {
+                            drawRect(muted, Offset(startX + c * cellW + 3f, startY + r * cellH + 3f), Size(cellW - 6f, cellH - 6f), style = Stroke(1.dp.toPx()))
+                        }
+                    }
+                }
+            }
+            else -> {
+                // HALFTONE DOTS
+                val cols = 10
+                val rows = 6
+                val stepX = (w * 0.80f) / cols
+                val stepY = (h * 0.56f) / rows
+                val startX = cx - ((cols - 1) * stepX) / 2f
+                val startY = cy - ((rows - 1) * stepY) / 2f
+                for (r in 0 until rows) {
+                    for (c in 0 until cols) {
+                        val rad = 2.dp.toPx() + (((hash + r * 7 + c * 13) % 7) * 1.2.dp.toPx())
+                        drawCircle(if ((r + c) % 2 == 0) ink else muted, rad, Offset(startX + c * stepX, startY + r * stepY))
+                    }
+                }
+            }
+        }
+    }
+}
+
+// =========================================================================
+// LONG-PRESS ALBUM COVER MENU (Sleep Timer, Speed, Fade, Cover Generator)
+// =========================================================================
+@Composable
+private fun TapeCoverMenuModal(
+    track: YtTrack?,
+    colors: SmarterLcdColors,
+    forceGenCover: Boolean,
+    onToggleForceGen: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val styleName = YtMusicEngine.COVER_STYLES.getOrElse(YtMusicEngine.coverStyleIndex) { "AUTO" }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.58f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .background(colors.bg)
+                .border(2.dp, colors.ink)
+                .clickable(enabled = false) {}
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("TAPE CONTROLS", color = colors.ink, fontFamily = LcdMono, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("CLOSE", color = colors.ink, fontFamily = LcdMono, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onDismiss))
+            }
+
+            LcdDottedDivider(colors)
+
+            // SLEEP TIMER
+            Text("SLEEP TIMER", color = colors.muted, fontFamily = LcdMono, fontSize = 9.sp, letterSpacing = 1.sp)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(0 to "OFF", 15 to "15M", 30 to "30M", 45 to "45M", 60 to "60M").forEach { (mins, label) ->
+                    val active = if (mins == 0) (YtMusicEngine.sleepTimerRemainingSec == 0 && !YtMusicEngine.sleepEndOfTrack)
+                    else (YtMusicEngine.sleepTimerRemainingSec > 0 && (YtMusicEngine.sleepTimerRemainingSec + 59) / 60 == mins)
+                    LcdToggleBadge(label, active, colors, { YtMusicEngine.startSleepTimer(mins) }, Modifier.weight(1f).height(34.dp))
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LcdToggleBadge(
+                    "END OF TRACK",
+                    YtMusicEngine.sleepEndOfTrack,
+                    colors,
+                    { YtMusicEngine.setSleepAtEndOfTrack(!YtMusicEngine.sleepEndOfTrack) },
+                    Modifier.weight(1f).height(34.dp),
+                )
+                LcdToggleBadge(
+                    if (YtMusicEngine.sleepFadeOut) "FADE: ON" else "FADE: OFF",
+                    YtMusicEngine.sleepFadeOut,
+                    colors,
+                    { YtMusicEngine.toggleSleepFadeOut() },
+                    Modifier.weight(1f).height(34.dp),
+                )
+            }
+
+            LcdDottedDivider(colors)
+
+            // PLAYBACK SPEED
+            Text("PLAYBACK SPEED", color = colors.muted, fontFamily = LcdMono, fontSize = 9.sp, letterSpacing = 1.sp)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(0.8f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { spd ->
+                    LcdToggleBadge(
+                        "${spd}x",
+                        YtMusicEngine.playbackSpeed == spd,
+                        colors,
+                        { YtMusicEngine.setSpeed(spd) },
+                        Modifier.weight(1f).height(34.dp),
+                    )
+                }
+            }
+
+            LcdDottedDivider(colors)
+
+            // PROCEDURAL COVER ART
+            Text("COVER ART GENERATOR", color = colors.muted, fontFamily = LcdMono, fontSize = 9.sp, letterSpacing = 1.sp)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LcdToggleBadge(
+                    if (YtMusicEngine.autoGenCover) "AUTO: ON" else "AUTO: OFF",
+                    YtMusicEngine.autoGenCover,
+                    colors,
+                    { YtMusicEngine.toggleAutoGenCover() },
+                    Modifier.weight(1f).height(34.dp),
+                )
+                LcdToggleBadge(
+                    "STYLE: $styleName",
+                    forceGenCover,
+                    colors,
+                    {
+                        if (!forceGenCover) onToggleForceGen()
+                        YtMusicEngine.cycleCoverStyle()
+                    },
+                    Modifier.weight(1.2f).height(34.dp),
+                )
+            }
+
+            if (track != null) {
+                LcdDottedDivider(colors)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LcdToggleBadge("ADD PLAYLIST", false, colors, onAddToPlaylist, Modifier.weight(1f).height(36.dp))
+                    LcdToggleBadge("COPY INFO", false, colors, {
+                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("Track", "${track.title} - ${track.artist}"))
+                        Toast.makeText(ctx, "Copied track info", Toast.LENGTH_SHORT).show()
+                        onDismiss()
+                    }, Modifier.weight(1f).height(36.dp))
+                }
+            }
+        }
+    }
 }
