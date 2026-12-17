@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -98,19 +100,21 @@ fun SmarterFocusPagerScreen(vm: FocusViewModel) {
         val launchable = remember(installed) {
             installed.map { LaunchableApp(pkg = it.pkg, label = it.label) }
         }
-        Box(modifier = Modifier.fillMaxSize().background(colors.bg)) {
-            PagerHomeScreen(
-                colors = colors,
-                allApps = launchable,
-                focusUntil = player.focusModeUntil,
-                focusAllowed = allowedSet,
-                onLaunchPkg = { pkg -> launchPkg(pkg) },
-                onOpenSettings = { openPagerHome() },
-                onAbandonFocus = {
-                    vm.end()
-                    SmarterPrefs.setPager(ctx, false)
-                },
-            )
+        CompositionLocalProvider(LocalTextStyle provides TextStyle.Default) {
+            Box(modifier = Modifier.fillMaxSize().background(colors.bg)) {
+                PagerHomeScreen(
+                    colors = colors,
+                    allApps = launchable,
+                    focusUntil = player.focusModeUntil,
+                    focusAllowed = allowedSet,
+                    onLaunchPkg = { pkg -> launchPkg(pkg) },
+                    onOpenSettings = { openPagerHome() },
+                    onAbandonFocus = {
+                        vm.end()
+                        SmarterPrefs.setPager(ctx, false)
+                    },
+                )
+            }
         }
         return
     }
@@ -174,18 +178,29 @@ fun SmarterFocusPagerScreen(vm: FocusViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
-            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LcdInvertedPill("PAGER · FOCUS", colors)
-            Text("$dateStr · $timeStr", color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Focus", color = colors.ink, fontFamily = LcdMono, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("$dateStr · $timeStr", color = colors.muted, fontFamily = LcdMono, fontSize = 11.sp)
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LcdInvertedPill("PAGER · FOCUS", colors)
+                Text("STRICT", color = colors.muted, fontFamily = LcdMono, fontSize = 10.sp, letterSpacing = 1.sp)
+            }
         }
 
         // Giant quiet Pager clock readout

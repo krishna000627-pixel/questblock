@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -790,6 +791,7 @@ internal fun PagerHomeScreen(
         }
     }
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalTextStyle provides TextStyle.Default) {
     Column(
         modifier = Modifier.fillMaxSize().padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -842,6 +844,7 @@ internal fun PagerHomeScreen(
             }
         }
         SoftKeyLabel("SETTINGS", colors, onOpenSettings)
+    }
     }
 }
 
