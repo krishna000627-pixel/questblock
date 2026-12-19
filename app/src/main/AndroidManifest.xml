@@ -67,21 +67,11 @@
             android:name=".ui.MainActivity"
             android:exported="true" />
 
-        <!-- v342: SmarterPhone-inspired monochrome LCD Home Launcher (replaces QuestPhone) -->
+        <!-- v410: Home launcher mode removed; QuestBlock runs strictly as Blocker & Quest app -->
         <activity
             android:name=".ui.LauncherActivity"
-            android:exported="true"
-            android:launchMode="singleTask"
-            android:clearTaskOnLaunch="true"
-            android:stateNotNeeded="true"
-            android:excludeFromRecents="true"
-            android:theme="@style/Theme.QuestBlock">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.HOME" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
+            android:exported="false"
+            android:theme="@style/Theme.QuestBlock" />
 
         <!-- Primary launcher entry (AppName.applyAll switches between this and theme icon aliases). -->
         <activity-alias

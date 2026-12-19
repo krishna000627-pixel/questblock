@@ -325,35 +325,35 @@ private fun pick(dark: Long, light: Long) = Color(if (LightMode) light else dark
 // ── Palette (same names as before; each one switches between dark and light) ──
 private var ForceLauncherLcd by mutableStateOf(false)
 fun syncLauncherLcdTheme(ctx: android.content.Context) {
-    com.krishna.questblock.data.SmarterPrefs.ensureLoaded(ctx)
-    ForceLauncherLcd = isQuestBlockDefaultLauncher(ctx)
+    // v410: QuestBlock focuses strictly on Blocker & Quest app mode (no Home launcher LCD takeover)
+    ForceLauncherLcd = false
 }
 private fun pocketLcd(): com.krishna.questblock.data.SmarterLcdColors? =
     if (ForceLauncherLcd) com.krishna.questblock.data.SmarterPrefs.resolveColors() else null
 
-val ColorBg: Color          get() = pocketLcd()?.bg ?: (themed(0) ?: pick(0xFF050E0C, 0xFFEEF2F7))
-val ColorSurface: Color     get() = pocketLcd()?.surface ?: (themed(1) ?: pick(0xFF0A1A15, 0xFFFFFFFF))
-val ColorSurfaceHigh: Color get() = pocketLcd()?.surface ?: (themed(2) ?: pick(0xFF12261F, 0xFFE3E9F1))
-val ColorCard: Color        get() = pocketLcd()?.surface ?: (themed(3) ?: pick(0xFF0B1D17, 0xFFFFFFFF))
+val ColorBg: Color          get() = pocketLcd()?.bg ?: (themed(0) ?: pick(0xFF07080B, 0xFFF3F3EF))
+val ColorSurface: Color     get() = pocketLcd()?.surface ?: (themed(1) ?: pick(0xFF101218, 0xFFFFFFFF))
+val ColorSurfaceHigh: Color get() = pocketLcd()?.surface ?: (themed(2) ?: pick(0xFF171A23, 0xFFE9E9E3))
+val ColorCard: Color        get() = pocketLcd()?.surface ?: (themed(3) ?: pick(0xFF101218, 0xFFFFFFFF))
 
 /** Accent colour. A state, so changing it in Settings recolours the app live. Darkened a little on light so it stays readable. */
-private var accentRaw by mutableStateOf(Color(0xFF00E5A0))
+private var accentRaw by mutableStateOf(Color(0xFF6366F1))
 var ColorPrimary: Color
     get() {
         pocketLcd()?.let { return it.ink }
-        val base = SHOP_PALETTES[ShopTheme]?.let { Color(it.accent) } ?: accentRaw
-        return if (LightMode) Color(base.red * 0.75f, base.green * 0.75f, base.blue * 0.75f, base.alpha) else base
+        val base = SHOP_PALETTES[ShopTheme]?.let { Color(it.accent) } ?: if (LightMode) Color(0xFF111214) else accentRaw
+        return if (LightMode && SHOP_PALETTES.containsKey(ShopTheme)) Color(base.red * 0.75f, base.green * 0.75f, base.blue * 0.75f, base.alpha) else base
     }
     set(value) { accentRaw = value }
 
-val ColorOnPrimary: Color   get() = pocketLcd()?.bg ?: pick(0xFF001A10, 0xFFFFFFFF)
+val ColorOnPrimary: Color   get() = pocketLcd()?.bg ?: Color(0xFFFFFFFF)
 val ColorAccent: Color      get() = pocketLcd()?.ink ?: (tone(4) ?: pick(0xFF7C6EF5, 0xFF6552E8))   // purple accent
-val ColorCoin: Color        get() = pocketLcd()?.ink ?: (tone(3) ?: pick(0xFFFFC857, 0xFFB8800A))
-val ColorDanger: Color      get() = pick(0xFFFF5C5C, 0xFFD93636)
-val ColorWarning: Color     get() = pocketLcd()?.ink ?: (tone(2) ?: pick(0xFFFFAA00, 0xFFC47A00))
-val ColorText: Color        get() = pocketLcd()?.ink ?: (tone(0) ?: pick(0xFFE6F5EE, 0xFF121A24))
-val ColorMuted: Color       get() = pocketLcd()?.muted ?: (tone(1) ?: pick(0xFF6E9487, 0xFF6B7A8D))
-val ColorDivider: Color     get() = pocketLcd()?.border ?: (themed(4) ?: pick(0xFF15362B, 0xFFDDE4EE))
+val ColorCoin: Color        get() = pocketLcd()?.ink ?: (tone(3) ?: pick(0xFFF5B700, 0xFFB45309))
+val ColorDanger: Color      get() = pick(0xFFEF4444, 0xFFDC2626)
+val ColorWarning: Color     get() = pocketLcd()?.ink ?: (tone(2) ?: pick(0xFFF59E0B, 0xFFD97706))
+val ColorText: Color        get() = pocketLcd()?.ink ?: (tone(0) ?: pick(0xFFF3F5F8, 0xFF111214))
+val ColorMuted: Color       get() = pocketLcd()?.muted ?: (tone(1) ?: pick(0xFF8A92A4, 0xFF666972))
+val ColorDivider: Color     get() = pocketLcd()?.border ?: (themed(4) ?: pick(0xFF222632, 0xFFE2E2DC))
 
 // Category colours
 val CatColors: Map<String, Color>

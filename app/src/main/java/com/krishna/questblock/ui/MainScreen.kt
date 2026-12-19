@@ -135,133 +135,41 @@ fun MainScreen(openRoute: String? = null, onRouteHandled: () -> Unit = {}) {
     }
 
     val mainScaffold: @Composable () -> Unit = {
-        val paperMode = !isQuestBlockDefaultLauncher(themeCtx) && com.krishna.questblock.data.Flags.get("ui_redesign_paper")
         Scaffold(
-            containerColor = if (paperMode) PaperMomentumColors.Bg else ColorBg,
+            containerColor = ColorBg,
             topBar = {
-                if (!isQuestBlockDefaultLauncher(themeCtx) && !paperMode) {
-                    androidx.compose.foundation.layout.Column {
-                        if (FxOn) {
-                            FxBar()
-                            if (SystemOn) SystemHost(strict) { navController.goTab("quests") }
-                            if (ThemeExtras.on) ThemeExtrasHost()
-                        } else if (isHabitica) {
-                            HabiticaTopHud(player = playerNow, onOpenMenu = { drawerScope.launch { drawerState.open() } })
-                            Fx2Host()
-                        } else if (Fx2X.on) {
-                            Fx2Bar()
-                            Fx2Host()
-                        }
-                        ComboHost()
+                androidx.compose.foundation.layout.Column {
+                    if (FxOn) {
+                        FxBar()
+                        if (SystemOn) SystemHost(strict) { navController.goTab("quests") }
+                        if (ThemeExtras.on) ThemeExtrasHost()
+                    } else if (Fx2X.on) {
+                        Fx2Bar()
+                        Fx2Host()
                     }
+                    ComboHost()
                 }
             },
             snackbarHost = { SnackbarHost(snack) },
             bottomBar = {
-                val useLcdBar = isQuestBlockDefaultLauncher(themeCtx)
-                if (!strict && paperMode) {
-                    PaperMomentumBottomBar(
-                        items = NAV_ITEMS.map { PaperNavItem(it.route, it.label, it.icon) },
+                if (!strict) {
+                    ObsidianFloatingBottomBar(
+                        items = NAV_ITEMS.map { item ->
+                            val key = when (item.route) {
+                                "home" -> "homeTab"
+                                "quests" -> "questsTab"
+                                "focus" -> "focusTab"
+                                "vault" -> "vaultTab"
+                                else -> "profileTab"
+                            }
+                            ObsidianNavItem(item.route, ThemeCopy.word(key, item.label), item.icon)
+                        },
                         activeRoute = activeTab,
                         onSelect = { r ->
                             if (activeTab != r) com.krishna.questblock.util.Sounds.uiTab()
                             navController.goTab(r)
                         },
                     )
-                } else if (!strict && useLcdBar) {
-                    val lcd = com.krishna.questblock.data.SmarterPrefs.resolveColors()
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(lcd.bg)
-                            .navigationBarsPadding(),
-                    ) {
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(lcd.border))
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            NAV_ITEMS.forEach { item ->
-                                val sel = activeTab == item.route
-                                val key = when (item.route) {
-                                    "home" -> "homeTab"
-                                    "quests" -> "questsTab"
-                                    "focus" -> "focusTab"
-                                    "vault" -> "vaultTab"
-                                    else -> "profileTab"
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .clickable {
-                                            if (!sel) com.krishna.questblock.util.Sounds.uiTab()
-                                            navController.goTab(item.route)
-                                        }
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Icon(
-                                        imageVector = item.icon,
-                                        contentDescription = item.label,
-                                        tint = if (sel) lcd.ink else lcd.muted,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = ThemeCopy.word(key, item.label).uppercase(),
-                                        color = if (sel) lcd.ink else lcd.muted,
-                                        fontFamily = LcdMono,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                                        letterSpacing = 0.8.sp,
-                                        maxLines = 1,
-                                    )
-                                    Spacer(Modifier.height(3.dp))
-                                    Box(
-                                        Modifier
-                                            .width(34.dp)
-                                            .height(3.dp)
-                                            .background(if (sel) lcd.ink else androidx.compose.ui.graphics.Color.Transparent),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else if (!strict) NavigationBar(
-                    containerColor = if (com.krishna.questblock.data.Flags.get("theme_ux_v2") && !isHabitica) ColorCard else ColorSurface,
-                    tonalElevation = if (com.krishna.questblock.data.Flags.get("theme_ux_v2")) 4.dp else 0.dp,
-                    modifier = if (com.krishna.questblock.data.Flags.get("theme_ux_v2") && (FxOn || Fx2X.on)) {
-                        Modifier.glowLine().padding(horizontal = 4.dp)
-                    } else Modifier.glowLine(),
-                ) {
-                    val items = if (isHabitica) HABITICA_NAV_ITEMS else NAV_ITEMS
-                    items.forEach { item ->
-                        val sel = if (isHabitica && item.route == "settings") route == "settings" else activeTab == item.route
-                        NavigationBarItem(
-                            selected = sel,
-                            onClick  = {
-                                if (!sel) com.krishna.questblock.util.Sounds.uiTab()
-                                if (item.route == "settings") navController.openPage("settings") else navController.goTab(item.route)
-                            },
-                            icon  = { Icon(item.icon, contentDescription = item.label) },
-                            label = {
-                            val key = when (item.route) {
-                                "home" -> "homeTab"
-                                "quests" -> "questsTab"
-                                "focus" -> "focusTab"
-                                "vault" -> "vaultTab"
-                                "settings" -> "settingsTab"
-                                else -> "profileTab"
-                            }
-                            Text(ThemeCopy.word(key, item.label), maxLines = 1)
-                        },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor   = ColorPrimary, selectedTextColor   = ColorPrimary,
-                                indicatorColor      = ColorPrimary.copy(0.15f),
-                                unselectedIconColor = ColorMuted,  unselectedTextColor = ColorMuted,
-                            ),
-                        )
-                    }
                 }
             }
         ) { innerPadding ->
